@@ -1,0 +1,5 @@
+pipeline_name,source_system,source_schema,source_table,layer,target_table,watermark_column,watermark_data_type,watermark_value,watermark_updated_at,lag_seconds,status
+fleet_daily,mongodb,fleet_operations,delivery_events,bronze,mongo__delivery_events,scheduled_datetime,TIMESTAMP,2025-01-02 19:21:42.629833,2026-11-17T08:14:36.336310+00:00,1045369.887915,FAIL
+fleet_daily,mysql,fleet_registry,fuel_purchases,bronze,mysql__fuel_purchases,purchase_date,TIMESTAMP,2025-01-02 23:00:00,2026-11-17T08:15:14.927896+00:00,1045331.296329,FAIL
+fleet_daily,mysql,fleet_registry,loads,bronze,mysql__loads,load_date,DATE,2024-12-31,2026-11-17T08:15:33.033267+00:00,1045313.190958,FAIL
+fleet_daily,mysql,fleet_registry,trips,bronze,mysql__trips,dispatch_date,DATE,2024-12-31,2026-11-17T08:15:50.963768+00:00,1045295.260457,FAIL

@@ -1,0 +1,249 @@
+# Allowlist for the read-only dashboard: the only views it may query.
+# Anything missing here is rejected by data/registry.py before any SQL runs.
+views:
+  control.v_batch_current:
+    ttl_seconds: 60
+    description: Latest batch per pipeline with status, timing and failure text.
+    columns:
+      batch_id: bigint
+      pipeline_name: text
+      airflow_dag_id: text
+      airflow_run_id: text
+      logical_date: timestamp
+      status: text
+      attempt_number: int
+      started_at: timestamp
+      finished_at: timestamp
+      duration_seconds: numeric
+      error_message: text
+      updated_at: timestamp
+
+  audit.v_batch_summary:
+    ttl_seconds: 60
+    description: One row per batch with pre-joined task/dbt/DQ/recon/error counts.
+    columns:
+      batch_id: bigint
+      pipeline_name: text
+      airflow_dag_id: text
+      airflow_run_id: text
+      logical_date: timestamp
+      status: text
+      attempt_number: int
+      triggered_by: text
+      started_at: timestamp
+      finished_at: timestamp
+      duration_seconds: numeric
+      error_message: text
+      tasks_total: bigint
+      tasks_failed: bigint
+      dbt_nodes_total: bigint
+      dbt_nodes_failed: bigint
+      dq_checks_total: bigint
+      dq_checks_failed: bigint
+      dq_failing_rows: bigint
+      recon_mismatches: bigint
+      errors_open: bigint
+
+  audit.v_dbt_results:
+    ttl_seconds: 60
+    description: Per-node dbt results joined with batch and invocation context.
+    columns:
+      result_id: bigint
+      batch_id: bigint
+      pipeline_name: text
+      airflow_dag_id: text
+      airflow_run_id: text
+      logical_date: timestamp
+      batch_status: text
+      batch_started_at: timestamp
+      dbt_invocation_id: text
+      dbt_command: text
+      dbt_target: text
+      invocation_started_at: timestamp
+      exit_code: int
+      node_unique_id: text
+      node_name: text
+      resource_type: text
+      target_schema: text
+      materialization: text
+      status: text
+      execution_seconds: numeric
+      rows_affected: bigint
+      message: text
+      executed_at: timestamp
+
+  audit.v_data_quality_results:
+    ttl_seconds: 60
+    description: Data quality outcomes joined with batch and invocation context.
+    columns:
+      dq_result_id: bigint
+      batch_id: bigint
+      pipeline_name: text
+      airflow_dag_id: text
+      airflow_run_id: text
+      logical_date: timestamp
+      batch_status: text
+      batch_started_at: timestamp
+      dbt_invocation_id: text
+      dbt_command: text
+      dbt_target: text
+      invocation_started_at: timestamp
+      exit_code: int
+      check_name: text
+      check_type: text
+      layer: text
+      target_schema: text
+      target_table: text
+      column_name: text
+      severity: text
+      status: text
+      failing_rows: bigint
+      message: text
+      checked_at: timestamp
+
+  control.v_watermark_lag:
+    ttl_seconds: 60
+    description: Lag and status for active incremental source watermarks.
+    columns:
+      pipeline_name: text
+      source_system: text
+      source_schema: text
+      source_table: text
+      layer: text
+      target_table: text
+      watermark_column: text
+      watermark_data_type: text
+      watermark_value: text
+      watermark_updated_at: timestamp
+      lag_seconds: numeric
+      status: text
+
+  control.v_watermark_history_recent:
+    ttl_seconds: 60
+    description: Recent watermark advance/reset history.
+    columns:
+      history_id: bigint
+      pipeline_name: text
+      source_system: text
+      source_table: text
+      target_table: text
+      layer: text
+      batch_id: bigint
+      change_type: text
+      old_value: text
+      new_value: text
+      reason: text
+      changed_at: timestamp
+      changed_by: text
+
+  audit.v_reconciliation_latest:
+    ttl_seconds: 60
+    description: Latest reconciliation result per target object.
+    columns:
+      recon_id: bigint
+      batch_id: bigint
+      pipeline_name: text
+      airflow_dag_id: text
+      logical_date: timestamp
+      batch_started_at: timestamp
+      source_system: text
+      source_object: text
+      target_layer: text
+      target_object: text
+      source_row_count: bigint
+      target_row_count: bigint
+      row_difference: bigint
+      difference_pct: numeric
+      tolerance_pct: numeric
+      status: text
+      message: text
+      checked_at: timestamp
+
+  audit.v_task_durations:
+    ttl_seconds: 60
+    description: Task run timings for Gantt and slow-task analysis.
+    columns:
+      task_log_id: bigint
+      batch_id: bigint
+      pipeline_name: text
+      airflow_dag_id: text
+      airflow_run_id: text
+      logical_date: timestamp
+      batch_status: text
+      task_id: text
+      map_index: int
+      try_number: int
+      layer: text
+      status: text
+      started_at: timestamp
+      ended_at: timestamp
+      duration_seconds: numeric
+      rows_processed: bigint
+      error_message: text
+
+  audit.v_errors_recent:
+    ttl_seconds: 60
+    description: Recent redacted error log entries.
+    columns:
+      error_id: bigint
+      batch_id: bigint
+      pipeline_name: text
+      occurred_at: timestamp
+      severity: text
+      component: text
+      layer: text
+      airflow_dag_id: text
+      task_id: text
+      error_code: text
+      error_message: text
+      is_resolved: bool
+      resolved_at: timestamp
+
+  audit.v_stream_health_latest:
+    ttl_seconds: 10
+    description: Latest stream health row per stream.
+    columns:
+      health_id: bigint
+      stream_name: text
+      topic: text
+      source: text
+      observed_at: timestamp
+      partition_lag: bigint
+      newest_event_age_seconds: numeric
+      rows_raw: int
+      rows_window: int
+      rows_alert: int
+      rejected: int
+      late_dropped: int
+      message: text
+
+  audit.v_stream_health_history:
+    ttl_seconds: 10
+    description: Recent stream health history.
+    columns:
+      health_id: bigint
+      stream_name: text
+      topic: text
+      source: text
+      observed_at: timestamp
+      partition_lag: bigint
+      newest_event_age_seconds: numeric
+      rows_raw: int
+      rows_window: int
+      rows_alert: int
+      rejected: int
+      late_dropped: int
+      message: text
+
+  realtime.v_alerts_open:
+    ttl_seconds: 10
+    description: Recent detention alerts with open age.
+    columns:
+      event_id: text
+      facility_id: text
+      status: text
+      opened_at: timestamp
+      resolved_at: timestamp
+      updated_at: timestamp
+      age_minutes: numeric
+

@@ -1,0 +1,45 @@
+"""Formatting helpers for dashboard values."""
+
+from __future__ import annotations
+
+import pandas as pd
+
+
+def duration_seconds(value: object) -> str:
+    if value is None or (isinstance(value, float) and pd.isna(value)) or pd.isna(value):
+        return "–"
+    seconds = max(0, int(float(value)))
+    hours, rem = divmod(seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours:
+        return f"{hours}h {minutes}m"
+    if minutes:
+        return f"{minutes}m {secs}s"
+    return f"{secs}s"
+
+
+def count(value: object) -> str:
+    if value is None or pd.isna(value):
+        return "–"
+    return f"{int(float(value)):,}"
+
+
+def pct(value: object, *, decimals: int = 1) -> str:
+    if value is None or pd.isna(value):
+        return "–"
+    return f"{float(value):.{decimals}f}%"
+
+
+def format_age(seconds: float | None) -> str:
+    if seconds is None or pd.isna(seconds):
+        return "age unknown"
+    value = max(0, int(seconds))
+    if value < 5:
+        return "just now"
+    if value < 60:
+        return f"{value} s ago"
+    if value < 3600:
+        return f"{value // 60} min ago"
+    if value < 86400:
+        return f"{value // 3600} h ago"
+    return f"{value // 86400} d ago"

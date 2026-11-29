@@ -1,0 +1,5 @@
+history_id,pipeline_name,source_system,source_table,target_table,layer,batch_id,change_type,old_value,new_value,reason,changed_at,changed_by
+6,fleet_daily,mysql,trips,mysql__trips,bronze,8,ADVANCE,,2024-12-31,,2026-11-17T08:15:50.963768+00:00,postgres
+5,fleet_daily,mysql,loads,mysql__loads,bronze,8,ADVANCE,,2024-12-31,,2026-11-17T08:15:33.033267+00:00,postgres
+4,fleet_daily,mysql,fuel_purchases,mysql__fuel_purchases,bronze,8,ADVANCE,,2025-01-02 23:00:00,,2026-11-17T08:15:14.927896+00:00,postgres
+3,fleet_daily,mongodb,delivery_events,mongo__delivery_events,bronze,8,ADVANCE,,2025-01-02 19:21:42.629833,,2026-11-17T08:14:36.336310+00:00,postgres

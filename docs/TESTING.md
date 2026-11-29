@@ -21,6 +21,7 @@ make py-cov-report             # coverage report without the gate
 make py-unit                   # fast isolated unit tests
 make py-integration            # throwaway Postgres integration tests
 make py-smoke                  # post-build liveness checks
+make dashboard-test            # dashboard unit + AppTest smoke tests
 make contracts-check           # contract index / source name alignment
 make PG_DBNAME=fleet_dev DB_NAME=fleet_dev CONFIRM=yes db-init-audit  # bootstrap audit/control
 make PG_DBNAME=fleet_dev load-fixtures ENV=ci  # land sample rows in bronze
@@ -87,6 +88,14 @@ database with `WITH (FORCE)`. Integration tests skip when Postgres is unreachabl
 | `smoke/test_env_and_connectivity.py` | Required env settings and a Postgres reachability query. |
 | `smoke/test_imports.py` | Production modules import cleanly. |
 | `smoke/test_makefile.py` | `help`, `verify`, `contracts-check`, notebook and Airflow targets, plus destructive-target confirmation guards. |
+
+## Dashboard suite — `dashboard/tests/`
+
+`make dashboard-test` overlays repo-root `requirements.txt` and runs 26 isolated
+tests outside the root `testpaths`. The suite covers the view allowlist, fail-closed
+contract guard, pure status/trust-score rules and two AppTest boots of the
+navigation shell in demo mode (with and without a page selected). No database,
+broker or browser is required.
 
 ## Streaming suite — `kafka/tests/`
 

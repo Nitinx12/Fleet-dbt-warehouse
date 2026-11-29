@@ -1,0 +1,68 @@
+"""Open/resolved detention alerts."""
+
+from __future__ import annotations
+
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+from dashboard import config
+from dashboard.helpers import charts, layout
+from dashboard.helpers.filters import (
+    active_filter_summary,
+    apply_filters,
+    sidebar_filters,
+)
+from dashboard.helpers.kpi import card
+from dashboard.helpers.theme import TOKENS
+
+VIEW = "realtime.v_alerts_open"
+
+
+def render(frame: pd.DataFrame) -> None:
+    layout.page_header("Open alerts", "Detention alerts from realtime.v_alerts_open.")
+    if config.demo_enabled():
+        st.caption("Replay of recorded events, not live.")
+    state = sidebar_filters(frame, page_key="rt_alerts")
+    filtered = apply_filters(frame, state)
+    layout.active_filters_line(active_filter_summary(state))
+    if filtered.empty:
+        layout.empty("No alerts in selected range.")
+        return
+
+    f = filtered.copy()
+    f["age_minutes"] = pd.to_numeric(f.get("age_minutes"), errors="coerce")
+    f["status"] = f["status"].astype(str).str.upper()
+    open_df = f[f["status"] == "OPEN"]
+    open_count = len(open_df)
+    resolved = int(f["status"].eq("RESOLVED").sum())
+    oldest = open_df["age_minutes"].max() if not open_df["age_minutes"].dropna().empty else None
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1: card("Open Alerts", str(open_count), status="fail" if open_count else "ok")
+    with c2: card("Resolved", str(resolved), status="ok")
+    with c3: card("Oldest Open", "-" if oldest is None or pd.isna(oldest) else f"{oldest:.0f} min", status="warn" if open_count else "ok")
+    with c4: card("Total", str(len(f)), status="info")
+
+    a, b = st.columns(2)
+    with a:
+        mix = f["status"].value_counts().reset_index()
+        mix.columns = ["status", "count"]
+        charts.donut(mix, names="status", values="count", title="Alert Status Mix", color_map={"OPEN": TOKENS["fail"], "RESOLVED": TOKENS["ok"]})
+    with b:
+        if "severity" in f.columns and f["severity"].notna().any():
+            sev = f["severity"].astype(str).str.upper().value_counts().reset_index()
+            sev.columns = ["severity", "count"]
+            fig = px.bar(sev, x="severity", y="count", color="severity", color_discrete_map={"HIGH":TOKENS["fail"],"MEDIUM":TOKENS["warn"],"LOW":TOKENS["info"],"CRITICAL":TOKENS["fail"]})
+            fig.update_traces(hovertemplate="%{x}: %{y:,}<extra></extra>")
+            charts.render(charts._base(fig, title="Alerts by Severity"))
+        else:
+            age_plot = open_df.dropna(subset=["age_minutes"]).sort_values("age_minutes", ascending=False).head(15)
+            if not age_plot.empty:
+                label_col = "truck_id" if "truck_id" in age_plot.columns else age_plot.columns[0]
+                fig = px.bar(age_plot, x="age_minutes", y=age_plot[label_col].astype(str), orientation="h", color_discrete_sequence=[TOKENS["fail"]])
+                fig.update_layout(xaxis_title="age (minutes)", yaxis_title="")
+                charts.render(charts._base(fig, title="Oldest Open Alerts"))
+
+    st.dataframe(f.sort_values(["status", "age_minutes"], ascending=[True, False]), use_container_width=True, hide_index=True)
+    layout.how_to_read(VIEW, "Open alerts sorted by age. Resolved alerts retained for audit context.")

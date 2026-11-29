@@ -8,7 +8,7 @@
 
 `make help` is the authoritative target list. The output below was generated from that target.
 
-Configuration: `ENV=dev|ci|prod` (default `dev`), `SELECT=<dbt selector>`, `EXCLUDE=<resource type>`, `CONFIRM=yes`, `V=1`, `AIRFLOW_DAG_ID=fleet_daily_load`, `AIRFLOW_RUN_ID=<run id>`.
+Configuration: `ENV=dev|ci|prod` (default `dev`), `SELECT=<dbt selector>`, `EXCLUDE=<resource type>`, `CONFIRM=yes`, `V=1`, `AIRFLOW_DAG_ID=fleet_daily_load`, `AIRFLOW_RUN_ID=<run id>`, `DASHBOARD_DEMO=1`.
 
 Coverage and statistics targets also accept `COV_MIN=80`, `COV_REPORT=reports/coverage.xml`, `PIPELINE`, `PIPELINE_STATS_DAYS`, `PIPELINE_STATS_LIMIT` and `PIPELINE_STATS_FORMAT`.
 
@@ -30,6 +30,11 @@ Clean:
 
 Contracts:
   contracts-check      Validate source, stream and dbt contract alignment.
+
+Dashboard:
+  dashboard            Serve the read-only dashboard; set DASHBOARD_DEMO=1 for fixtures.
+  dashboard-check      Alias for dashboard-test.
+  dashboard-test       Run dashboard unit and AppTest smoke tests.
 
 Database and ingestion:
   db-init              Create the warehouse database and apply SQL bootstrap scripts.

@@ -1,0 +1,108 @@
+"""Realtime stream health."""
+
+from __future__ import annotations
+
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from dashboard import config
+from dashboard.helpers import charts, layout
+from dashboard.helpers.filters import (
+    active_filter_summary,
+    apply_filters,
+    sidebar_filters,
+)
+from dashboard.helpers.kpi import card
+from dashboard.helpers.theme import TOKENS
+
+VIEW = "audit.v_stream_health_latest"
+HISTORY_VIEW = "audit.v_stream_health_history"
+
+
+def _status(row: pd.Series) -> str:
+    lag = pd.to_numeric(row.get("partition_lag"), errors="coerce")
+    age = pd.to_numeric(row.get("newest_event_age_seconds"), errors="coerce")
+    bad = (pd.notna(lag) and lag >= config.STREAM_LAG_FAIL_SECONDS) or (pd.notna(age) and age >= config.STREAM_FRESHNESS_FAIL_SECONDS)
+    warn = (pd.notna(lag) and lag >= config.STREAM_LAG_WARN_SECONDS) or (pd.notna(age) and age >= config.STREAM_FRESHNESS_WARN_SECONDS)
+    if bad: return "fail"
+    if warn: return "warn"
+    return "ok"
+
+
+def render(frame: pd.DataFrame) -> None:
+    auto = st.session_state.get("realtime_auto", True)
+    if hasattr(st, "fragment") and auto:
+        @st.fragment(run_every=f"{config.REALTIME_FRAGMENT_SECONDS}s")
+        def _inner() -> None:
+            _render(frame)
+        _inner()
+    else:
+        _render(frame)
+
+
+def _render(frame: pd.DataFrame) -> None:
+    from dashboard.data.reader import read_view
+    layout.page_header("Stream health", "Live stream health from audit.v_stream_health_* views.")
+    if config.demo_enabled():
+        st.caption("Replay of recorded events, not live.")
+    paused = st.toggle("Pause live updates", value=not st.session_state.get("realtime_auto", True), key="realtime_pause")
+    st.session_state["realtime_auto"] = not paused
+
+    state = sidebar_filters(frame, page_key="rt_health")
+    filtered = apply_filters(frame, state)
+    layout.active_filters_line(active_filter_summary(state))
+    hist = read_view(HISTORY_VIEW)
+    hist_frame = apply_filters(hist.frame, state) if hist.ok else pd.DataFrame()
+
+    if filtered.empty:
+        layout.empty("Speed layer is not running or has no health records in selected range.")
+        layout.how_to_read(VIEW, "Missing stream health is unavailable, never healthy.")
+        return
+
+    row = filtered.sort_values("observed_at", ascending=False).iloc[0]
+    status = _status(row)
+    lag = pd.to_numeric(row.get("partition_lag"), errors="coerce")
+    age = pd.to_numeric(row.get("newest_event_age_seconds"), errors="coerce")
+    freshness = max(0, 100 - min(100, float(age) / 3600 * 100)) if pd.notna(age) else 0
+
+    k1,k2,k3,k4,k5 = st.columns(5)
+    with k1: card("Status", status.upper(), status=status, hint=str(row.get("stream_name","")))
+    with k2: card("Partition Lag", "-" if pd.isna(lag) else f"{int(lag):,}", status="ok" if pd.isna(lag) or lag < config.STREAM_LAG_WARN_SECONDS else "warn" if lag < config.STREAM_LAG_FAIL_SECONDS else "fail")
+    with k3: card("Event Age", "-" if pd.isna(age) else f"{float(age):.0f}s", status="ok" if pd.isna(age) or age < config.STREAM_FRESHNESS_WARN_SECONDS else "warn" if age < config.STREAM_FRESHNESS_FAIL_SECONDS else "fail")
+    with k4: card("Rows Raw", f"{int(pd.to_numeric(row.get('rows_raw',0),errors='coerce') or 0):,}", status="info")
+    with k5: card("Observed", layout.format_ist(row.get("observed_at"), with_tz=False), status="unknown", hint=config.DISPLAY_TZ_LABEL)
+
+    c1, c2 = st.columns([1.3, 1])
+    with c1:
+        if not hist_frame.empty:
+            plot = hist_frame.copy()
+            plot["observed_at"] = pd.to_datetime(plot["observed_at"], utc=True, errors="coerce")
+            plot["partition_lag"] = pd.to_numeric(plot.get("partition_lag"), errors="coerce")
+            plot["newest_event_age_seconds"] = pd.to_numeric(plot.get("newest_event_age_seconds"), errors="coerce")
+            plot = plot.sort_values("observed_at")
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=plot["observed_at"], y=plot["newest_event_age_seconds"], name="Event age (s)", line={"color": TOKENS["info"]}, fill="tozeroy", fillcolor="rgba(59,130,246,0.08)"))
+            fig.add_trace(go.Scatter(x=plot["observed_at"], y=plot["partition_lag"], name="Partition lag", yaxis="y2", line={"color": TOKENS["warn"]}))
+            fig.add_hline(y=config.STREAM_FRESHNESS_WARN_SECONDS, line_dash="dash", line_color=TOKENS["warn"], annotation_text="warn")
+            fig.add_hline(y=config.STREAM_FRESHNESS_FAIL_SECONDS, line_dash="dash", line_color=TOKENS["fail"], annotation_text="fail")
+            fig.update_layout(yaxis={"title": "event age (s)"}, yaxis2={"title": "lag", "overlaying": "y", "side": "right"}, xaxis_title="observed at (UTC)")
+            charts.render(charts._base(fig, title="Lag & Freshness Timeline"))
+    with c2:
+        charts.gauge(freshness, title="Freshness Score")
+
+    if not hist_frame.empty:
+        mix = hist_frame.copy()
+        for col in ["rows_raw","rows_window","rows_alert","rejected","late_dropped"]:
+            mix[col] = pd.to_numeric(mix.get(col,0), errors="coerce").fillna(0)
+        totals = mix[["rows_raw","rows_window","rows_alert","rejected","late_dropped"]].sum().reset_index()
+        totals.columns = ["metric","value"]
+        totals = totals[totals["value"]>0]
+        fig = px.bar(totals, x="metric", y="value", color="metric", color_discrete_map={"rows_raw":TOKENS["info"],"rows_window":TOKENS["audit"],"rows_alert":TOKENS["warn"],"rejected":TOKENS["fail"],"late_dropped":TOKENS["unknown"]})
+        fig.update_traces(hovertemplate="%{x}: %{y:,}<extra></extra>")
+        fig.update_layout(xaxis_title="", yaxis_title="count")
+        charts.render(charts._base(fig, title="Stream Volume Mix", height=260))
+        st.dataframe(hist_frame.sort_values("observed_at", ascending=False), use_container_width=True, hide_index=True)
+
+    layout.how_to_read(f"{VIEW}, {HISTORY_VIEW}", "Auto-refresh every 10s when enabled. Thresholds from config; missing data is unavailable.")
