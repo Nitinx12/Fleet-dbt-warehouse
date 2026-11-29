@@ -51,5 +51,5 @@ def render(frame: pd.DataFrame) -> None:
         mix = f["status"].value_counts().reset_index(); mix.columns=["status","count"]
         charts.donut(mix, names="status", values="count", title="Reconciliation Status", color_map={"MATCH":TOKENS["ok"],"MISMATCH":TOKENS["fail"]})
 
-    st.dataframe(f.sort_values(["status","difference_pct"], ascending=[True,False])[["checked_at","pipeline_name","target_layer","target_object","source_row_count","target_row_count","difference_pct","tolerance_pct","status","message"]], use_container_width=True, hide_index=True)
+    st.dataframe(f.sort_values(["status","difference_pct"], ascending=[True,False])[["checked_at","pipeline_name","target_layer","target_object","source_row_count","target_row_count","difference_pct","tolerance_pct","status","message"]], width="stretch", hide_index=True)
     layout.how_to_read(VIEW, "Bars show row-count difference %. Shaded band is tolerance; red bars exceed tolerance or mismatch.")

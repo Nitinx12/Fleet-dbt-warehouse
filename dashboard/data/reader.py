@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -31,6 +32,8 @@ class ReadResult:
 
     frame: pd.DataFrame
     error: str | None = None
+    read_at: datetime | None = None
+    reason: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -103,24 +106,24 @@ def _read_impl(view: str) -> ReadResult:
     try:
         spec = registry.spec_for(view)
     except registry.UnknownViewError:
-        return ReadResult(pd.DataFrame(), f"{view} {_SAFE_ERRORS['unknown']}")
+        return ReadResult(pd.DataFrame(), f"{view} {_SAFE_ERRORS['unknown']}", reason="UNKNOWN_VIEW")
     except registry.ContractError as exc:
         log.warning("contract load failed: %s", exc)
-        return ReadResult(pd.DataFrame(), f"view contracts are invalid ({exc})")
+        return ReadResult(pd.DataFrame(), "view contracts are invalid", reason="INVALID_CONTRACT")
 
     try:
         if config.demo_enabled():
             raw = _fixture(spec)
         elif not engine.db_configured():
-            return ReadResult(pd.DataFrame(), f"{view} {_SAFE_ERRORS['config']}")
+            return ReadResult(pd.DataFrame(), f"{view} {_SAFE_ERRORS['config']}", reason="CONFIG_MISSING")
         else:
             raw = _query(spec)
     except FileNotFoundError:
-        return ReadResult(pd.DataFrame(), f"{view} {_SAFE_ERRORS['demo']}")
+        return ReadResult(pd.DataFrame(), f"{view} {_SAFE_ERRORS['demo']}", reason="FIXTURE_MISSING")
     except (SQLAlchemyError, OSError, ValueError) as exc:
         log.warning("read %s failed: %s", view, type(exc).__name__)
         return ReadResult(
-            pd.DataFrame(), f"{view} could not be read ({type(exc).__name__})"
+            pd.DataFrame(), f"{view} could not be read ({type(exc).__name__})", reason="READ_FAILED"
         )
 
     try:
@@ -128,16 +131,16 @@ def _read_impl(view: str) -> ReadResult:
     except (ValueError, TypeError) as exc:
         log.warning("coerce %s failed: %s", view, type(exc).__name__)
         return ReadResult(
-            pd.DataFrame(), f"{view} could not be read ({type(exc).__name__})"
+            pd.DataFrame(), f"{view} could not be read ({type(exc).__name__})", reason="TYPE_DRIFT"
         )
 
     problems = guard.drift(view, frame, spec)
     if problems:
         detail = "; ".join(problems[:3])
         return ReadResult(
-            pd.DataFrame(), f"{view} {_SAFE_ERRORS['contract']}: {detail}"
+            pd.DataFrame(), f"{view} {_SAFE_ERRORS['contract']}: {detail}", reason="CONTRACT_DRIFT"
         )
-    return ReadResult(frame)
+    return ReadResult(frame, read_at=datetime.now(tz=timezone.utc))
 
 
 @st.cache_data(ttl=config.CACHE_TTL_SECONDS, show_spinner=False)
@@ -155,10 +158,10 @@ def read_view(view: str) -> ReadResult:
     try:
         spec = registry.spec_for(view)
     except registry.UnknownViewError:
-        return ReadResult(pd.DataFrame(), f"{view} {_SAFE_ERRORS['unknown']}")
+        return ReadResult(pd.DataFrame(), f"{view} {_SAFE_ERRORS['unknown']}", reason="UNKNOWN_VIEW")
     except registry.ContractError as exc:
         log.warning("contract load failed: %s", exc)
-        return ReadResult(pd.DataFrame(), f"view contracts are invalid ({exc})")
+        return ReadResult(pd.DataFrame(), "view contracts are invalid", reason="INVALID_CONTRACT")
     if spec.ttl_seconds <= config.REALTIME_CACHE_SECONDS:
         return _read_cached_10(view)
     return _read_cached_60(view)

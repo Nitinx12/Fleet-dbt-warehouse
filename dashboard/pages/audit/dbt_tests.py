@@ -76,5 +76,5 @@ def render(frame: pd.DataFrame) -> None:
         tree = tree_src.groupby(["layer","target_table","status"], as_index=False)["count"].sum()
         charts.treemap(tree, path=["layer","target_table","status"], values="count", color="status", title="Latest Batch Test Tree", color_discrete_map=STATUS_COLOR)
 
-    st.dataframe(f.sort_values(["checked_at","check_name"], ascending=[False,True])[["checked_at","batch_id","layer","target_table","check_name","severity","status","failing_rows"]], use_container_width=True, hide_index=True)
+    st.dataframe(f.sort_values(["checked_at","check_name"], ascending=[False,True])[["checked_at","batch_id","layer","target_table","check_name","severity","status","failing_rows"]], width="stretch", hide_index=True)
     layout.how_to_read(VIEW, "Bar chart shows batch outcomes, donut shows latest mix, heatmap shows table health over recent checks, treemap shows layer/table/status breakdown.")

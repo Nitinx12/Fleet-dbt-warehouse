@@ -76,6 +76,6 @@ def render(frame: pd.DataFrame) -> None:
 
     st.dataframe(
         summary.sort_values(["status", "pipeline_name"])[["pipeline_name", "status", "freshness", "started_at", "finished_at", "duration_seconds", "trust", "grade", "error_message"]],
-        use_container_width=True, hide_index=True,
+        width="stretch", hide_index=True,
     )
     layout.how_to_read(VIEW, f"Freshness SLA: {config.BATCH_STALE_AFTER_SECONDS/3600:.0f}h. Trust score deducts for failed/stale runs. Times in {config.DISPLAY_TZ_LABEL}.")

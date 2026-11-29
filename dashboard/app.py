@@ -64,4 +64,4 @@ else:
         if result.ok:
             page.render(result.frame)
         else:
-            layout.error_state(result.error or "No data available.")
+            layout.error_state(result.error or "No data available.", reason=result.reason)

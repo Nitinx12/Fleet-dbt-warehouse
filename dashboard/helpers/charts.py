@@ -7,11 +7,12 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from dashboard.helpers.theme import TOKENS, register_template
+from dashboard.helpers.theme import TOKENS, register_template, rgba, token_set
 
 PRIMARY_HEIGHT = 320
 SECONDARY_HEIGHT = 240
 SPARKLINE_HEIGHT = 56
+HISTORY_STRIP_HEIGHT = 72
 MIN_TREND_POINTS = 3
 
 
@@ -36,6 +37,41 @@ def _base(fig: go.Figure, *, title: str, height: int = PRIMARY_HEIGHT) -> go.Fig
 def render(fig: go.Figure, key: str | None = None, *, static: bool = False) -> None:
     config = {"displayModeBar": False, "responsive": True, "staticPlot": static}
     st.plotly_chart(fig, width="stretch", key=key, config=config)
+
+
+def sparkline(values: list[float], *, color: str = "info", key: str | None = None) -> None:
+    """Render a quiet KPI sparkline with a zero baseline and no hover labels."""
+    register_template()
+    colors = token_set()
+    line = colors.get(_STATE_COLORS.get(color, color), colors["info"])
+    fig = go.Figure(
+        go.Scatter(
+            y=values,
+            mode="lines",
+            line={"color": line, "width": 2},
+            fill="tozeroy",
+            fillcolor=rgba(line, 0.1),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_hline(y=0, line={"color": colors["border"], "width": 1})
+    fig.update_layout(
+        height=SPARKLINE_HEIGHT,
+        margin={"l": 0, "r": 0, "t": 0, "b": 0},
+        xaxis={"visible": False, "fixedrange": True},
+        yaxis={"visible": False, "fixedrange": True},
+        hovermode=False,
+    )
+    render(fig, key=key, static=True)
+
+
+_STATE_COLORS = {
+    "live": "ok",
+    "offline": "fail",
+    "paused": "warn",
+    "stale": "warn",
+    "running": "info",
+}
 
 
 def donut(

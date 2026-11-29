@@ -57,7 +57,7 @@ def render(frame: pd.DataFrame) -> None:
             "message",
         ]
     ]
-    st.dataframe(show, use_container_width=True, hide_index=True)
+    st.dataframe(show, width="stretch", hide_index=True)
     layout.how_to_read(
         VIEW,
         "Table shows non-passing checks only. No row values or PII are displayed; messages come from audit views.",

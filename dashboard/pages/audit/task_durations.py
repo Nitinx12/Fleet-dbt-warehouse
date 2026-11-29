@@ -59,5 +59,5 @@ def render(frame: pd.DataFrame) -> None:
         mix = f["status"].astype(str).str.upper().value_counts().reset_index(); mix.columns=["status","count"]
         charts.donut(mix, names="status", values="count", title="Task Status Mix", color_map=STATUS_COLOR)
 
-    st.dataframe(f.sort_values("started_at", ascending=False)[["batch_id","task_id","layer","status","started_at","ended_at","duration_seconds","try_number"]], use_container_width=True, hide_index=True)
+    st.dataframe(f.sort_values("started_at", ascending=False)[["batch_id","task_id","layer","status","started_at","ended_at","duration_seconds","try_number"]], width="stretch", hide_index=True)
     layout.how_to_read(VIEW, "Gantt shows selected batch task windows. Slowest chart averages duration across filtered runs.")

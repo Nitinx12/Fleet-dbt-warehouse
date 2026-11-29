@@ -50,7 +50,7 @@ def render(frame: pd.DataFrame) -> None:
             "is_resolved",
         ]
     ]
-    st.dataframe(show, use_container_width=True, hide_index=True)
+    st.dataframe(show, width="stretch", hide_index=True)
     layout.how_to_read(
         VIEW,
         "Error messages are redacted in the view. Use batch/task context to investigate; do not copy secrets into tickets.",

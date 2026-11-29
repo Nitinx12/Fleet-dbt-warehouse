@@ -97,6 +97,7 @@ div[data-testid="stAppViewContainer"] > div.main > div.block-container {{ max-wi
 .fw-delta {{ display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: var(--fw-size-caption); }}
 .fw-delta-good {{ background: var(--fw-ok-bg); color: var(--fw-ok); }}
 .fw-delta-bad {{ background: var(--fw-fail-bg); color: var(--fw-fail); }}
+.fw-delta-neutral {{ background: var(--fw-surface-raised); color: var(--fw-text-secondary); }}
 .fw-chip {{ display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--fw-surface-raised); color: var(--fw-text-secondary); font-size: var(--fw-size-caption); }}
 .fw-state-pill {{ display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--fw-bg-tint, var(--fw-unknown-bg)); color: var(--fw-text); font-size: var(--fw-size-caption); font-weight: var(--fw-weight-card-label); letter-spacing: var(--fw-track-label); }}
 .fw-dot {{ display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--fw-dot-color, var(--fw-unknown)); }}

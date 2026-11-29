@@ -82,7 +82,7 @@ def render(frame: pd.DataFrame) -> None:
                 "changed_by",
             ]
         ],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
     layout.how_to_read(

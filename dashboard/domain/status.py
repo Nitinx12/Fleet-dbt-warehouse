@@ -16,6 +16,22 @@ class Status(StrEnum):
     UNKNOWN = "unknown"
 
 
+def normalize_status(status: object) -> str:
+    """Reduce a view value to one semantic token key."""
+    if isinstance(status, Status):
+        return status.value
+    text = str(status or "unknown").strip().lower()
+    if text in {"succeeded", "success", "pass", "match", "within_tolerance", "resolved"}:
+        return "ok"
+    if text in {"warning", "skipped", "cancelled", "up_for_retry"}:
+        return "warn"
+    if text in {"failed", "error", "mismatch", "open", "critical"}:
+        return "fail"
+    if text in {"running", "stale", "live", "offline", "replay", "paused"}:
+        return text
+    return text if text in {"ok", "warn", "fail", "unknown", "info"} else "unknown"
+
+
 def batch_status(status: str | None) -> Status:
     """Map a control.batch.status value onto a dashboard status."""
     match (status or "").strip().upper():

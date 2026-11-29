@@ -64,5 +64,5 @@ def render(frame: pd.DataFrame) -> None:
                 fig.update_layout(xaxis_title="age (minutes)", yaxis_title="")
                 charts.render(charts._base(fig, title="Oldest Open Alerts"))
 
-    st.dataframe(f.sort_values(["status", "age_minutes"], ascending=[True, False]), use_container_width=True, hide_index=True)
+    st.dataframe(f.sort_values(["status", "age_minutes"], ascending=[True, False]), width="stretch", hide_index=True)
     layout.how_to_read(VIEW, "Open alerts sorted by age. Resolved alerts retained for audit context.")

@@ -71,7 +71,7 @@ def render(frame: pd.DataFrame) -> None:
     charts.render(charts._base(fig, title="Stream throughput"))
     st.dataframe(
         filtered.sort_values("observed_at", ascending=False),
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
     layout.how_to_read(

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pandas as pd
+
+from dashboard import config
 
 
 def duration_seconds(value: object) -> str:
@@ -28,6 +32,26 @@ def pct(value: object, *, decimals: int = 1) -> str:
     if value is None or pd.isna(value):
         return "–"
     return f"{float(value):.{decimals}f}%"
+
+
+def now_ist() -> datetime:
+    return datetime.now(tz=config.DISPLAY_TZ)
+
+
+def format_ist(value: object, *, with_tz: bool = True) -> str:
+    if value is None or pd.isna(value):
+        return "-"
+    try:
+        ts = pd.Timestamp(value)
+    except (ValueError, TypeError):
+        return "-"
+    if pd.isna(ts):
+        return "-"
+    if ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    ts = ts.tz_convert(config.DISPLAY_TZ)
+    fmt = "%Y-%m-%d %H:%M" + (f" {config.DISPLAY_TZ_LABEL}" if with_tz else "")
+    return ts.strftime(fmt)
 
 
 def format_age(seconds: float | None) -> str:

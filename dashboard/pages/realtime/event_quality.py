@@ -77,7 +77,7 @@ def render(frame: pd.DataFrame) -> None:
                 "dead_lettered",
             ]
         ],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
     layout.how_to_read(

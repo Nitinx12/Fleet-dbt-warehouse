@@ -55,5 +55,5 @@ def render(frame: pd.DataFrame) -> None:
         mix = f["status"].value_counts().reset_index(); mix.columns=["status","count"]
         charts.donut(mix, names="status", values="count", title="Lag Status Mix", color_map=STATUS_COLOR)
 
-    st.dataframe(f.sort_values("lag_seconds", ascending=False)[["pipeline_name","source_system","target_table","watermark_value","watermark_updated_at","lag_seconds","status"]], use_container_width=True, hide_index=True)
+    st.dataframe(f.sort_values("lag_seconds", ascending=False)[["pipeline_name","source_system","target_table","watermark_value","watermark_updated_at","lag_seconds","status"]], width="stretch", hide_index=True)
     layout.how_to_read(VIEW, f"Lag is now-watermark_updated_at. Warn>={config.WATERMARK_LAG_WARN_SECONDS}s, Fail>={config.WATERMARK_LAG_FAIL_SECONDS}s.")

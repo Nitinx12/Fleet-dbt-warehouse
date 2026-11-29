@@ -25,7 +25,8 @@ def test_app_boots_in_demo_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     app = page_select.set_value("Batch state").run()
     assert not app.exception
     assert app.title[0].value == "Batch state"
-    assert len(app.metric) >= 4
+    cards = [m.value for m in app.markdown if "fw-kpi" in m.value]
+    assert len(cards) >= 4
     assert len(app.get("plotly_chart")) >= 1
 
 

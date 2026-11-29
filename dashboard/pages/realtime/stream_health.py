@@ -103,6 +103,6 @@ def _render(frame: pd.DataFrame) -> None:
         fig.update_traces(hovertemplate="%{x}: %{y:,}<extra></extra>")
         fig.update_layout(xaxis_title="", yaxis_title="count")
         charts.render(charts._base(fig, title="Stream Volume Mix", height=260))
-        st.dataframe(hist_frame.sort_values("observed_at", ascending=False), use_container_width=True, hide_index=True)
+        st.dataframe(hist_frame.sort_values("observed_at", ascending=False), width="stretch", hide_index=True)
 
     layout.how_to_read(f"{VIEW}, {HISTORY_VIEW}", "Auto-refresh every 10s when enabled. Thresholds from config; missing data is unavailable.")
