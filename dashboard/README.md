@@ -1,5 +1,9 @@
 # Fleet Warehouse Dashboard
 
+<p align="center">
+  <img src="assets/logo/dashboard_logo_1.png" alt="Fleet Warehouse Dashboard logo" width="240" />
+</p>
+
 A read-only Streamlit + Plotly dashboard for pipeline health. It reads only allowlisted aggregate views through `dashboard/contracts/views.yml`; it never writes to the warehouse and never gates the daily batch.
 
 ## What it answers
