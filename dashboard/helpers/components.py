@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime
 from math import isfinite
 
 import streamlit as st
@@ -87,7 +87,7 @@ def header(
             st.caption(f"State: {pill.state.value} · {pill.caption}")
         with right:
             st.markdown(
-                f'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+                '<div class="fw-header-meta">'
                 f'{state_pill_html(pill.state.value)}'
                 f'<span class="fw-chip fw-numeric" title="{escape(absolute)}">Updated {escape(seen)}</span>'
                 f'<span class="fw-chip fw-numeric">{escape(remaining)}</span>'

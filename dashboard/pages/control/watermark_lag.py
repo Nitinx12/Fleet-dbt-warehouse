@@ -14,10 +14,10 @@ from dashboard.helpers.filters import (
     sidebar_filters,
 )
 from dashboard.helpers.kpi import card
-from dashboard.helpers.theme import TOKENS
+from dashboard.helpers.theme import token
 
 VIEW = "control.v_watermark_lag"
-STATUS_COLOR = {"OK": TOKENS["ok"], "WARN": TOKENS["warn"], "FAIL": TOKENS["fail"], "UNKNOWN": TOKENS["unknown"]}
+STATUS_COLOR = {"OK": token("ok"), "WARN": token("warn"), "FAIL": token("fail"), "UNKNOWN": token("unknown")}
 
 
 def render(frame: pd.DataFrame) -> None:
@@ -46,14 +46,15 @@ def render(frame: pd.DataFrame) -> None:
     with left:
         plot = f.sort_values("lag_seconds", ascending=True)
         fig = go.Figure()
-        fig.add_bar(y=plot["label"], x=plot["lag_seconds"]/3600, orientation="h", marker_color=[STATUS_COLOR.get(s,TOKENS["unknown"]) for s in plot["status"]], hovertemplate="%{y}<br>Lag: %{x:.2f}h<extra></extra>")
-        fig.add_vline(x=config.WATERMARK_LAG_WARN_SECONDS/3600, line_dash="dash", line_color=TOKENS["warn"], annotation_text="warn")
-        fig.add_vline(x=config.WATERMARK_LAG_FAIL_SECONDS/3600, line_dash="dash", line_color=TOKENS["fail"], annotation_text="fail")
+        fig.add_bar(y=plot["label"], x=plot["lag_seconds"]/3600, orientation="h", marker={"color": [STATUS_COLOR.get(s, token("unknown")) for s in plot["status"]], "cornerradius": 3}, hovertemplate="%{y}<br>Lag: %{x:.2f}h<extra></extra>")
+        charts.add_band(fig, axis="x", start=config.WATERMARK_LAG_WARN_SECONDS/3600, end=config.WATERMARK_LAG_FAIL_SECONDS/3600, color=token("warn"), label="warn")
+        charts.add_reference_line(fig, axis="x", value=config.WATERMARK_LAG_FAIL_SECONDS/3600, label="fail", color=token("fail"))
         fig.update_layout(xaxis_title="lag (hours)", yaxis_title="")
+        fig.update_yaxes(autorange="reversed")
         charts.render(charts._base(fig, title="Watermark Lag by Source"))
     with right:
         mix = f["status"].value_counts().reset_index(); mix.columns=["status","count"]
-        charts.donut(mix, names="status", values="count", title="Lag Status Mix", color_map=STATUS_COLOR)
+        charts.status_bars(mix, names="status", values="count", title="Lag Status Mix", color_map=STATUS_COLOR)
 
     st.dataframe(f.sort_values("lag_seconds", ascending=False)[["pipeline_name","source_system","target_table","watermark_value","watermark_updated_at","lag_seconds","status"]], width="stretch", hide_index=True)
     layout.how_to_read(VIEW, f"Lag is now-watermark_updated_at. Warn>={config.WATERMARK_LAG_WARN_SECONDS}s, Fail>={config.WATERMARK_LAG_FAIL_SECONDS}s.")

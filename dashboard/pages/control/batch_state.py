@@ -16,10 +16,10 @@ from dashboard.helpers.filters import (
     sidebar_filters,
 )
 from dashboard.helpers.kpi import card
-from dashboard.helpers.theme import TOKENS
+from dashboard.helpers.theme import token
 
 VIEW = "control.v_batch_current"
-STATUS_COLOR = {"SUCCEEDED": TOKENS["ok"], "FAILED": TOKENS["fail"], "RUNNING": TOKENS["info"], "CANCELLED": TOKENS["warn"]}
+STATUS_COLOR = {"SUCCEEDED": token("ok"), "FAILED": token("fail"), "RUNNING": token("info"), "CANCELLED": token("warn")}
 
 
 def render(frame: pd.DataFrame) -> None:
@@ -62,17 +62,17 @@ def render(frame: pd.DataFrame) -> None:
         fig = go.Figure()
         fig.add_bar(
             x=chart_df["duration_minutes"], y=chart_df["pipeline_name"].astype(str), orientation="h",
-            marker_color=[STATUS_COLOR.get(str(s).upper(), TOKENS["unknown"]) for s in chart_df["status"]],
+            marker={"color": [STATUS_COLOR.get(str(s).upper(), token("unknown")) for s in chart_df["status"]], "cornerradius": 3},
             text=[str(s).upper() for s in chart_df["status"]], textposition="auto",
             hovertemplate="Pipeline %{y}<br>Duration: %{x:.1f} min<br>Status: %{text}<extra></extra>",
         )
-        fig.add_vline(x=90, line_dash="dash", line_color=TOKENS["warn"], annotation_text="SLA 90m")
+        charts.add_reference_line(fig, axis="x", value=90, label="SLA 90m", color=token("warn"))
         fig.update_layout(xaxis_title="duration (minutes)", yaxis_title="")
         charts.render(charts._base(fig, title="Run Duration by Pipeline"))
     with right:
         mix = summary["status"].value_counts().reset_index()
         mix.columns = ["status", "count"]
-        charts.donut(mix, names="status", values="count", title="Pipeline Status Mix", color_map=STATUS_COLOR, height=320)
+        charts.status_bars(mix, names="status", values="count", title="Pipeline Status Mix", color_map=STATUS_COLOR)
 
     st.dataframe(
         summary.sort_values(["status", "pipeline_name"])[["pipeline_name", "status", "freshness", "started_at", "finished_at", "duration_seconds", "trust", "grade", "error_message"]],

@@ -9,7 +9,6 @@ import streamlit as st
 from dashboard import config
 from dashboard.domain.live import StateInfo, resolve_state
 from dashboard.helpers import components
-from dashboard.helpers.format import format_ist, now_ist
 
 
 def page_header(
@@ -27,6 +26,7 @@ def page_header(
     page_key: str | None = None,
     show_pause: bool = False,
 ) -> None:
+    updated_at = updated_at or st.session_state.get("_active_page_read_at")
     info = state or resolve_state(
         demo=config.demo_enabled(),
         offline=offline,

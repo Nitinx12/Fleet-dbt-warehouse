@@ -13,7 +13,8 @@ from dashboard.helpers.filters import (
     apply_filters,
     sidebar_filters,
 )
-from dashboard.helpers.theme import TOKENS
+from dashboard.helpers.format import format_ist
+from dashboard.helpers.theme import token
 
 VIEW = "audit.v_stream_health_history"
 
@@ -37,50 +38,51 @@ def render(frame: pd.DataFrame) -> None:
         return
 
     plot = filtered.copy()
-    plot["observed_at"] = pd.to_datetime(plot["observed_at"], utc=True, errors="coerce")
+    plot["observed_at"] = pd.to_datetime(plot["observed_at"], utc=True, errors="coerce").dt.tz_convert(config.DISPLAY_TZ)
     for col in ["rows_raw", "rejected", "late_dropped"]:
         plot[col] = pd.to_numeric(plot[col], errors="coerce").fillna(0)
     plot["accepted"] = (
         plot["rows_raw"] - plot["rejected"] - plot["late_dropped"]
     ).clip(lower=0)
     plot["dead_lettered"] = 0
-    plot = plot.sort_values("observed_at")
-    fig = go.Figure()
-    for name, col, color in [
-        ("accepted", "accepted", TOKENS["ok"]),
-        ("late dropped", "late_dropped", TOKENS["warn"]),
-        ("rejected", "rejected", TOKENS["fail"]),
-        ("dead-lettered", "dead_lettered", TOKENS["unknown"]),
-    ]:
-        fig.add_bar(
-            x=plot["observed_at"],
-            y=plot[col],
-            name=name,
-            marker_color=color,
-            hovertemplate="%{x}<br>" + name + ": %{y}<extra></extra>",
+    plot = plot.dropna(subset=["observed_at"]).sort_values("observed_at")
+    if not charts.enough_history(plot):
+        layout.empty("Need at least 3 observations for an event-quality trend.")
+    else:
+        fig = go.Figure()
+        for name, col, color in [
+            ("accepted", "accepted", token("ok")),
+            ("late dropped", "late_dropped", token("warn")),
+            ("rejected", "rejected", token("fail")),
+            ("dead-lettered", "dead_lettered", token("unknown")),
+        ]:
+            fig.add_bar(
+                x=plot["observed_at"],
+                y=plot[col],
+                name=name,
+                marker={"color": color, "cornerradius": 3},
+                hovertemplate="%{x}<br>" + name + ": %{y}<extra></extra>",
+            )
+        fig.update_layout(
+            barmode="stack",
+            barnorm="percent",
+            xaxis_title=f"observed at ({config.DISPLAY_TZ_LABEL})",
+            yaxis_title="share (%)",
         )
-    fig.update_layout(
-        barmode="stack",
-        barnorm="percent",
-        xaxis_title="observed at (UTC)",
-        yaxis_title="share (%)",
-    )
-    charts.render(charts._base(fig, title="Event quality over time"))
-    st.dataframe(
-        plot[
-            [
-                "observed_at",
-                "rows_raw",
-                "accepted",
-                "late_dropped",
-                "rejected",
-                "dead_lettered",
-            ]
-        ],
-        width="stretch",
-        hide_index=True,
-    )
+        charts.render(charts._base(fig, title="Event quality over time"))
+    show = plot[
+        [
+            "observed_at",
+            "rows_raw",
+            "accepted",
+            "late_dropped",
+            "rejected",
+            "dead_lettered",
+        ]
+    ].copy()
+    show["observed_at"] = show["observed_at"].map(format_ist)
+    st.dataframe(show, width="stretch", hide_index=True)
     layout.how_to_read(
         VIEW,
-        "100% stacked bars show quality mix by micro-batch. Dead-letter count is shown as 0 unless a view exposes it.",
+        f"100% stacked bars show quality mix by micro-batch in {config.DISPLAY_TZ_LABEL}. Dead-letter count is shown as 0 unless a view exposes it.",
     )

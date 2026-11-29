@@ -62,6 +62,8 @@ else:
         layout.error_state(f"{page_name} could not be loaded ({type(exc).__name__}).")
     else:
         if result.ok:
+            st.session_state["_active_page_read_at"] = result.read_at
+            st.session_state["_active_page_reason"] = result.reason
             page.render(result.frame)
         else:
             layout.error_state(result.error or "No data available.", reason=result.reason)

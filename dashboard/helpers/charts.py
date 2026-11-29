@@ -74,19 +74,60 @@ _STATE_COLORS = {
 }
 
 
-def donut(
+def status_bars(
     frame: pd.DataFrame,
     *,
     names: str,
     values: str,
     title: str,
-    height: int = PRIMARY_HEIGHT,
+    height: int = SECONDARY_HEIGHT,
     color_map: dict[str, str] | None = None,
-    hole: float = 0.58,
 ) -> None:
-    fig = px.pie(frame, names=names, values=values, hole=hole, title=title, color=names, color_discrete_map=color_map)
-    fig.update_traces(textposition="inside", textinfo="percent+label", hovertemplate="%{label}<br>Count: %{value:,}<br>Share: %{percent}<extra></extra>")
+    """Show a status mix as a ranked bar chart, never as a part-to-whole circle."""
+    ordered = frame.sort_values(values, ascending=True)
+    colors = token_set()
+    fallback = colors["unknown"]
+    fig = go.Figure(
+        go.Bar(
+            x=ordered[values],
+            y=ordered[names].astype(str),
+            orientation="h",
+            marker={
+                "color": [(color_map or {}).get(str(name), fallback) for name in ordered[names]],
+                "cornerradius": 3,
+            },
+            text=ordered[values].map(lambda value: f"{int(value):,}"),
+            textposition="outside",
+            hovertemplate="%{y}<br>Count: %{x:,}<extra></extra>",
+        )
+    )
+    fig.update_layout(xaxis_title="count", yaxis_title="", bargap=0.3)
+    fig.update_yaxes(autorange="reversed")
     render(_base(fig, title=title, height=height))
+
+
+def emphasize_last(
+    fig: go.Figure,
+    *,
+    x: object,
+    y: float,
+    label: str = "latest",
+    color: str = "info",
+) -> None:
+    """Mark the most recent point without adding a tool-bar or fake motion."""
+    colors = token_set()
+    fig.add_trace(
+        go.Scatter(
+            x=[x],
+            y=[y],
+            mode="markers+text",
+            text=[label],
+            textposition="top center",
+            marker={"color": colors.get(color, colors["info"]), "size": 8},
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
 
 
 def heatmap(
@@ -116,42 +157,6 @@ def heatmap(
     render(_base(fig, title=title, height=height))
 
 
-def treemap(
-    frame: pd.DataFrame,
-    *,
-    path: list[str],
-    values: str,
-    color: str | None = None,
-    title: str,
-    height: int = PRIMARY_HEIGHT,
-    color_discrete_map: dict[str, str] | None = None,
-) -> None:
-    fig = px.treemap(frame, path=path, values=values, color=color, title=title, color_discrete_map=color_discrete_map)
-    fig.update_traces(hovertemplate="<b>%{label}</b><br>Value: %{value:,}<extra></extra>")
-    render(_base(fig, title=title, height=height))
-
-
-def gauge(value: float, *, title: str, max_value: float = 100, height: int = 260) -> None:
-    color = TOKENS["ok"] if value >= 75 else TOKENS["warn"] if value >= 60 else TOKENS["fail"]
-    fig = go.Figure(go.Indicator(
-        mode="gauge+number",
-        value=value,
-        number={"suffix": "/100"},
-        title={"text": title},
-        gauge={
-            "axis": {"range": [0, max_value]},
-            "bar": {"color": color},
-            "steps": [
-                {"range": [0, 60], "color": "rgba(214,69,69,0.12)"},
-                {"range": [60, 75], "color": "rgba(232,163,23,0.12)"},
-                {"range": [75, 100], "color": "rgba(59,165,93,0.12)"},
-            ],
-            "threshold": {"line": {"color": TOKENS["info"], "width": 3}, "thickness": 0.8, "value": value},
-        },
-    ))
-    render(_base(fig, title=title, height=height))
-
-
 def bar(
     frame: pd.DataFrame,
     *,
@@ -173,8 +178,10 @@ def bar(
         orientation=orientation,
         color_discrete_map=color_discrete_map,
     )
-    if hovertemplate:
-        fig.update_traces(hovertemplate=hovertemplate)
+    fig.update_traces(
+        marker={"cornerradius": 3},
+        hovertemplate=hovertemplate or "%{y}<br>%{x}<extra></extra>",
+    )
     render(_base(fig, title=title, height=height))
 
 
@@ -199,17 +206,21 @@ def line(
         markers=markers,
         color_discrete_map=color_discrete_map,
     )
-    if hovertemplate:
-        fig.update_traces(hovertemplate=hovertemplate)
+    fig.update_traces(
+        mode="lines+markers" if markers else "lines",
+        line={"width": 2},
+        marker={"size": 6},
+        hovertemplate=hovertemplate or "%{y}<br>%{x}<extra></extra>",
+    )
     render(_base(fig, title=title, height=height))
 
 
 def add_reference_line(
-    fig: go.Figure, *, axis: str, value: float, label: str, color: str = TOKENS["warn"]
+    fig: go.Figure, *, axis: str, value: float, label: str, color: str | None = None
 ) -> None:
     kwargs = {
         "line_dash": "dash",
-        "line_color": color,
+        "line_color": color or token_set()["warn"],
         "annotation_text": label,
         "annotation_position": "top left",
     }
@@ -217,3 +228,18 @@ def add_reference_line(
         fig.add_vline(x=value, **kwargs)
     else:
         fig.add_hline(y=value, **kwargs)
+
+
+def add_band(
+    fig: go.Figure, *, axis: str, start: float, end: float, color: str, label: str
+) -> None:
+    kwargs = {
+        "fillcolor": rgba(color, 0.1),
+        "line_width": 0,
+        "annotation_text": label,
+        "annotation_position": "top left",
+    }
+    if axis == "x":
+        fig.add_vrect(x0=start, x1=end, **kwargs)
+    else:
+        fig.add_hrect(y0=start, y1=end, **kwargs)

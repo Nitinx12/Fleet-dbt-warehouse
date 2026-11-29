@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -140,7 +140,7 @@ def _read_impl(view: str) -> ReadResult:
         return ReadResult(
             pd.DataFrame(), f"{view} {_SAFE_ERRORS['contract']}: {detail}", reason="CONTRACT_DRIFT"
         )
-    return ReadResult(frame, read_at=datetime.now(tz=timezone.utc))
+    return ReadResult(frame, read_at=datetime.now(tz=UTC))
 
 
 @st.cache_data(ttl=config.CACHE_TTL_SECONDS, show_spinner=False)

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import html
-
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -12,29 +10,18 @@ from dashboard import config
 from dashboard.data.reader import read_view
 from dashboard.domain.live import resolve_state
 from dashboard.domain.overview_metrics import classify_duration, overview_metrics
-from dashboard.helpers import charts, layout
+from dashboard.domain.status import normalize_status
+from dashboard.helpers import charts, components, layout
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
     sidebar_filters,
 )
-from dashboard.helpers.format import format_age
-from dashboard.helpers.kpi import card
-from dashboard.helpers.theme import TOKENS
+from dashboard.helpers.format import format_age, format_ist, now_ist
+from dashboard.helpers.theme import token
 
 VIEW = "audit.v_batch_summary"
 HISTORY_VIEW = "audit.v_stream_health_history"
-
-
-def _status_color(status: str) -> str:
-    s = str(status).upper()
-    if s in {"SUCCEEDED", "OK", "PASS", "MATCH"}:
-        return TOKENS["ok"]
-    if s in {"FAILED", "FAIL", "ERROR", "MISMATCH"}:
-        return TOKENS["fail"]
-    if s == "RUNNING":
-        return TOKENS["info"]
-    return TOKENS["warn"]
 
 
 def _stream_age(row: pd.Series) -> float | None:
@@ -54,59 +41,62 @@ def _stream_status(age: float | None) -> str:
 
 def _duration_chart(trend: pd.DataFrame) -> None:
     points = [
-        classify_duration(row.status, row.duration_seconds)
+        (str(row.label), classify_duration(row.status, row.duration_seconds))
         for row in trend.itertuples(index=False)
     ]
-    measured = [p for p in points if p.minutes is not None]
-    unavailable = [p for p in points if p.minutes is None]
+    measured = [(label, point) for label, point in points if point.minutes is not None]
+    unavailable = [(label, point) for label, point in points if point.minutes is None]
     fig = go.Figure()
     if measured:
         fig.add_bar(
-            x=[p.label for p in measured],
-            y=[p.minutes for p in measured],
-            marker={"color": [_status_color(p.status) for p in measured], "cornerradius": 4},
+            x=[label for label, _ in measured],
+            y=[point.minutes for _, point in measured],
+            marker={"color": [token(normalize_status(point.status)) for _, point in measured], "cornerradius": 3},
             hovertemplate="%{x}<br>Duration: %{y:.2f} min<extra></extra>",
             name="duration",
         )
     if unavailable:
         fig.add_bar(
-            x=[p.label for p in unavailable],
+            x=[label for label, _ in unavailable],
             y=[0.05] * len(unavailable),
-            marker={"color": TOKENS["unknown"], "pattern": {"shape": "/"}},
-            text=[p.label for p in unavailable],
+            marker={"color": token("unknown"), "pattern": {"shape": "/"}},
+            text=[point.status for _, point in unavailable],
             textposition="middle center",
-            textfont={"color": TOKENS["text"] if "text" in TOKENS else "#E6EAF0"},
+            textfont={"color": token("text")},
             hovertemplate="%{x}<br>Duration unavailable<extra></extra>",
             name="unavailable",
         )
     if len(measured) >= charts.MIN_TREND_POINTS:
-        rolling = pd.Series([p.minutes for p in measured], dtype=float).rolling(3, min_periods=3).mean()
+        rolling = pd.Series([point.minutes for _, point in measured], dtype=float).rolling(3, min_periods=3).mean()
         fig.add_scatter(
-            x=[p.label for p in measured],
+            x=[label for label, _ in measured],
             y=rolling,
             mode="lines",
             connectgaps=False,
             name="3-run average",
-            line={"color": TOKENS["info"], "width": 2},
+            line={"color": token("info"), "width": 2},
             hovertemplate="3-run average: %{y:.2f} min<extra></extra>",
         )
         fig.add_scatter(
-            x=[measured[-1].label],
-            y=[measured[-1].minutes],
+            x=[measured[-1][0]],
+            y=[measured[-1][1].minutes],
             mode="markers+text",
-            text=[f"{measured[-1].minutes:.1f} min"],
+            text=[f"{measured[-1][1].minutes:.1f} min"],
             textposition="top center",
-            marker={"color": TOKENS["ok"], "size": 8},
+            marker={"color": token("ok"), "size": 8},
             showlegend=False,
             hovertemplate="Latest: %{y:.2f} min<extra></extra>",
         )
     fig.update_layout(bargap=0.25, hovermode="x unified", yaxis_title="minutes")
-    fig.update_xaxes(title_text="batch start (IST)", showgrid=False)
+    fig.update_xaxes(title_text=f"batch start ({config.DISPLAY_TZ_LABEL})", showgrid=False)
     charts.render(charts._base(fig, title=""))
 
 
 def _run_history(strip: pd.DataFrame) -> None:
     ordered = strip.sort_values("started_at", ascending=True)
+    if not charts.enough_history(ordered):
+        components.empty_state("Need at least 3 runs for the history strip.")
+        return
     labels = [
         pd.to_datetime(value, utc=True).tz_convert(config.DISPLAY_TZ).strftime("%d %b %H:%M")
         for value in ordered["started_at"]
@@ -116,12 +106,16 @@ def _run_history(strip: pd.DataFrame) -> None:
     fig.add_bar(
         x=list(range(1, len(ordered) + 1)),
         y=[1] * len(ordered),
-        marker={"color": [_status_color(s) for s in statuses], "cornerradius": 2},
+        marker={"color": [token(normalize_status(s)) for s in statuses], "cornerradius": 2},
         customdata=[[label, status] for label, status in zip(labels, statuses)],
-        hovertemplate="%{customdata[0]} IST<br>%{customdata[1]}<extra></extra>",
+        hovertemplate="%{customdata[0]} " + config.DISPLAY_TZ_LABEL + "<br>%{customdata[1]}<extra></extra>",
         showlegend=False,
     )
-    fig.update_layout(bargap=0.08, height=72, margin={"l": 0, "r": 0, "t": 4, "b": 4})
+    fig.update_layout(
+        bargap=0.08,
+        height=charts.HISTORY_STRIP_HEIGHT,
+        margin={"l": 0, "r": 0, "t": 4, "b": 4},
+    )
     fig.update_xaxes(showticklabels=False, showgrid=False, zeroline=False, title_text="oldest → newest")
     fig.update_yaxes(showticklabels=False, showgrid=False, zeroline=False)
     charts.render(fig, static=True)
@@ -129,45 +123,34 @@ def _run_history(strip: pd.DataFrame) -> None:
 
 def _stream_card(latest: pd.DataFrame, history: pd.DataFrame) -> None:
     if latest.empty:
-        layout.empty("Stream freshness N/A: no stream health rows were returned.")
+        components.empty_state("Stream freshness N/A: no stream health rows were returned.")
         return
     row = latest.sort_values("observed_at", ascending=False).iloc[0]
     age = _stream_age(row)
     state = _stream_status(age)
     label = "N/A" if age is None else f"{age:.0f} s"
-    card(
+    plot = history.copy()
+    if "newest_event_age_seconds" in plot:
+        plot["value"] = pd.to_numeric(plot["newest_event_age_seconds"], errors="coerce")
+        plot = plot.sort_values("observed_at").dropna(subset=["value"])
+    else:
+        plot = pd.DataFrame()
+    spark = plot["value"].tolist() if charts.enough_history(plot, column="value") else None
+    components.kpi_card(
         "Stream freshness",
         label,
         status=state,
-        hint=f"Threshold: {config.STREAM_FRESHNESS_WARN_SECONDS} s warn / {config.STREAM_FRESHNESS_FAIL_SECONDS} s fail",
+        help_text=f"Threshold: {config.STREAM_FRESHNESS_WARN_SECONDS} s warn / {config.STREAM_FRESHNESS_FAIL_SECONDS} s fail",
+        stale=state in {"warn", "fail"},
+        spark=spark,
+        key="overview_stream_freshness",
     )
-    layout.status_line(f"Status: {state.upper()} · {format_age(age)}")
-    plot = history.copy()
-    if plot.empty:
-        layout.empty("Not enough history yet for the lag sparkline.")
-        return
-    plot["value"] = pd.to_numeric(plot.get("newest_event_age_seconds"), errors="coerce")
-    plot = plot.sort_values("observed_at").dropna(subset=["value"])
-    if not charts.enough_history(plot, column="value"):
-        layout.empty("Not enough history yet for the lag sparkline.")
-        return
-    fig = go.Figure()
-    fig.add_scatter(
-        y=plot["value"],
-        mode="lines",
-        line={"color": TOKENS["info"], "width": 2},
-        fill="tozeroy",
-        fillcolor=f"{TOKENS['info']}22",
-        hovertemplate="Age: %{y:.0f} s<extra></extra>",
-    )
-    fig.update_layout(height=charts.SPARKLINE_HEIGHT, margin={"l": 0, "r": 0, "t": 0, "b": 0})
-    fig.update_xaxes(showticklabels=False, showgrid=False, zeroline=False)
-    fig.update_yaxes(showticklabels=False, showgrid=False, zeroline=False)
-    charts.render(fig, static=True)
+    if spark is None:
+        components.empty_state("Not enough history yet for the lag sparkline.")
 
 
 def render(frame: pd.DataFrame) -> None:
-    metrics = overview_metrics(frame, now=layout.now_ist())
+    metrics = overview_metrics(frame, now=now_ist())
     info = resolve_state(
         demo=config.demo_enabled(),
         newest_at=metrics.latest_at,
@@ -177,12 +160,13 @@ def render(frame: pd.DataFrame) -> None:
         "Overview",
         "Operational view across batch, DQ, reconciliation and stream health.",
         state=info,
+        page_key="overview",
     )
     state = sidebar_filters(frame, page_key="overview")
     filtered = apply_filters(frame, state)
     layout.active_filters_line(active_filter_summary(state))
     if filtered.empty:
-        layout.empty("No batch summary data in selected filters.")
+        components.empty_state("No batch summary data in selected filters.")
         return
 
     stream = read_view("audit.v_stream_health_latest")
@@ -190,65 +174,85 @@ def render(frame: pd.DataFrame) -> None:
     streamf = stream.frame if stream.ok else pd.DataFrame()
     historyf = history.frame if history.ok else pd.DataFrame()
 
-    metrics = overview_metrics(filtered, now=layout.now_ist())
+    metrics = overview_metrics(filtered, now=now_ist())
     k1, k2, k3, k4, k5, k6 = st.columns(6)
     with k1:
-        status = metrics.latest_status or "UNKNOWN"
-        layout.status_badge_html(_status_color(status), html.escape(status))
-        st.caption(f"at {layout.format_ist(metrics.latest_at)} {config.DISPLAY_TZ_LABEL}")
+        status = metrics.latest_status or "N/A"
+        components.kpi_card(
+            "Latest batch",
+            status,
+            status=normalize_status(status),
+            help_text=format_ist(metrics.latest_at),
+        )
+        st.caption(f"at {format_ist(metrics.latest_at)} {config.DISPLAY_TZ_LABEL}")
     with k2:
         value = "N/A" if metrics.success_rate is None else f"{metrics.success_rate:.1f}%"
-        card("Success rate", value, status="unknown" if metrics.success_rate is None else "ok")
+        components.kpi_card("Success rate", value, status="unknown" if metrics.success_rate is None else "ok")
     with k3:
         value = "N/A" if metrics.failed_batches is None else str(metrics.failed_batches)
-        card("Failed batches", value, status="fail" if metrics.failed_batches else "ok")
+        components.kpi_card("Failed batches", value, status="fail" if metrics.failed_batches else "ok")
     with k4:
         value = "N/A" if metrics.dq_pass_rate is None else f"{metrics.dq_pass_rate:.1f}%"
-        card("DQ pass rate", value, status="unknown" if metrics.dq_pass_rate is None else "ok", hint="From rows with DQ checks only")
+        components.kpi_card(
+            "DQ pass rate",
+            value,
+            status="unknown" if metrics.dq_pass_rate is None else "ok",
+            help_text="From rows with DQ checks only",
+        )
     with k5:
         value = "N/A" if metrics.recon_mismatches is None else str(metrics.recon_mismatches)
-        card("Recon mismatches", value, status="unknown" if metrics.recon_mismatches is None else "fail" if metrics.recon_mismatches else "ok", hint="From rows with reconciliation counts only")
+        components.kpi_card(
+            "Recon mismatches",
+            value,
+            status="unknown" if metrics.recon_mismatches is None else "fail" if metrics.recon_mismatches else "ok",
+            help_text="From rows with reconciliation counts only",
+        )
     with k6:
         score = "N/A" if metrics.trust_score is None else f"{metrics.trust_score}/100"
-        card("Trust score", score, status=metrics.trust_status, hint=metrics.trust_detail)
-
-    left, mid, right = st.columns([1.3, 1, 1])
-    with left:
-        trend = filtered.copy()
-        trend["started_at"] = pd.to_datetime(trend["started_at"], utc=True, errors="coerce")
-        trend["label"] = trend["started_at"].dt.tz_convert(config.DISPLAY_TZ).dt.strftime("%d %b %H:%M")
-        trend = trend.sort_values("started_at")
-        st.markdown("**Batch duration trend**")
-        _duration_chart(trend)
-    with mid:
-        st.markdown("**Run history**")
-        _run_history(filtered)
-    with right:
-        st.markdown("**Stream freshness**")
-        _stream_card(streamf, historyf)
-
-    c1, c2 = st.columns([1, 1])
-    with c1:
-        latest_rows = filtered.sort_values("started_at", ascending=False).head(10)
-        st.markdown("**Recent batches**")
-        st.dataframe(
-            latest_rows[["batch_id", "airflow_dag_id", "status", "started_at", "duration_seconds", "dq_checks_failed", "recon_mismatches"]],
-            hide_index=True,
+        components.kpi_card(
+            "Trust score", score, status=metrics.trust_status, help_text=metrics.trust_detail
         )
-    with c2:
-        st.markdown("**Attention**")
+
+    with components.section_card(
+        "Duration, history and stream freshness",
+        subtitle=f"Batch start times in {config.DISPLAY_TZ_LABEL}",
+        info="Grey hatched bars mean running or null duration, not zero.",
+    ):
+        left, mid, right = st.columns([1.3, 1, 1])
+        with left:
+            trend = filtered.copy()
+            trend["started_at"] = pd.to_datetime(trend["started_at"], utc=True, errors="coerce")
+            trend["label"] = trend["started_at"].dt.tz_convert(config.DISPLAY_TZ).dt.strftime("%d %b %H:%M")
+            trend = trend.dropna(subset=["started_at"]).sort_values("started_at")
+            _duration_chart(trend)
+        with mid:
+            _run_history(filtered)
+        with right:
+            _stream_card(streamf, historyf)
+
+    with components.section_card("Recent batches", subtitle=f"Started at in {config.DISPLAY_TZ_LABEL}"):
+        latest_rows = filtered.sort_values("started_at", ascending=False).head(10)[
+            ["batch_id", "airflow_dag_id", "status", "started_at", "duration_seconds", "dq_checks_failed", "recon_mismatches"]
+        ].copy()
+        latest_rows["started_at"] = latest_rows["started_at"].map(format_ist)
+        st.dataframe(latest_rows, width="stretch", hide_index=True)
+
+    with components.section_card("Attention", info="Only real current failures and threshold breaches appear here."):
         needs = []
         if metrics.failed_batches:
             needs.append(f"{metrics.failed_batches} failed batch(es)")
         if info.state.value == "STALE":
             needs.append(f"Data is {format_age(info.age_seconds)} old")
-        if _stream_status(None if streamf.empty else _stream_age(streamf.sort_values("observed_at", ascending=False).iloc[0])) in {"warn", "fail"}:
+        latest_stream = streamf.sort_values("observed_at", ascending=False).iloc[0] if not streamf.empty else None
+        if latest_stream is not None and _stream_status(_stream_age(latest_stream)) in {"warn", "fail"}:
             needs.append("Stream freshness outside threshold")
         if needs:
-            for item in needs:
-                st.markdown(f"- {html.escape(item)}")
+            components.activity_feed(
+                [{"time": "now", "status": "fail", "message": item} for item in needs]
+            )
         else:
-            layout.status_badge_html(TOKENS["ok"], "OK")
-            st.caption("Nothing needs attention")
+            components.activity_feed([
+                {"time": "now", "status": "ok", "message": "Nothing needs attention"}
+            ])
 
     layout.how_to_read(VIEW, info.caption)

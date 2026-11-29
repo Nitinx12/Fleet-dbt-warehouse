@@ -6,14 +6,16 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from dashboard import config
 from dashboard.helpers import charts, layout
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
     sidebar_filters,
 )
+from dashboard.helpers.format import format_ist
 from dashboard.helpers.kpi import card
-from dashboard.helpers.theme import TOKENS
+from dashboard.helpers.theme import token
 
 VIEW = "audit.v_reconciliation_latest"
 
@@ -43,13 +45,20 @@ def render(frame: pd.DataFrame) -> None:
     with left:
         fig = go.Figure()
         tol = float(f["tolerance_pct"].max()) if not f.empty else 0.0
-        fig.add_hrect(y0=0, y1=tol, fillcolor="rgba(59,165,93,0.10)", line_width=0, annotation_text="tolerance")
-        fig.add_bar(x=f["target_object"].astype(str), y=f["difference_pct"], marker_color=[TOKENS["fail"] if s=="MISMATCH" or d>t else TOKENS["ok"] for s,d,t in zip(f["status"],f["difference_pct"],f["tolerance_pct"])], hovertemplate="%{x}<br>Diff: %{y:.2f}%<extra></extra>")
+        charts.add_band(fig, axis="y", start=0.0, end=tol, color=token("ok"), label="tolerance")
+        fig.add_bar(
+            x=f["target_object"].astype(str),
+            y=f["difference_pct"],
+            marker={"color": [token("fail") if s == "MISMATCH" or d > t else token("ok") for s, d, t in zip(f["status"], f["difference_pct"], f["tolerance_pct"])], "cornerradius": 3},
+            hovertemplate="%{x}<br>Diff: %{y:.2f}%<extra></extra>",
+        )
         fig.update_layout(xaxis_title="target", yaxis_title="difference %")
         charts.render(charts._base(fig, title="Difference % by Target"))
     with right:
         mix = f["status"].value_counts().reset_index(); mix.columns=["status","count"]
-        charts.donut(mix, names="status", values="count", title="Reconciliation Status", color_map={"MATCH":TOKENS["ok"],"MISMATCH":TOKENS["fail"]})
+        charts.status_bars(mix, names="status", values="count", title="Reconciliation Status", color_map={"MATCH": token("ok"), "MISMATCH": token("fail")})
 
-    st.dataframe(f.sort_values(["status","difference_pct"], ascending=[True,False])[["checked_at","pipeline_name","target_layer","target_object","source_row_count","target_row_count","difference_pct","tolerance_pct","status","message"]], width="stretch", hide_index=True)
-    layout.how_to_read(VIEW, "Bars show row-count difference %. Shaded band is tolerance; red bars exceed tolerance or mismatch.")
+    show = f.sort_values(["status","difference_pct"], ascending=[True,False])[["checked_at","pipeline_name","target_layer","target_object","source_row_count","target_row_count","difference_pct","tolerance_pct","status","message"]].copy()
+    show["checked_at"] = show["checked_at"].map(format_ist)
+    st.dataframe(show, width="stretch", hide_index=True)
+    layout.how_to_read(VIEW, f"Bars show row-count difference %. Shaded band is tolerance; red bars exceed tolerance or mismatch. Times in {config.DISPLAY_TZ_LABEL}.")

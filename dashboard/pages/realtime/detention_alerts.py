@@ -14,7 +14,7 @@ from dashboard.helpers.filters import (
     sidebar_filters,
 )
 from dashboard.helpers.kpi import card
-from dashboard.helpers.theme import TOKENS
+from dashboard.helpers.theme import token
 
 VIEW = "realtime.v_alerts_open"
 
@@ -48,20 +48,22 @@ def render(frame: pd.DataFrame) -> None:
     with a:
         mix = f["status"].value_counts().reset_index()
         mix.columns = ["status", "count"]
-        charts.donut(mix, names="status", values="count", title="Alert Status Mix", color_map={"OPEN": TOKENS["fail"], "RESOLVED": TOKENS["ok"]})
+        charts.status_bars(mix, names="status", values="count", title="Alert Status Mix", color_map={"OPEN": token("fail"), "RESOLVED": token("ok")})
     with b:
         if "severity" in f.columns and f["severity"].notna().any():
             sev = f["severity"].astype(str).str.upper().value_counts().reset_index()
             sev.columns = ["severity", "count"]
-            fig = px.bar(sev, x="severity", y="count", color="severity", color_discrete_map={"HIGH":TOKENS["fail"],"MEDIUM":TOKENS["warn"],"LOW":TOKENS["info"],"CRITICAL":TOKENS["fail"]})
-            fig.update_traces(hovertemplate="%{x}: %{y:,}<extra></extra>")
+            fig = px.bar(sev, x="severity", y="count", color="severity", color_discrete_map={"HIGH":token("fail"),"MEDIUM":token("warn"),"LOW":token("info"),"CRITICAL":token("fail")})
+            fig.update_traces(marker={"cornerradius": 3}, hovertemplate="%{x}: %{y:,}<extra></extra>")
             charts.render(charts._base(fig, title="Alerts by Severity"))
         else:
             age_plot = open_df.dropna(subset=["age_minutes"]).sort_values("age_minutes", ascending=False).head(15)
             if not age_plot.empty:
                 label_col = "truck_id" if "truck_id" in age_plot.columns else age_plot.columns[0]
-                fig = px.bar(age_plot, x="age_minutes", y=age_plot[label_col].astype(str), orientation="h", color_discrete_sequence=[TOKENS["fail"]])
+                fig = px.bar(age_plot, x="age_minutes", y=age_plot[label_col].astype(str), orientation="h", color_discrete_sequence=[token("fail")])
+                fig.update_traces(marker={"cornerradius": 3})
                 fig.update_layout(xaxis_title="age (minutes)", yaxis_title="")
+                fig.update_yaxes(autorange="reversed")
                 charts.render(charts._base(fig, title="Oldest Open Alerts"))
 
     st.dataframe(f.sort_values(["status", "age_minutes"], ascending=[True, False]), width="stretch", hide_index=True)

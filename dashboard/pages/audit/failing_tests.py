@@ -5,12 +5,15 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from dashboard import config
 from dashboard.helpers import layout
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
     sidebar_filters,
 )
+from dashboard.helpers.format import format_ist
+from dashboard.helpers.kpi import card
 
 VIEW = "audit.v_data_quality_results"
 
@@ -40,9 +43,9 @@ def render(frame: pd.DataFrame) -> None:
 
     bad["status"] = bad["status"].astype(str).str.upper()
     c1, c2, c3 = st.columns(3)
-    c1.metric("Failing/Error", int(bad["status"].isin(["FAIL", "ERROR"]).sum()))
-    c2.metric("Warnings", int(bad["status"].eq("WARN").sum()))
-    c3.metric("Affected models", bad["target_table"].nunique())
+    with c1: card("Failing/Error", str(int(bad["status"].isin(["FAIL", "ERROR"]).sum())), status="fail")
+    with c2: card("Warnings", str(int(bad["status"].eq("WARN").sum())), status="warn")
+    with c3: card("Affected models", str(bad["target_table"].nunique()), status="info")
 
     show = bad.sort_values(["status", "checked_at"], ascending=[True, False])[
         [
@@ -57,8 +60,10 @@ def render(frame: pd.DataFrame) -> None:
             "message",
         ]
     ]
+    show = show.copy()
+    show["checked_at"] = show["checked_at"].map(format_ist)
     st.dataframe(show, width="stretch", hide_index=True)
     layout.how_to_read(
         VIEW,
-        "Table shows non-passing checks only. No row values or PII are displayed; messages come from audit views.",
+        f"Table shows non-passing checks only. Times in {config.DISPLAY_TZ_LABEL}. No row values or PII are displayed; messages come from audit views.",
     )

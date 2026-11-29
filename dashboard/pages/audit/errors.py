@@ -5,12 +5,15 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from dashboard import config
 from dashboard.helpers import layout
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
     sidebar_filters,
 )
+from dashboard.helpers.format import format_ist
+from dashboard.helpers.kpi import card
 
 VIEW = "audit.v_errors_recent"
 
@@ -31,12 +34,9 @@ def render(frame: pd.DataFrame) -> None:
         return
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Errors", len(filtered))
-    c2.metric("Open", int((~filtered["is_resolved"].fillna(False).astype(bool)).sum()))
-    c3.metric(
-        "Critical",
-        int(filtered["severity"].astype(str).str.upper().eq("CRITICAL").sum()),
-    )
+    with c1: card("Errors", str(len(filtered)), status="info")
+    with c2: card("Open", str(int((~filtered["is_resolved"].fillna(False).astype(bool)).sum())), status="fail")
+    with c3: card("Critical", str(int(filtered["severity"].astype(str).str.upper().eq("CRITICAL").sum())), status="warn")
 
     show = filtered.sort_values("occurred_at", ascending=False)[
         [
@@ -50,8 +50,10 @@ def render(frame: pd.DataFrame) -> None:
             "is_resolved",
         ]
     ]
+    show = show.copy()
+    show["occurred_at"] = show["occurred_at"].map(format_ist)
     st.dataframe(show, width="stretch", hide_index=True)
     layout.how_to_read(
         VIEW,
-        "Error messages are redacted in the view. Use batch/task context to investigate; do not copy secrets into tickets.",
+        f"Error messages are redacted in the view. Times in {config.DISPLAY_TZ_LABEL}. Use batch/task context to investigate; do not copy secrets into tickets.",
     )
