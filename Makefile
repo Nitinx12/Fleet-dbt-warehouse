@@ -324,6 +324,18 @@ stream-demo: check-tools install ## Build a zero-credential fixture batch and dr
 streamlit: check-version ## Serve app.py with Streamlit using requirements.txt.
 	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt python -m streamlit run app.py --server.headless true
 
+## Dashboard
+.PHONY: dashboard dashboard-test dashboard-check
+dashboard: check-tools ## Serve the read-only dashboard; set DASHBOARD_DEMO=1 for fixtures.
+	$(Q)printf '%s\n' "==> Serving dashboard/app.py"
+	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt python -m streamlit run dashboard/app.py --server.headless true
+
+dashboard-test: check-version ## Run dashboard unit and AppTest smoke tests.
+	$(Q)printf '%s\n' "==> Running dashboard tests"
+	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt pytest dashboard/tests
+
+dashboard-check: dashboard-test ## Alias for dashboard-test.
+
 ## Notebooks
 .PHONY: notebooks
 notebooks: check-version ## Execute EDA notebooks into out/notebooks.
@@ -349,12 +361,14 @@ db-init: check-tools ## Create the warehouse database and apply SQL bootstrap sc
 	$(Q)$(PSQL_DB) -d "$(DB_NAME)" -v ON_ERROR_STOP=1 -f "sql/scripts/06_audit_relationships.sql"
 	$(Q)$(PSQL_DB) -d "$(DB_NAME)" -v ON_ERROR_STOP=1 -f "sql/scripts/07_pipeline_event_triggers.sql"
 	$(Q)$(PSQL_DB) -d "$(DB_NAME)" -v ON_ERROR_STOP=1 -f "sql/scripts/08_streaming.sql"
+	$(Q)$(PSQL_DB) -d "$(DB_NAME)" -v ON_ERROR_STOP=1 -f "sql/scripts/09_dashboard_views.sql"
+	$(Q)$(PSQL_DB) -d "$(DB_NAME)" -v ON_ERROR_STOP=1 -f "sql/scripts/10_dashboard_views.sql"
 
 db-init-audit: check-tools ## Apply audit/control bootstrap scripts to DB_NAME for CI.
 	$(Q)$(call require_cmd,$(PSQL),Install the PostgreSQL client and put psql on PATH.)
 	$(Q)$(call confirm_destructive)
 	$(Q)$(PSQL_DB) -d "$(DB_NAME)" -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS audit; CREATE SCHEMA IF NOT EXISTS control;"
-	$(Q)for script in 02_audit_tables.sql 03_control_pipeline_registry.sql 04_control_batch_tracking.sql 05_control_watermarks.sql 06_audit_relationships.sql 07_pipeline_event_triggers.sql 08_streaming.sql; do $(PSQL_DB) -d "$(DB_NAME)" -v ON_ERROR_STOP=1 -f "sql/scripts/$$script"; done
+	$(Q)for script in 02_audit_tables.sql 03_control_pipeline_registry.sql 04_control_batch_tracking.sql 05_control_watermarks.sql 06_audit_relationships.sql 07_pipeline_event_triggers.sql 08_streaming.sql 09_dashboard_views.sql 10_dashboard_views.sql; do $(PSQL_DB) -d "$(DB_NAME)" -v ON_ERROR_STOP=1 -f "sql/scripts/$$script"; done
 	$(Q)$(PSQL_DB) -d "$(DB_NAME)" -v ON_ERROR_STOP=1 -c "INSERT INTO control.pipeline (pipeline_name, airflow_dag_id, description, schedule_cron, owner) VALUES ('fleet_daily', 'fleet_daily_load', 'Daily fleet telemetry and operations load', '0 2 * * *', 'data-engineering') ON CONFLICT (pipeline_name) DO NOTHING"
 
 ingest: check-version ## Load MySQL and MongoDB sources into the bronze layer.

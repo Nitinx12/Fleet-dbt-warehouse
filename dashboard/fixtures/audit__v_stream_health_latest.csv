@@ -1,0 +1,2 @@
+health_id,stream_name,topic,source,observed_at,partition_lag,newest_event_age_seconds,rows_raw,rows_window,rows_alert,rejected,late_dropped,message
+51,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:19:08.506356+00:00,,4408311.48,1701,304103,148348,0,1699,batch 46

@@ -1,0 +1,2 @@
+batch_id,pipeline_name,airflow_dag_id,airflow_run_id,logical_date,status,attempt_number,started_at,finished_at,duration_seconds,error_message,updated_at
+169,fleet_daily,publish_marts_local,manual_publish__20261128T114704Z,,SUCCEEDED,1,2026-11-28T11:47:04.862470+00:00,2026-11-28T11:51:58.748071+00:00,293.886,,2026-11-28T11:51:58.748071+00:00

@@ -2,7 +2,7 @@
 
 <h1 align="center">Fleet dbt Warehouse</h1>
 
-A daily analytics warehouse for fleet logistics operations. Contract-validated extracts from MySQL `fleet_registry` and MongoDB `fleet_operations` land in PostgreSQL `bronze`, dbt transforms them through `silver` and `gold` into BI marts, and five approved non-PII marts are published to Databricks. Airflow orchestrates the daily run, and a read-only Streamlit site shows live run, dbt and data-quality audit status.
+A daily analytics warehouse for fleet logistics operations. Contract-validated extracts from MySQL `fleet_registry` and MongoDB `fleet_operations` land in PostgreSQL `bronze`, dbt transforms them through `silver` and `gold` into BI marts, and five approved non-PII marts are published to Databricks. Airflow orchestrates the daily run, a read-only Streamlit site shows live audit status, and a separate read-only dashboard shows batch health from allowlisted control views.
 
 <p align="center">
   <a href="https://github.com/Nitinx12/Fleet-dbt-warehouse/actions/workflows/ci.yml"><img src="https://github.com/Nitinx12/Fleet-dbt-warehouse/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -41,7 +41,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 | **Transformation** | ![dbt Core](https://img.shields.io/badge/dbt%20Core-FF694B?logo=dbt&logoColor=white) ![dbt-postgres](https://img.shields.io/badge/dbt--postgres-FF694B?logo=dbt&logoColor=white) ![dbt_utils](https://img.shields.io/badge/dbt__utils-FF694B?logo=dbt&logoColor=white) |
 | **Serving copy** | ![Databricks](https://img.shields.io/badge/Databricks-FF3621?logo=databricks&logoColor=white) ![Delta Lake](https://img.shields.io/badge/Delta%20Lake-00ADD4?logo=deltalake&logoColor=white) |
 | **Orchestration** | ![Airflow](https://img.shields.io/badge/Airflow-3.3.2-017CEE?logo=apacheairflow&logoColor=white) ![Celery](https://img.shields.io/badge/Celery-37814A?logo=celery&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-7.4-DC382D?logo=redis&logoColor=white) |
-| **Presentation** | ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white) |
+| **Presentation** | ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white) |
 | **Infra & dev tooling** | ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Docker Compose](https://img.shields.io/badge/Compose-2496ED?logo=docker&logoColor=white) ![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white) ![Ruff](https://img.shields.io/badge/Ruff-D7FF64?logo=ruff&logoColor=black) ![Make](https://img.shields.io/badge/Makefile-6D00CC?logo=gnu&logoColor=white) ![Shell](https://img.shields.io/badge/Shell-4EAA25?logo=gnubash&logoColor=white) |
 | **CI, delivery & quality** | ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?logo=githubactions&logoColor=white) ![GHCR](https://img.shields.io/badge/GHCR-181717?logo=github&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white) ![Gitleaks](https://img.shields.io/badge/Gitleaks-8.30.1-C8302F?logo=git&logoColor=white) |
 
@@ -55,6 +55,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 - `fleet_daily_load` runs at `0 2 * * *` in `Asia/Kolkata`, with batches and watermarks in `control.*` and `audit.*`.
 - PII is reduced early: licence numbers hashed, dates of birth banded, fuel cards masked, one driver mart excluded.
 - The opt-in Kafka/Spark speed layer writes only `realtime.*` and `audit.stream_health`.
+- A read-only Streamlit/Plotly dashboard renders `control.v_batch_current` with freshness SLAs and trust scores; `DASHBOARD_DEMO=1 make dashboard` boots it from fixtures.
 
 ## Architecture
 
@@ -100,7 +101,7 @@ flowchart TD
     CTRL[("control.* + audit.*<br/>batches + evidence")]:::ctrl
   end
 
-  STREAMLIT["Streamlit site<br/>reads 3 audit views"]:::orch
+  STREAMLIT["Streamlit site + dashboard<br/>read-only views"]:::orch
 
   subgraph speed["Speed layer (opt-in)"]
     SPEED["Kafka + Spark<br/>fixture replay"]:::speed
@@ -130,7 +131,7 @@ flowchart TD
   style speed stroke-dasharray:6 4
 ```
 
-The batch path above is the governed warehouse. Two observers run alongside it: the opt-in Kafka/Spark speed layer writes only `realtime.*` plus append-only health rows, and the Streamlit site reads only three `audit` views. Neither gates the daily batch. See the [Kafka runbook](kafka/README.md) and [architecture section 8](ARCHITECTURE.md#8-streamlit-project-site).
+The batch path above is the governed warehouse. Two observers run alongside it: the opt-in Kafka/Spark speed layer writes only `realtime.*` plus append-only health rows, and the Streamlit site reads only three `audit` views. A separate [dashboard](dashboard/README.md) reads allowlisted `control` views through a read-only role. None of them gates the daily batch. See the [Kafka runbook](kafka/README.md) and [architecture section 8](ARCHITECTURE.md#8-streamlit-project-site).
 
 ### Layer colours
 
@@ -200,6 +201,7 @@ DAG file: `airflow/dags/fleet_dbt_daliy.py`. Schedule: `0 2 * * *` in `Asia/Kolk
 | dbt tests | 391 schema tests (401 manifest nodes, 0 warn), including 3 unit tests | `dbt/target/manifest.json` |
 | Published marts | 5 | `scripts/publish_marts.py` |
 | Python/Airflow tests | 230 collected (186 + 44) | pytest collection |
+| Dashboard tests | 26 (registry, guard, trust score, AppTest smoke) | `make dashboard-test` |
 | CI jobs | 10, plus 1 secret-scan job | `.github/workflows/` |
 
 ## Data quality and testing
@@ -263,6 +265,7 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 - Coverage is gated at `COV_MIN=80` with `make py-cov`; `make pipeline-stats ENV=dev` reports typical run time and largest loaded table read-only from `audit.*` and catalog metadata.
 - All 32 dbt models enforce contracts; 3 unit tests and 3 snapshots are committed.
 - All dbt `relationships` tests are error severity; Airflow dbt run tasks publish manifest-keyed assets and `fleet_batch_cleanup` fails stale batches when enabled.
+- The dashboard implements Control > Batch state only; its Audit and Realtime sections are navigation placeholders.
 
 ## Repository map
 
@@ -282,6 +285,15 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 ├── site/                                   # project-site facts and scripts
 │   ├── facts.json                          # generated site facts with provenance
 │   └── scripts/                            # site render/check/facts + embedded audit JSON
+├── dashboard/                              # read-only batch-health dashboard
+│   ├── app.py                              # navigation shell; pages receive DataFrames
+│   ├── contracts/views.yml                 # allowlisted views, columns and TTLs
+│   ├── data/                               # registry, engine, fail-closed reader and guard
+│   ├── domain/                             # pure status and trust-score logic
+│   ├── helpers/                            # layout, KPI, badge and Plotly chart helpers
+│   ├── pages/control/batch_state.py        # implemented Control page
+│   ├── fixtures/                           # demo-mode CSV snapshots
+│   └── tests/                              # dashboard unit + AppTest smoke tests
 ├── assets/                                 # logo and committed screenshots
 │   ├── logo/
 │   └── screenshots/pipeline_flow.svg
@@ -300,7 +312,7 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 │   └── tests/generic/silver/               # project-specific generic tests
 │
 ├── sql/
-│   ├── scripts/                            # bootstrap 01..08 applied by make db-init
+│   ├── scripts/                            # bootstrap 01..09 applied by make db-init
 │   └── metadata/                           # read-only inspection queries
 │
 ├── airflow/                                # orchestration stack (Dockerfile, compose, README)
@@ -323,7 +335,7 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 
 ## Makefile
 
-`make help` is the authoritative target list. Full list: [Make targets](docs/MAKEFILE.md). Configuration: `ENV=dev|ci|prod`, `SELECT=<dbt selector>`, `EXCLUDE=<resource type>`, `CONFIRM=yes`, `V=1`.
+`make help` is the authoritative target list. Full list: [Make targets](docs/MAKEFILE.md). Configuration: `ENV=dev|ci|prod`, `SELECT=<dbt selector>`, `EXCLUDE=<resource type>`, `CONFIRM=yes`, `V=1`, `DASHBOARD_DEMO=1`.
 
 <details>
 <summary>Common commands</summary>
@@ -364,8 +376,11 @@ make airflow-test                                               # run Airflow or
 make airflow-up                                                 # start local Airflow stack
 make airflow-down                                               # stop local Airflow stack
 
-# Streamlit project site
+# Streamlit project site and read-only dashboard
 make streamlit                                                  # serve app.py with the live audit panel
+make dashboard                                                  # serve dashboard/app.py with read-only credentials
+DASHBOARD_DEMO=1 make dashboard                                 # serve the dashboard from bundled fixtures
+make dashboard-test                                             # run dashboard unit + AppTest smoke tests
 
 # Opt-in Kafka speed layer
 make stream-up                                                  # start Kafka, topics, registry and supervised job

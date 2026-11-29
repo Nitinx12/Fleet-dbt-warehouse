@@ -23,6 +23,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - Airflow dbt run tasks publish manifest-keyed assets; `fleet_batch_cleanup` fails stale batches only when `FLEET_STALE_CLEANUP_ENABLED=true` (default `false`, max age 6 hours). The weekly report DAG remains a skeleton.
 - Moved the Streamlit audit payload helper to `site/scripts/streamlit_state.py`; `app.py`, pytest, ruff, site fact collection and site checks now load it from there.
 - Moved site-only scripts under `site/scripts/`: `render_site.py`, `site_facts.py`, `check_site_numbers.py`, `site_numbers_allowlist.yml` and `site_lib/`; Makefile, tests and docs now call the new paths.
+- `requirements.txt` now installs Plotly for the read-only dashboard alongside Streamlit; the root project site is unchanged.
+- Root README and `dashboard/README.md` now describe the implemented dashboard, its Make targets and the read-only role rather than the scaffold.
 
 ### Fixed
 
@@ -31,6 +33,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Added
 
+- Read-only Streamlit/Plotly dashboard under `dashboard/`: allowlisted views in `contracts/views.yml`, fail-closed reader and contract guard, pure status/trust-score logic, a Control > Batch state page, demo fixtures and AppTest smoke coverage; `make dashboard` and `make dashboard-test` were added.
+- `sql/scripts/09_dashboard_views.sql`: `dashboard_ro` role, explicit grants on four aggregate views and `control.v_batch_current`; applied by `make db-init` and `make db-init-audit`.
 - `make py-cov`, `py-cov-report`, `dbt-asset-keys`, `dbt-asset-keys-check`, `dbt-unit` and `pipeline-stats`; pytest-cov reports 84.36% coverage on `scripts` and `utils`.
 - Committed `airflow/assets/dbt_asset_keys.json` and the `fleet_batch_cleanup` DAG for opt-in stale-batch recovery; the `fleet_watchdog` DAG is implemented and observational.
 - Provable project-site numbers: generated facts with provenance, a strict

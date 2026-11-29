@@ -1,0 +1,52 @@
+health_id,stream_name,topic,source,observed_at,partition_lag,newest_event_age_seconds,rows_raw,rows_window,rows_alert,rejected,late_dropped,message
+51,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:19:08.506356+00:00,,4408311.48,1701,304103,148348,0,1699,batch 46
+50,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:18:00.979138+00:00,,4408243.93,9999,302581,147599,0,9998,batch 45
+49,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:16:49.428467+00:00,,4408172.31,9998,293686,143251,0,9997,batch 44
+48,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:15:31.481634+00:00,,4408094.46,9999,284767,138904,0,9998,batch 43
+47,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:14:12.716023+00:00,,4408015.65,9998,275882,134551,0,9995,batch 42
+46,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:12:57.700680+00:00,,4407940.47,9999,267017,130200,0,9997,batch 41
+45,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:11:47.227411+00:00,,4407870.18,9998,258146,125879,0,9996,batch 40
+44,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:10:34.200512+00:00,,4407797.07,9999,249316,121608,0,9998,batch 39
+43,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:09:21.537460+00:00,,4407724.49,9998,240380,117257,0,9996,batch 38
+42,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:08:12.659259+00:00,,4407655.61,9999,231504,112913,0,9998,batch 37
+41,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:07:06.748643+00:00,,4407589.7,9998,222596,108549,0,9996,batch 36
+40,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:06:05.550523+00:00,,4407528.47,9999,213713,104217,0,9998,batch 35
+39,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:05:11.500796+00:00,,4407474.38,9998,204854,99869,0,9995,batch 34
+38,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:04:18.134550+00:00,,4407421.08,9999,195970,95564,0,9998,batch 33
+37,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:03:26.133470+00:00,,4407369.05,9998,187102,91272,0,9997,batch 32
+36,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:02:38.400025+00:00,,4407321.27,9999,178167,86913,0,9998,batch 31
+35,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:01:50.199797+00:00,,4407273.05,9998,169260,82566,0,9996,batch 30
+34,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:01:01.602256+00:00,,4407224.57,9999,160403,78238,0,9998,batch 29
+33,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T07:00:14.803777+00:00,,4407177.63,9998,151459,73827,0,9996,batch 28
+32,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:59:32.037567+00:00,,4407134.98,9999,142585,69505,0,9997,batch 27
+31,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:58:44.999135+00:00,,4407087.89,9998,133728,65198,0,9997,batch 26
+30,fleet.delivery_events,dev.fleet.delivery_events.v1,WATCHDOG,2026-11-25T06:57:28.744842+00:00,147517,4407011.35,9999,124833,60864,0,9997,BREACH lag=147517 threshold=1000 freshness=4407011s threshold=900s
+29,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:56:38.998168+00:00,,4406961.61,9999,124833,60864,0,9997,batch 25
+28,fleet.delivery_events,dev.fleet.delivery_events.v1,WATCHDOG,2026-11-25T06:55:57.514420+00:00,147517,4406920.16,9998,115905,56501,0,9997,BREACH lag=147517 threshold=1000 freshness=4406920s threshold=900s
+27,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:54:55.788933+00:00,,4406858.22,9998,115905,56501,0,9997,batch 24
+26,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:53:04.680258+00:00,,4406747.43,9999,106931,52122,0,9998,batch 23
+25,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:51:54.826662+00:00,,4406677.77,9998,98063,47848,0,9997,batch 22
+24,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:51:16.349017+00:00,,4406639.3,9999,89201,43534,0,9998,batch 21
+23,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:50:50.473875+00:00,,4406613.42,9998,89163,43520,0,9998,batch 20
+22,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:50:26.324247+00:00,,4406589.26,9999,89163,43520,0,9999,batch 19
+21,fleet.delivery_events,dev.fleet.delivery_events.v1,WATCHDOG,2026-11-25T06:50:23.880995+00:00,147517,4406586.71,9998,89163,43520,0,9998,BREACH lag=147517 threshold=1000 freshness=4406586s threshold=900s
+20,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:49:55.804830+00:00,,4406558.7,9998,89163,43520,0,9998,batch 18
+19,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:49:25.032719+00:00,,4406527.88,9999,89163,43520,0,9999,batch 17
+18,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:48:47.626620+00:00,,4406490.54,9998,89163,43520,0,9998,batch 16
+17,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:47:58.425942+00:00,,4406441.27,9999,89163,43520,0,9999,batch 15
+16,fleet.delivery_events,dev.fleet.delivery_events.v1,WATCHDOG,2026-11-25T06:47:45.317934+00:00,147517,4406428.13,9998,89163,43520,0,9998,BREACH lag=147517 threshold=1000 freshness=4406428s threshold=900s
+15,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:47:18.406024+00:00,,4406401.35,9998,89163,43520,0,9998,batch 14
+14,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:46:29.901773+00:00,,4406352.77,9999,89163,43520,0,9999,batch 13
+13,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:45:44.790327+00:00,,4406307.72,9998,89163,43520,0,9997,batch 12
+12,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:45:26.499277+00:00,,4406289.44,9999,89138,43505,0,9996,batch 11
+11,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:44:53.135023+00:00,,4406256.07,9999,80285,39164,0,9998,batch 10
+10,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:44:30.279621+00:00,,4406233.26,9999,71326,34777,0,9994,batch 9
+9,fleet.delivery_events,dev.fleet.delivery_events.v1,WATCHDOG,2026-11-25T06:44:06.349552+00:00,147517,4406209.14,9999,62382,30424,0,9997,BREACH lag=147517 threshold=1000 freshness=4406209s threshold=900s
+8,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:44:02.834092+00:00,,4406205.77,9999,62382,30424,0,9997,batch 8
+7,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:43:37.362235+00:00,,4406180.32,9999,53459,26101,0,9997,batch 7
+6,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:42:58.277458+00:00,,4406141.23,9999,44577,21753,0,9995,batch 6
+5,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:42:33.876339+00:00,,4406116.79,9999,35654,17414,0,9998,batch 5
+4,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:41:54.917047+00:00,,4406077.89,9999,26744,13060,0,9997,batch 4
+3,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:41:37.412365+00:00,,4406060.39,9999,17839,8713,0,9998,batch 3
+2,fleet.delivery_events,dev.fleet.delivery_events.v1,JOB,2026-11-25T06:41:16.025638+00:00,,4406038.98,9999,8949,4347,0,9997,batch 2
+1,fleet.delivery_events,dev.fleet.delivery_events.v1,WATCHDOG,2026-11-25T06:23:48.330177+00:00,2,,0,0,0,0,0,OK topic-high-low

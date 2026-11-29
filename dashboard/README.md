@@ -1,0 +1,141 @@
+# Fleet Warehouse Dashboard
+
+A read-only Streamlit + Plotly dashboard for pipeline health. It reads only allowlisted aggregate views through `dashboard/contracts/views.yml`; it never writes to the warehouse and never gates the daily batch.
+
+## What it answers
+
+| Page | Schema / View | Question | State |
+|---|---|---|---|
+| Control > Overview | `audit.v_batch_summary` + DQ/recon views | Can we trust the marts right now? | Implemented |
+| Control > Batch state | `control.v_batch_current` | What ran last, did it succeed and is it fresh? | Implemented |
+| Control > Watermark lag | `control.v_watermark_lag` | Which incremental sources are behind? | Implemented |
+| Control > Watermark history | `control.v_watermark_history_recent` | Did watermarks advance or reset? | Implemented |
+| Audit > dbt tests by run | `audit.v_data_quality_results` | Are tests passing by run? | Implemented |
+| Audit > Failing tests now | `audit.v_data_quality_results` | Which checks need attention now? | Implemented |
+| Audit > Reconciliation | `audit.v_reconciliation_latest` | Do source/target counts reconcile? | Implemented |
+| Audit > Task durations | `audit.v_task_durations` | Which tasks are slow? | Implemented |
+| Audit > Recent errors | `audit.v_errors_recent` | What failed recently? | Implemented |
+| Realtime > Stream health | `audit.v_stream_health_latest/history` | Is the stream healthy now? | Implemented (replay in demo) |
+| Realtime > Throughput | `audit.v_stream_health_history` | How much data is flowing? | Implemented (replay in demo) |
+| Realtime > Event quality | `audit.v_stream_health_history` | Is quality drifting? | Implemented (replay in demo) |
+| Realtime > Open alerts | `realtime.v_alerts_open` | Which detention alerts are open? | Implemented (replay in demo) |
+
+## Design system
+
+- **Tokens**: `helpers/theme.py` is the only source of colour, type scale and spacing. Both dark and light sets are tested for contrast; pages use token names, never raw hex.
+- **Typography**: self-hosted Inter for UI and JetBrains Mono for numbers, under `assets/fonts/` with OFL licences. `helpers/style.py` injects one stylesheet with base64 font faces; `.streamlit/config.toml` sets the matching Streamlit theme.
+- **Status**: colour + text/icon label (`✔ OK`, `▲ WARN`, `✖ FAIL`, `– N/A`); never colour alone. A pulsing dot appears only for a real LIVE state and respects `prefers-reduced-motion`.
+- **Components**: `helpers/components.py` owns the header bar, status pill, KPI card, section card, empty/error states, skeleton loader and activity feed. Every data-derived HTML value is escaped.
+- **Charts**: Plotly template `fleet` uses a transparent background, light gridlines, top legend, no mode bar, 320/240 primary/secondary heights, 56 px KPI sparklines with zero baselines, three-point trend gates, labelled threshold lines, rounded bars and latest-point markers. No pies, donuts or gauges.
+- **Filters**: sidebar filters in `helpers/filters.py`; applied to DataFrames after read. Only rendered when the column exists. State is mirrored to `st.query_params`; Reset filters clears page-prefixed keys.
+- **Page scaffold**: shared header with live-state pill, real cache timestamp, IST tooltip, controls, KPI row, section cards, primary chart(s), detail table and "How to read this". Empty and error states are distinct and include safe reason codes.
+- **Time**: compute in UTC, display in IST (`Asia/Kolkata`) via `helpers/format.py`.
+
+## Live indicator
+
+| State | Condition |
+|---|---|
+| `REPLAY` | `DASHBOARD_DEMO` is set; always wins, so demo never claims LIVE |
+| `OFFLINE` | read failed; no new data is shown |
+| `PAUSED` | auto-refresh is paused; the data is not advancing |
+| `STALE` | no newest timestamp, no threshold, or newest data is past the threshold |
+| `LIVE` | newest data is within the configured freshness threshold |
+
+The header shows `Updated X ago` and `Next refresh in Y s` from the actual `read_at` cache timestamp. **Refresh now** clears the cache and works while paused. Realtime pages use `st.fragment(run_every=...)` only for real, unpaused data; demo and paused pages do not auto-refresh. Change highlights use prior values in session state, and failure toasts are deduplicated by message. No decorative timers or fake motion are used.
+
+## Run it
+
+Dependencies come from the repo-root `requirements.txt` (`streamlit`, `pandas`, `sqlalchemy`, `psycopg2-binary`, `plotly`).
+
+```bash
+make dashboard                        # live mode: read-only Postgres credentials
+DASHBOARD_DEMO=1 make dashboard       # demo mode: bundled fixture snapshots
+make dashboard-test                   # unit tests + AppTest smoke
+```
+
+Demo mode needs no database and no secrets. Realtime pages are labeled "Replay of recorded events, not live" in demo mode.
+
+### Secrets and database role
+
+`.streamlit/secrets.toml` at the repo root is gitignored. Use the `dashboard_ro` role created by `sql/scripts/09_dashboard_views.sql` and `10_dashboard_views.sql` - never the pipeline's write credentials.
+
+```toml
+[postgres]
+host = "..."
+port = 5432
+dbname = "..."
+user = "dashboard_ro"
+password = "..."
+```
+
+Template: `.streamlit/secrets.toml.example`. Missing secrets show a safe error state; demo mode bypasses them.
+
+## Structure
+
+```text
+dashboard/
+├── app.py                  # navigation shell only; no SQL
+├── config.py               # TTLs, IST display, thresholds, trust weights
+├── contracts/views.yml     # allowlisted views, columns, types, TTL
+├── data/                   # registry, engine, fail-closed reader, guard
+├── domain/                 # status, live state, Overview metrics, trust-score logic
+├── helpers/                # theme, style, components, live cadence, layout, filters, charts
+├── pages/control/          # overview, batch_state, watermark_lag, watermark_history
+├── pages/audit/            # dbt_tests, failing_tests, reconciliation, task_durations, errors
+├── pages/realtime/         # stream_health, throughput, event_quality, detention_alerts
+├── fixtures/               # per-view CSV snapshots for demo mode
+├── tests/                  # registry, guard, filters, charts, components, theme, live, trust, smoke
+└── requirements.txt        # empty placeholder; deps come from repo root
+```
+
+## Views
+
+| Schema | View | Contract | Notes |
+|---|---|---|---|
+| `control` | `v_batch_current` | yes | latest batch per pipeline |
+| `control` | `v_watermark_lag` | yes | active incremental watermark lag/status |
+| `control` | `v_watermark_history_recent` | yes | recent watermark advance/reset |
+| `audit` | `v_batch_summary` | yes | batch with task/dbt/DQ/recon counts |
+| `audit` | `v_dbt_results` | yes | dbt node results |
+| `audit` | `v_data_quality_results` | yes | DQ outcomes |
+| `audit` | `v_reconciliation_latest` | yes | latest reconciliation per target |
+| `audit` | `v_task_durations` | yes | task timing/Gantt |
+| `audit` | `v_errors_recent` | yes | redacted recent errors |
+| `audit` | `v_stream_health_latest` | yes | latest stream health per stream (TTL 10s) |
+| `audit` | `v_stream_health_history` | yes | stream health history (TTL 10s) |
+| `realtime` | `v_alerts_open` | yes | recent detention alerts (TTL 10s) |
+
+SQL grants are in `sql/scripts/09_dashboard_views.sql` and `10_dashboard_views.sql`. Every view is allowlisted in `contracts/views.yml`.
+
+## Rules
+
+- **Views only.** `data/registry.py` loads `contracts/views.yml`; anything not listed is rejected before SQL runs.
+- **Least privilege.** `dashboard_ro` has `SELECT` only on allowlisted views.
+- **Fail closed.** Missing columns, type drift, absent secrets or failed reads show a safe error state, never a stack trace.
+- **No PII.** No bronze/silver/mart/source rows. Error messages are redacted in views; UI shows statuses/counts/timings.
+- **Observer only.** Dashboard is not an Airflow task and nothing downstream depends on it.
+
+## Refresh
+
+| Data | Cache TTL | Mechanism |
+|---|---|---|
+| Control/Audit views | 60 s | `st.cache_data` TTL plus header **Refresh now** |
+| Realtime views | 10 s | `st.cache_data` TTL from contract; all realtime pages auto-refresh via `st.fragment(run_every="10s")` only when data is real and unpaused |
+| Demo or paused pages | none | No auto-refresh; replay stays still and the header explains why |
+
+## Add a page
+
+1. Add or extend a view in `sql/scripts/` (new numbered file; do not edit applied scripts) and grant to `dashboard_ro`.
+2. Declare the view and its exact columns/types in `contracts/views.yml`.
+3. Add a fixture snapshot named `<schema>__<view>.csv` under `fixtures/`.
+4. Create `pages/<schema>/<name>.py` with `VIEW` and `render(frame)`; put shared code in `helpers/` or `domain/`.
+5. Register the module in `SECTIONS` in `app.py` and add/extend tests under `tests/`.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `make dashboard` | Serve dashboard on port 8501 with live credentials |
+| `DASHBOARD_DEMO=1 make dashboard` | Serve from bundled fixtures |
+| `make dashboard-test` | Run dashboard unit + AppTest smoke tests |
+| `make dashboard-check` | Alias for `dashboard-test` |
