@@ -10,11 +10,13 @@ from dashboard import config
 from dashboard.domain.status import age_seconds, last_run_age
 from dashboard.domain.trust_score import trust_score
 from dashboard.helpers import charts, layout
+from dashboard.helpers.clock import now as dashboard_now
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
     sidebar_filters,
 )
+from dashboard.helpers.format import duration_seconds
 from dashboard.helpers.kpi import card
 from dashboard.helpers.theme import token
 
@@ -41,7 +43,7 @@ def render(frame: pd.DataFrame) -> None:
         )
         return
 
-    now = pd.Timestamp.now(tz="UTC")
+    now = pd.Timestamp(dashboard_now())
     rows = []
     for row in filtered.itertuples(index=False):
         ref = (
@@ -69,7 +71,7 @@ def render(frame: pd.DataFrame) -> None:
                 "freshness": freshness.value.upper(),
                 "finished_at": row.finished_at,
                 "started_at": row.started_at,
-                "duration_seconds": row.duration_seconds,
+                "duration": duration_seconds(row.duration_seconds),
                 "trust": score,
                 "grade": grade,
                 "error_message": row.error_message,
@@ -144,7 +146,7 @@ def render(frame: pd.DataFrame) -> None:
                 "freshness",
                 "started_at",
                 "finished_at",
-                "duration_seconds",
+                "duration",
                 "trust",
                 "grade",
                 "error_message",

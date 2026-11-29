@@ -69,6 +69,16 @@ def test_style_is_one_block_with_self_hosted_fonts() -> None:
 
 
 def test_format_helpers() -> None:
+    assert duration_seconds(0) == "0s"
+    assert duration_seconds(59) == "59s"
+    assert duration_seconds(60) == "1m 0s"
+    assert duration_seconds(3599) == "59m 59s"
+    assert duration_seconds(3600) == "1h 0m"
+    assert duration_seconds(86399) == "23h 59m"
+    assert duration_seconds(86400) == "1 d 0 h"
+    assert duration_seconds(None) == "–"
+    assert duration_seconds(-1) == "–"
+    assert duration_seconds(float("nan")) == "–"
     assert duration_seconds(3725) == "1h 2m"
     assert duration_seconds(65) == "1m 5s"
     assert count(12345) == "12,345"

@@ -236,7 +236,7 @@ def section_card(title: str, *, subtitle: str = "", info: str = "") -> Iterator[
             unsafe_allow_html=True,
         )
         if subtitle:
-            st.caption(escape(subtitle))
+            st.caption(subtitle)
         if info:
             st.markdown(
                 f'<span class="fw-chip" title="{escape(info)}">ⓘ how to read</span>',

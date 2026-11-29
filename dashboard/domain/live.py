@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from dashboard.helpers.clock import now as dashboard_now
+
 
 class LiveState(StrEnum):
     LIVE = "LIVE"
@@ -47,7 +49,7 @@ def resolve_state(
         return StateInfo(
             LiveState.STALE, "No recent data to establish live state", None
         )
-    reference = now or datetime.now(tz=newest_at.tzinfo)
+    reference = now or dashboard_now()
     if newest_at.tzinfo is None:
         newest_at = newest_at.replace(tzinfo=reference.tzinfo)
     age = max(0.0, (reference - newest_at).total_seconds())

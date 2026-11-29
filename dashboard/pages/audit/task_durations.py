@@ -13,6 +13,7 @@ from dashboard.helpers.filters import (
     apply_filters,
     sidebar_filters,
 )
+from dashboard.helpers.format import duration_seconds
 from dashboard.helpers.kpi import card
 from dashboard.helpers.theme import token
 
@@ -58,7 +59,7 @@ def render(frame: pd.DataFrame) -> None:
     with c3:
         card(
             "Avg Duration",
-            f"{f['duration_seconds'].mean():.0f}s"
+            duration_seconds(f["duration_seconds"].mean())
             if f["duration_seconds"].notna().any()
             else "-",
             status="info",
@@ -66,7 +67,7 @@ def render(frame: pd.DataFrame) -> None:
     with c4:
         card(
             "Max Duration",
-            f"{f['duration_seconds'].max():.0f}s"
+            duration_seconds(f["duration_seconds"].max())
             if f["duration_seconds"].notna().any()
             else "-",
             status="warn",

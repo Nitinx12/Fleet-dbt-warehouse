@@ -7,6 +7,8 @@ from datetime import timedelta
 import pandas as pd
 import streamlit as st
 
+from dashboard.helpers.clock import now
+
 TIME_PRESETS = {
     "Last 24 h": timedelta(hours=24),
     "7 d": timedelta(days=7),
@@ -209,14 +211,19 @@ def _status_bucket(value: object) -> str:
 
 
 def _time_column(frame: pd.DataFrame) -> str | None:
+    declared = frame.attrs.get("time_column")
+    if isinstance(declared, str) and declared in frame.columns:
+        return declared
     candidates = (
-        "logical_date",
         "started_at",
         "finished_at",
         "checked_at",
-        "executed_at",
         "observed_at",
+        "occurred_at",
+        "opened_at",
         "updated_at",
+        "logical_date",
+        "executed_at",
         "window_start",
         "batch_started_at",
         "invocation_started_at",
@@ -247,8 +254,8 @@ def apply_filters(frame: pd.DataFrame, state: dict[str, object]) -> pd.DataFrame
             end = pd.Timestamp(custom[1], tz="UTC") + pd.Timedelta(days=1)
             out = out[(series >= start) & (series < end)]
         elif isinstance(delta, timedelta):
-            now = pd.Timestamp.now(tz="UTC")
-            out = out[series >= now - pd.Timedelta(delta)]
+            cutoff = pd.Timestamp(now()) - pd.Timedelta(delta)
+            out = out[(series >= cutoff) | series.isna()]
     layers = state.get("layers") or []
     if layers:
         layer_col = (

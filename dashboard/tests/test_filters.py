@@ -38,3 +38,18 @@ def test_apply_filters_search() -> None:
 def test_apply_filters_empty_returns_empty() -> None:
     out = apply_filters(_frame(), {"search": "missing", "search_col": "target_table"})
     assert out.empty
+
+
+def test_time_filter_uses_contract_time_column_and_keeps_undated() -> None:
+    frame = pd.DataFrame(
+        {
+            "logical_date": pd.to_datetime([None, None, None], utc=True),
+            "started_at": pd.to_datetime(
+                ["2026-11-28T12:00:00Z", "2026-11-15T12:00:00Z", None], utc=True
+            ),
+        }
+    )
+    frame.attrs["time_column"] = "started_at"
+    out = apply_filters(frame, {"time_delta": pd.Timedelta(days=7)})
+    assert len(out) == 2
+    assert out["started_at"].isna().sum() == 1

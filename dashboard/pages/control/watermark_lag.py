@@ -8,11 +8,13 @@ import streamlit as st
 
 from dashboard import config
 from dashboard.helpers import charts, layout
+from dashboard.helpers.clock import now
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
     sidebar_filters,
 )
+from dashboard.helpers.format import duration_seconds
 from dashboard.helpers.kpi import card
 from dashboard.helpers.theme import token
 
@@ -37,7 +39,9 @@ def render(frame: pd.DataFrame) -> None:
         return
 
     f = filtered.copy()
-    f["lag_seconds"] = pd.to_numeric(f["lag_seconds"], errors="coerce")
+    f["lag_seconds"] = (
+        pd.Timestamp(now()) - pd.to_datetime(f["watermark_updated_at"], utc=True, errors="coerce")
+    ).dt.total_seconds().clip(lower=0)
     f["label"] = f["source_system"].astype(str) + "." + f["target_table"].astype(str)
     f["status"] = f["status"].astype(str).str.upper()
 
@@ -51,7 +55,7 @@ def render(frame: pd.DataFrame) -> None:
     with c3:
         card(
             "Worst Lag",
-            "-" if pd.isna(worst) else f"{worst / 3600:.1f}h",
+            duration_seconds(worst),
             status="fail" if warn_fail else "ok",
         )
     with c4:

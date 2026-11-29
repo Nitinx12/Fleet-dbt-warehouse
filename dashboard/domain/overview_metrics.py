@@ -90,7 +90,8 @@ def overview_metrics(frame: pd.DataFrame, *, now: datetime) -> OverviewMetrics:
         if "status" in frame
         else pd.Series(dtype=str)
     )
-    total = len(statuses)
+    terminal = statuses.isin(["SUCCEEDED", "FAILED", "CANCELLED"])
+    total = int(terminal.sum())
     succeeded = int(statuses.eq("SUCCEEDED").sum())
     failed = int(statuses.eq("FAILED").sum())
 

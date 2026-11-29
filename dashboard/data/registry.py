@@ -31,6 +31,8 @@ class ViewSpec:
     ttl_seconds: int
     description: str
     columns: dict[str, str]
+    time_column: str | None = None
+    status_column: str | None = None
 
 
 def _parse(name: str, raw: object) -> ViewSpec:
@@ -50,8 +52,18 @@ def _parse(name: str, raw: object) -> ViewSpec:
     description = raw.get("description", "")
     if not isinstance(description, str):
         raise ContractError(f"{name}: description must be a string")
+    time_column = raw.get("time_column")
+    status_column = raw.get("status_column")
+    for field, value in (("time_column", time_column), ("status_column", status_column)):
+        if value is not None and (not isinstance(value, str) or value not in columns):
+            raise ContractError(f"{name}: {field} must name a contracted column")
     return ViewSpec(
-        name=name, ttl_seconds=ttl, description=description, columns=columns
+        name=name,
+        ttl_seconds=ttl,
+        description=description,
+        columns=columns,
+        time_column=time_column,
+        status_column=status_column,
     )
 
 

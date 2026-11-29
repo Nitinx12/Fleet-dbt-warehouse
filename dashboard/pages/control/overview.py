@@ -12,12 +12,13 @@ from dashboard.domain.live import resolve_state
 from dashboard.domain.overview_metrics import classify_duration, overview_metrics
 from dashboard.domain.status import normalize_status
 from dashboard.helpers import charts, components, layout
+from dashboard.helpers.clock import now
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
     sidebar_filters,
 )
-from dashboard.helpers.format import format_age, format_ist, now_ist
+from dashboard.helpers.format import duration_seconds, format_age, format_ist
 from dashboard.helpers.theme import token
 
 VIEW = "audit.v_batch_summary"
@@ -25,10 +26,10 @@ HISTORY_VIEW = "audit.v_stream_health_history"
 
 
 def _stream_age(row: pd.Series) -> float | None:
-    value = pd.to_numeric(
-        pd.Series([row.get("newest_event_age_seconds")]), errors="coerce"
-    ).iloc[0]
-    return None if pd.isna(value) else float(value)
+    observed = pd.to_datetime(row.get("observed_at"), utc=True, errors="coerce")
+    if pd.isna(observed):
+        return None
+    return max(0.0, (pd.Timestamp(now()) - observed).total_seconds())
 
 
 def _stream_status(age: float | None) -> str:
@@ -39,6 +40,16 @@ def _stream_status(age: float | None) -> str:
     if age >= config.STREAM_FRESHNESS_WARN_SECONDS:
         return "warn"
     return "ok"
+
+
+def _rate_status(value: float | None, *, ok: float, warn: float) -> str:
+    if value is None:
+        return "unknown"
+    if value >= ok:
+        return "ok"
+    if value >= warn:
+        return "warn"
+    return "fail"
 
 
 def _duration_chart(trend: pd.DataFrame) -> None:
@@ -155,7 +166,7 @@ def _stream_card(latest: pd.DataFrame, history: pd.DataFrame) -> None:
     row = latest.sort_values("observed_at", ascending=False).iloc[0]
     age = _stream_age(row)
     state = _stream_status(age)
-    label = "N/A" if age is None else f"{age:.0f} s"
+    label = duration_seconds(age)
     plot = history.copy()
     if "newest_event_age_seconds" in plot:
         plot["value"] = pd.to_numeric(plot["newest_event_age_seconds"], errors="coerce")
@@ -179,7 +190,7 @@ def _stream_card(latest: pd.DataFrame, history: pd.DataFrame) -> None:
 
 
 def render(frame: pd.DataFrame) -> None:
-    metrics = overview_metrics(frame, now=now_ist())
+    metrics = overview_metrics(frame, now=now())
     info = resolve_state(
         demo=config.demo_enabled(),
         newest_at=metrics.latest_at,
@@ -203,7 +214,7 @@ def render(frame: pd.DataFrame) -> None:
     streamf = stream.frame if stream.ok else pd.DataFrame()
     historyf = history.frame if history.ok else pd.DataFrame()
 
-    metrics = overview_metrics(filtered, now=now_ist())
+    metrics = overview_metrics(filtered, now=now())
     k1, k2, k3, k4, k5, k6 = st.columns(6)
     with k1:
         status = metrics.latest_status or "N/A"
@@ -214,7 +225,7 @@ def render(frame: pd.DataFrame) -> None:
             help_text=format_ist(metrics.latest_at),
             key="overview_latest_batch",
         )
-        st.caption(f"at {format_ist(metrics.latest_at)} {config.DISPLAY_TZ_LABEL}")
+        st.caption(f"at {format_ist(metrics.latest_at)}")
     with k2:
         value = (
             "N/A" if metrics.success_rate is None else f"{metrics.success_rate:.1f}%"
@@ -222,7 +233,11 @@ def render(frame: pd.DataFrame) -> None:
         components.kpi_card(
             "Success rate",
             value,
-            status="unknown" if metrics.success_rate is None else "ok",
+            status=_rate_status(
+                metrics.success_rate,
+                ok=config.SUCCESS_RATE_OK_PCT,
+                warn=config.SUCCESS_RATE_WARN_PCT,
+            ),
             key="overview_success_rate",
         )
     with k3:
@@ -240,7 +255,11 @@ def render(frame: pd.DataFrame) -> None:
         components.kpi_card(
             "DQ pass rate",
             value,
-            status="unknown" if metrics.dq_pass_rate is None else "ok",
+            status=_rate_status(
+                metrics.dq_pass_rate,
+                ok=config.DQ_PASS_RATE_OK_PCT,
+                warn=config.DQ_PASS_RATE_WARN_PCT,
+            ),
             help_text="From rows with DQ checks only",
             key="overview_dq_pass_rate",
         )

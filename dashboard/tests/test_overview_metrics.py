@@ -63,6 +63,12 @@ def test_failed_checks_reduce_pass_rate() -> None:
     assert metrics.dq_pass_rate == 80.0
 
 
+def test_success_rate_excludes_running_runs() -> None:
+    frame = pd.concat([_frame(status="SUCCEEDED"), _frame(status="FAILED"), _frame(status="RUNNING")])
+    metrics = overview_metrics(frame, now=NOW)
+    assert metrics.success_rate == 50.0
+
+
 def test_duration_classification_keeps_running_and_null_distinct() -> None:
     assert classify_duration("RUNNING", None).minutes is None
     assert classify_duration("RUNNING", None).label == "running"

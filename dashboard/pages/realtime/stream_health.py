@@ -9,12 +9,13 @@ import streamlit as st
 
 from dashboard import config
 from dashboard.helpers import charts, layout, live
+from dashboard.helpers.clock import now
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
     sidebar_filters,
 )
-from dashboard.helpers.format import format_ist
+from dashboard.helpers.format import duration_seconds, format_ist
 from dashboard.helpers.kpi import card
 from dashboard.helpers.theme import rgba, token
 
@@ -22,15 +23,17 @@ VIEW = "audit.v_stream_health_latest"
 HISTORY_VIEW = "audit.v_stream_health_history"
 
 
+def _freshness_seconds(row: pd.Series) -> float | None:
+    observed = pd.to_datetime(row.get("observed_at"), utc=True, errors="coerce")
+    if pd.isna(observed):
+        return None
+    return max(0.0, (pd.Timestamp(now()) - observed).total_seconds())
+
+
 def _status(row: pd.Series) -> str:
     lag = pd.to_numeric(row.get("partition_lag"), errors="coerce")
-    age = pd.to_numeric(row.get("newest_event_age_seconds"), errors="coerce")
-    bad = (pd.notna(lag) and lag >= config.STREAM_LAG_FAIL_SECONDS) or (
-        pd.notna(age) and age >= config.STREAM_FRESHNESS_FAIL_SECONDS
-    )
-    warn = (pd.notna(lag) and lag >= config.STREAM_LAG_WARN_SECONDS) or (
-        pd.notna(age) and age >= config.STREAM_FRESHNESS_WARN_SECONDS
-    )
+    bad = pd.notna(lag) and lag >= config.STREAM_LAG_FAIL_SECONDS
+    warn = pd.notna(lag) and lag >= config.STREAM_LAG_WARN_SECONDS
     if bad:
         return "fail"
     if warn:
@@ -81,7 +84,7 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
     row = filtered.sort_values("observed_at", ascending=False).iloc[0]
     status = _status(row)
     lag = pd.to_numeric(row.get("partition_lag"), errors="coerce")
-    age = pd.to_numeric(row.get("newest_event_age_seconds"), errors="coerce")
+    age = _freshness_seconds(row)
 
     k1, k2, k3, k4, k5 = st.columns(5)
     with k1:
@@ -103,10 +106,10 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
         )
     with k3:
         card(
-            "Event Age",
-            "-" if pd.isna(age) else f"{float(age):.0f}s",
+            "Processing freshness",
+            duration_seconds(age),
             status="ok"
-            if pd.isna(age) or age < config.STREAM_FRESHNESS_WARN_SECONDS
+            if age is None or age < config.STREAM_FRESHNESS_WARN_SECONDS
             else "warn"
             if age < config.STREAM_FRESHNESS_FAIL_SECONDS
             else "fail",
@@ -151,7 +154,7 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
                     go.Scatter(
                         x=plot["observed_at"],
                         y=plot["newest_event_age_seconds"],
-                        name="Event age (s)",
+                    name="Event-time lag (s)",
                         line={"color": token("info"), "width": 2},
                         fill="tozeroy",
                         fillcolor=rgba(token("info"), 0.08),
@@ -162,7 +165,6 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
                         x=plot["observed_at"],
                         y=plot["partition_lag"],
                         name="Partition lag",
-                        yaxis="y2",
                         line={"color": token("warn"), "width": 2},
                     )
                 )
@@ -188,8 +190,7 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
                     color="info",
                 )
                 fig.update_layout(
-                    yaxis={"title": "event age (s)"},
-                    yaxis2={"title": "lag", "overlaying": "y", "side": "right"},
+                    yaxis={"title": "event-time lag (s)"},
                     xaxis_title=f"observed at ({config.DISPLAY_TZ_LABEL})",
                 )
                 charts.render(charts._base(fig, title="Lag & Freshness Timeline"))
@@ -253,5 +254,5 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
 
     layout.how_to_read(
         f"{VIEW}, {HISTORY_VIEW}",
-        "Auto-refresh every 10s when enabled. Thresholds from config; missing data is unavailable.",
+        "Processing freshness is now minus observed_at. Event-time lag is replay data and is never an SLA status.",
     )

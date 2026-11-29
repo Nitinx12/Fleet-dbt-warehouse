@@ -19,12 +19,13 @@ from dashboard.helpers.theme import (
 _FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)
 def _font_data_uri(name: str) -> str:
     payload = (_FONTS / name).read_bytes()
     return f"data:font/woff2;base64,{base64.b64encode(payload).decode('ascii')}"
 
 
+@lru_cache(maxsize=2)
 def build_style(mode: str | None = None) -> str:
     """Return one style element; all selectors are fw-prefixed."""
     colors = token_set(mode)
@@ -125,13 +126,10 @@ div[data-testid="stAppViewContainer"] > div.main > div.block-container {{ max-wi
 
 
 def inject_style(mode: str | None = None) -> None:
-    """Inject the stylesheet once per theme in the current session."""
+    """Emit the cached stylesheet on every Streamlit rerun."""
     import streamlit as streamlit_module
 
     selected = mode or (
         "dark" if streamlit_module.get_option("theme.base") == "dark" else "light"
     )
-    key = f"_fw_style_{selected}"
-    if not st.session_state.get(key):
-        st.html(build_style(selected))
-        st.session_state[key] = True
+    st.html(build_style(selected))

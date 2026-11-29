@@ -8,11 +8,13 @@ import streamlit as st
 
 from dashboard import config
 from dashboard.helpers import charts, layout, live
+from dashboard.helpers.clock import now
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
     sidebar_filters,
 )
+from dashboard.helpers.format import duration_seconds
 from dashboard.helpers.kpi import card
 from dashboard.helpers.theme import token
 
@@ -51,7 +53,9 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
         return
 
     f = filtered.copy()
-    f["age_minutes"] = pd.to_numeric(f.get("age_minutes"), errors="coerce")
+    f["age_minutes"] = (
+        pd.Timestamp(now()) - pd.to_datetime(f["opened_at"], utc=True, errors="coerce")
+    ).dt.total_seconds().clip(lower=0).div(60)
     f["status"] = f["status"].astype(str).str.upper()
     open_df = f[f["status"] == "OPEN"]
     open_count = len(open_df)
@@ -70,7 +74,7 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
     with c3:
         card(
             "Oldest Open",
-            "-" if oldest is None or pd.isna(oldest) else f"{oldest:.0f} min",
+            duration_seconds(None if oldest is None else oldest * 60),
             status="warn" if open_count else "ok",
         )
     with c4:

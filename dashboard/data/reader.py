@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from dashboard import config
 from dashboard.data import engine, guard, registry
+from dashboard.helpers.clock import now
 
 log = logging.getLogger(__name__)
 
@@ -156,7 +157,9 @@ def _read_impl(view: str) -> ReadResult:
             f"{view} {_SAFE_ERRORS['contract']}: {detail}",
             reason="CONTRACT_DRIFT",
         )
-    return ReadResult(frame, read_at=datetime.now(tz=UTC))
+    frame.attrs["time_column"] = spec.time_column
+    frame.attrs["status_column"] = spec.status_column
+    return ReadResult(frame, read_at=now())
 
 
 @st.cache_data(ttl=config.CACHE_TTL_SECONDS, show_spinner=False)

@@ -7,14 +7,24 @@ from datetime import datetime
 import pandas as pd
 
 from dashboard import config
+from dashboard.helpers.clock import now
 
 
 def duration_seconds(value: object) -> str:
     if value is None or (isinstance(value, float) and pd.isna(value)) or pd.isna(value):
         return "–"
-    seconds = max(0, int(float(value)))
-    hours, rem = divmod(seconds, 3600)
+    try:
+        raw = float(value)
+    except (TypeError, ValueError):
+        return "–"
+    if not pd.notna(raw) or raw < 0:
+        return "–"
+    seconds = int(raw)
+    days, rem = divmod(seconds, 86400)
+    hours, rem = divmod(rem, 3600)
     minutes, secs = divmod(rem, 60)
+    if days:
+        return f"{days} d {hours} h"
     if hours:
         return f"{hours}h {minutes}m"
     if minutes:
@@ -35,7 +45,7 @@ def pct(value: object, *, decimals: int = 1) -> str:
 
 
 def now_ist() -> datetime:
-    return datetime.now(tz=config.DISPLAY_TZ)
+    return now().astimezone(config.DISPLAY_TZ)
 
 
 def format_ist(value: object, *, with_tz: bool = True) -> str:
