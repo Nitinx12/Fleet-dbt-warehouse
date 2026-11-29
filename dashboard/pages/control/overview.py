@@ -23,6 +23,7 @@ from dashboard.helpers.theme import token
 
 VIEW = "audit.v_batch_summary"
 HISTORY_VIEW = "audit.v_stream_health_history"
+RECON_VIEW = "audit.v_reconciliation_latest"
 
 
 def _stream_age(row: pd.Series) -> float | None:
@@ -50,6 +51,16 @@ def _rate_status(value: float | None, *, ok: float, warn: float) -> str:
     if value >= warn:
         return "warn"
     return "fail"
+
+
+def reconciliation_mismatches(frame: pd.DataFrame, dag_id: str | None = None) -> int | None:
+    """Count out-of-tolerance targets from the latest-per-target feed."""
+    if frame.empty or "status" not in frame:
+        return None
+    selected = frame
+    if dag_id and dag_id != "All DAGs" and "airflow_dag_id" in frame:
+        selected = frame[frame["airflow_dag_id"].astype(str) == dag_id]
+    return int(selected["status"].astype(str).str.upper().eq("MISMATCH").sum())
 
 
 def _duration_chart(trend: pd.DataFrame) -> None:
@@ -204,6 +215,11 @@ def render(frame: pd.DataFrame) -> None:
     )
     state = sidebar_filters(frame, page_key="overview")
     filtered = apply_filters(frame, state)
+    dag_options = sorted(filtered["airflow_dag_id"].dropna().astype(str).unique())
+    default_dag = "fleet_daily_load" if "fleet_daily_load" in dag_options else (dag_options[0] if dag_options else "All DAGs")
+    selected_dag = st.selectbox("DAG", ["All DAGs", *dag_options], index=["All DAGs", *dag_options].index(default_dag), key="overview_dag")
+    if selected_dag != "All DAGs":
+        filtered = filtered[filtered["airflow_dag_id"].astype(str) == selected_dag]
     layout.active_filters_line(active_filter_summary(state))
     if filtered.empty:
         components.empty_state("No batch summary data in selected filters.")
@@ -211,10 +227,14 @@ def render(frame: pd.DataFrame) -> None:
 
     stream = read_view("audit.v_stream_health_latest")
     history = read_view(HISTORY_VIEW)
+    recon = read_view(RECON_VIEW)
     streamf = stream.frame if stream.ok else pd.DataFrame()
     historyf = history.frame if history.ok else pd.DataFrame()
 
-    metrics = overview_metrics(filtered, now=now())
+    recon_count = reconciliation_mismatches(
+        recon.frame if recon.ok else pd.DataFrame(), selected_dag
+    )
+    metrics = overview_metrics(filtered, now=now(), recon_mismatches=recon_count)
     k1, k2, k3, k4, k5, k6 = st.columns(6)
     with k1:
         status = metrics.latest_status or "N/A"
@@ -275,7 +295,7 @@ def render(frame: pd.DataFrame) -> None:
             else "fail"
             if metrics.recon_mismatches
             else "ok",
-            help_text="From rows with reconciliation counts only",
+            help_text="Latest check per reconciliation target",
             key="overview_recon_mismatches",
         )
     with k6:

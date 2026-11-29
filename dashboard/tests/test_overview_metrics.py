@@ -69,6 +69,11 @@ def test_success_rate_excludes_running_runs() -> None:
     assert metrics.success_rate == 50.0
 
 
+def test_reconciliation_override_uses_latest_target_count() -> None:
+    metrics = overview_metrics(_frame(recon_mismatches=86_298), now=NOW, recon_mismatches=2)
+    assert metrics.recon_mismatches == 2
+
+
 def test_duration_classification_keeps_running_and_null_distinct() -> None:
     assert classify_duration("RUNNING", None).minutes is None
     assert classify_duration("RUNNING", None).label == "running"

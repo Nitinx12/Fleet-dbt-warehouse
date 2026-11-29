@@ -78,7 +78,9 @@ def _latest_status(frame: pd.DataFrame) -> str | None:
     return str(ordered.iloc[0]["status"]).upper()
 
 
-def overview_metrics(frame: pd.DataFrame, *, now: datetime) -> OverviewMetrics:
+def overview_metrics(
+    frame: pd.DataFrame, *, now: datetime, recon_mismatches: int | None = None
+) -> OverviewMetrics:
     """Compute Overview KPIs from real rows only."""
     if frame.empty:
         return OverviewMetrics(
@@ -106,8 +108,9 @@ def overview_metrics(frame: pd.DataFrame, *, now: datetime) -> OverviewMetrics:
     if dq_total is not None and dq_failed_value is not None and dq_failed_value >= 0:
         pass_rate = max(0.0, 100 * (1 - min(dq_failed_value, dq_total) / dq_total))
 
-    recon_value = _numeric_sum(frame, "recon_mismatches")
-    recon_mismatches = int(recon_value) if recon_value is not None else None
+    if recon_mismatches is None:
+        recon_value = _numeric_sum(frame, "recon_mismatches")
+        recon_mismatches = int(recon_value) if recon_value is not None else None
 
     latest_at = _latest_at(frame)
     age = age_seconds(latest_at, now=now) if latest_at is not None else None
