@@ -1,0 +1,21 @@
+[theme]
+base = "dark"
+primaryColor = "#3B82F6"
+backgroundColor = "#0B0F14"
+secondaryBackgroundColor = "#121820"
+textColor = "#E6EAF0"
+font = "Inter, system-ui, -apple-system, Segoe UI, sans-serif"
+codeFont = "JetBrains Mono, ui-monospace, SF Mono, Consolas, monospace"
+baseFontSize = 14
+
+[theme.light]
+primaryColor = "#3B82F6"
+backgroundColor = "#F5F7FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1B2430"
+
+[theme.dark]
+primaryColor = "#3B82F6"
+backgroundColor = "#0B0F14"
+secondaryBackgroundColor = "#121820"
+textColor = "#E6EAF0"

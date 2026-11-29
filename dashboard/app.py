@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dashboard import config
 from dashboard.data import reader
-from dashboard.helpers import layout
+from dashboard.helpers import layout, style
 from dashboard.helpers.theme import register_template
 
 SECTIONS: dict[str, dict[str, str]] = {
@@ -38,6 +38,7 @@ SECTIONS: dict[str, dict[str, str]] = {
 }
 
 st.set_page_config(page_title=config.PAGE_TITLE, layout=config.LAYOUT)
+style.inject_style()
 register_template()
 
 with st.sidebar:
