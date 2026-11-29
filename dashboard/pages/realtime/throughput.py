@@ -23,9 +23,11 @@ def render(frame: pd.DataFrame) -> None:
     paused = bool(st.session_state.get("rt_throughput_pause", False))
     interval = live.refresh_interval(paused=paused)
     if hasattr(st, "fragment"):
+
         @st.fragment(run_every=interval)
         def _inner() -> None:
             _render(frame, paused=paused)
+
         _inner()
     else:
         _render(frame, paused=paused)
@@ -58,9 +60,13 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
         layout.empty("Need at least 3 observations for a throughput trend.")
     else:
         plot = filtered.copy()
-        plot["observed_at"] = pd.to_datetime(plot["observed_at"], utc=True, errors="coerce").dt.tz_convert(config.DISPLAY_TZ)
+        plot["observed_at"] = pd.to_datetime(
+            plot["observed_at"], utc=True, errors="coerce"
+        ).dt.tz_convert(config.DISPLAY_TZ)
         plot["rows_raw"] = pd.to_numeric(plot["rows_raw"], errors="coerce")
-        plot = plot.dropna(subset=["observed_at", "rows_raw"]).sort_values("observed_at")
+        plot = plot.dropna(subset=["observed_at", "rows_raw"]).sort_values(
+            "observed_at"
+        )
         if len(plot) > 5000:
             plot = plot.iloc[:: max(1, len(plot) // 5000), :]
         plot["rolling"] = plot["rows_raw"].rolling(3, min_periods=3).mean()
@@ -85,9 +91,16 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
                 hovertemplate="%{x}<br>Rolling avg: %{y:.1f}<extra></extra>",
             )
         )
-        charts.emphasize_last(fig, x=plot["observed_at"].iloc[-1], y=float(plot["rows_raw"].iloc[-1]), label="latest", color="info")
+        charts.emphasize_last(
+            fig,
+            x=plot["observed_at"].iloc[-1],
+            y=float(plot["rows_raw"].iloc[-1]),
+            label="latest",
+            color="info",
+        )
         fig.update_layout(
-            xaxis_title=f"observed at ({config.DISPLAY_TZ_LABEL})", yaxis_title="rows per micro-batch"
+            xaxis_title=f"observed at ({config.DISPLAY_TZ_LABEL})",
+            yaxis_title="rows per micro-batch",
         )
         charts.render(charts._base(fig, title="Stream throughput"))
     show = filtered.sort_values("observed_at", ascending=False).copy()

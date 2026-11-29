@@ -107,7 +107,11 @@ def header(
     """Render the title, truthful state pill, clock and page controls."""
     pill = state
     if paused and state.state not in {LiveState.REPLAY, LiveState.OFFLINE}:
-        pill = StateInfo(LiveState.PAUSED, "Auto-refresh paused; data is not advancing", state.age_seconds)
+        pill = StateInfo(
+            LiveState.PAUSED,
+            "Auto-refresh paused; data is not advancing",
+            state.age_seconds,
+        )
     seen, remaining, absolute = refresh_caption(updated_at, cache_seconds)
     with st.container(border=True):
         st.title(title)
@@ -118,7 +122,7 @@ def header(
         with right:
             st.markdown(
                 '<div class="fw-header-meta">'
-                f'{state_pill_html(pill.state.value)}'
+                f"{state_pill_html(pill.state.value)}"
                 f'<span class="fw-chip fw-numeric" title="{escape(absolute)}">Updated {escape(seen)}</span>'
                 f'<span class="fw-chip fw-numeric">{escape(remaining)}</span>'
                 f'<span class="fw-chip">{escape(config.DISPLAY_TZ_LABEL)}</span>'
@@ -186,7 +190,7 @@ def kpi_card_html(
         f'<div class="fw-kpi{changed_class}" style="--fw-accent:{color}">'
         f'<div class="fw-card-label"{tooltip}>{escape(label)}</div>'
         f'<div class="fw-kpi-value">{display}</div>'
-        f'<div>{delta}{stale_badge}</div></div>'
+        f"<div>{delta}{stale_badge}</div></div>"
     )
 
 
@@ -209,7 +213,15 @@ def kpi_card(
         )
         st.session_state[state_key] = value
     st.markdown(
-        kpi_card_html(label, value, status=status, delta=delta, help_text=help_text, changed=changed, stale=stale),
+        kpi_card_html(
+            label,
+            value,
+            status=status,
+            delta=delta,
+            help_text=help_text,
+            changed=changed,
+            stale=stale,
+        ),
         unsafe_allow_html=True,
     )
     if spark:
@@ -219,11 +231,17 @@ def kpi_card(
 @contextmanager
 def section_card(title: str, *, subtitle: str = "", info: str = "") -> Iterator[None]:
     with st.container(border=True):
-        st.markdown(f'<div class="fw-section-title">{escape(title)}</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="fw-section-title">{escape(title)}</div>',
+            unsafe_allow_html=True,
+        )
         if subtitle:
             st.caption(escape(subtitle))
         if info:
-            st.markdown(f'<span class="fw-chip" title="{escape(info)}">ⓘ how to read</span>', unsafe_allow_html=True)
+            st.markdown(
+                f'<span class="fw-chip" title="{escape(info)}">ⓘ how to read</span>',
+                unsafe_allow_html=True,
+            )
         yield
 
 
@@ -260,7 +278,7 @@ def activity_feed_html(rows: list[dict[str, str]], *, limit: int = 10) -> str:
             f'<div class="fw-activity-row">'
             f'<span class="fw-dot" style="--fw-dot-color:{color}"></span>'
             f'<span class="fw-caption fw-numeric">{escape(row.get("time", "-"))}</span>'
-            f'<span>{escape(row.get("message", ""))}</span></div>'
+            f"<span>{escape(row.get('message', ''))}</span></div>"
         )
     return "".join(lines)
 

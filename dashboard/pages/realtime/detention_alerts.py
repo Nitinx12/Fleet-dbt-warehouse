@@ -23,9 +23,11 @@ def render(frame: pd.DataFrame) -> None:
     paused = bool(st.session_state.get("rt_alerts_pause", False))
     interval = live.refresh_interval(paused=paused)
     if hasattr(st, "fragment"):
+
         @st.fragment(run_every=interval)
         def _inner() -> None:
             _render(frame, paused=paused)
+
         _inner()
     else:
         _render(frame, paused=paused)
@@ -54,35 +56,86 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
     open_df = f[f["status"] == "OPEN"]
     open_count = len(open_df)
     resolved = int(f["status"].eq("RESOLVED").sum())
-    oldest = open_df["age_minutes"].max() if not open_df["age_minutes"].dropna().empty else None
+    oldest = (
+        open_df["age_minutes"].max()
+        if not open_df["age_minutes"].dropna().empty
+        else None
+    )
 
     c1, c2, c3, c4 = st.columns(4)
-    with c1: card("Open Alerts", str(open_count), status="fail" if open_count else "ok")
-    with c2: card("Resolved", str(resolved), status="ok")
-    with c3: card("Oldest Open", "-" if oldest is None or pd.isna(oldest) else f"{oldest:.0f} min", status="warn" if open_count else "ok")
-    with c4: card("Total", str(len(f)), status="info")
+    with c1:
+        card("Open Alerts", str(open_count), status="fail" if open_count else "ok")
+    with c2:
+        card("Resolved", str(resolved), status="ok")
+    with c3:
+        card(
+            "Oldest Open",
+            "-" if oldest is None or pd.isna(oldest) else f"{oldest:.0f} min",
+            status="warn" if open_count else "ok",
+        )
+    with c4:
+        card("Total", str(len(f)), status="info")
 
     a, b = st.columns(2)
     with a:
         mix = f["status"].value_counts().reset_index()
         mix.columns = ["status", "count"]
-        charts.status_bars(mix, names="status", values="count", title="Alert Status Mix", color_map={"OPEN": token("fail"), "RESOLVED": token("ok")})
+        charts.status_bars(
+            mix,
+            names="status",
+            values="count",
+            title="Alert Status Mix",
+            color_map={"OPEN": token("fail"), "RESOLVED": token("ok")},
+        )
     with b:
         if "severity" in f.columns and f["severity"].notna().any():
             sev = f["severity"].astype(str).str.upper().value_counts().reset_index()
             sev.columns = ["severity", "count"]
-            fig = px.bar(sev, x="severity", y="count", color="severity", color_discrete_map={"HIGH":token("fail"),"MEDIUM":token("warn"),"LOW":token("info"),"CRITICAL":token("fail")})
-            fig.update_traces(marker={"cornerradius": 3}, hovertemplate="%{x}: %{y:,}<extra></extra>")
+            fig = px.bar(
+                sev,
+                x="severity",
+                y="count",
+                color="severity",
+                color_discrete_map={
+                    "HIGH": token("fail"),
+                    "MEDIUM": token("warn"),
+                    "LOW": token("info"),
+                    "CRITICAL": token("fail"),
+                },
+            )
+            fig.update_traces(
+                marker={"cornerradius": 3}, hovertemplate="%{x}: %{y:,}<extra></extra>"
+            )
             charts.render(charts._base(fig, title="Alerts by Severity"))
         else:
-            age_plot = open_df.dropna(subset=["age_minutes"]).sort_values("age_minutes", ascending=False).head(15)
+            age_plot = (
+                open_df.dropna(subset=["age_minutes"])
+                .sort_values("age_minutes", ascending=False)
+                .head(15)
+            )
             if not age_plot.empty:
-                label_col = "truck_id" if "truck_id" in age_plot.columns else age_plot.columns[0]
-                fig = px.bar(age_plot, x="age_minutes", y=age_plot[label_col].astype(str), orientation="h", color_discrete_sequence=[token("fail")])
+                label_col = (
+                    "truck_id"
+                    if "truck_id" in age_plot.columns
+                    else age_plot.columns[0]
+                )
+                fig = px.bar(
+                    age_plot,
+                    x="age_minutes",
+                    y=age_plot[label_col].astype(str),
+                    orientation="h",
+                    color_discrete_sequence=[token("fail")],
+                )
                 fig.update_traces(marker={"cornerradius": 3})
                 fig.update_layout(xaxis_title="age (minutes)", yaxis_title="")
                 fig.update_yaxes(autorange="reversed")
                 charts.render(charts._base(fig, title="Oldest Open Alerts"))
 
-    st.dataframe(f.sort_values(["status", "age_minutes"], ascending=[True, False]), width="stretch", hide_index=True)
-    layout.how_to_read(VIEW, "Open alerts sorted by age. Resolved alerts retained for audit context.")
+    st.dataframe(
+        f.sort_values(["status", "age_minutes"], ascending=[True, False]),
+        width="stretch",
+        hide_index=True,
+    )
+    layout.how_to_read(
+        VIEW, "Open alerts sorted by age. Resolved alerts retained for audit context."
+    )

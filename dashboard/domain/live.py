@@ -35,12 +35,18 @@ def resolve_state(
     if demo:
         return StateInfo(LiveState.REPLAY, "Recorded data, not live", None)
     if offline:
-        return StateInfo(LiveState.OFFLINE, "Read unavailable; showing no new data", None)
+        return StateInfo(
+            LiveState.OFFLINE, "Read unavailable; showing no new data", None
+        )
     if paused:
-        return StateInfo(LiveState.PAUSED, "Auto-refresh paused; data is not advancing", None)
+        return StateInfo(
+            LiveState.PAUSED, "Auto-refresh paused; data is not advancing", None
+        )
 
     if newest_at is None:
-        return StateInfo(LiveState.STALE, "No recent data to establish live state", None)
+        return StateInfo(
+            LiveState.STALE, "No recent data to establish live state", None
+        )
     reference = now or datetime.now(tz=newest_at.tzinfo)
     if newest_at.tzinfo is None:
         newest_at = newest_at.replace(tzinfo=reference.tzinfo)
@@ -48,5 +54,9 @@ def resolve_state(
     if threshold_seconds is None or threshold_seconds <= 0:
         return StateInfo(LiveState.STALE, "Freshness threshold unavailable", age)
     if age <= threshold_seconds:
-        return StateInfo(LiveState.LIVE, "Newest data is within the freshness threshold", age)
-    return StateInfo(LiveState.STALE, "Newest data is past the freshness threshold", age)
+        return StateInfo(
+            LiveState.LIVE, "Newest data is within the freshness threshold", age
+        )
+    return StateInfo(
+        LiveState.STALE, "Newest data is past the freshness threshold", age
+    )

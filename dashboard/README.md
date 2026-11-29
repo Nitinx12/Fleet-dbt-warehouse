@@ -22,12 +22,26 @@ A read-only Streamlit + Plotly dashboard for pipeline health. It reads only allo
 
 ## Design system
 
-- **Tokens**: `helpers/theme.py` defines semantic status/layer/accent tokens and Okabe-Ito categorical sequence. Pages do not use raw hex.
-- **Status**: color + text/icon label (`✔ OK`, `▲ WARN`, `✖ FAIL`, `– N/A`); never color alone.
-- **Plotly template**: registered once as `fleet`, transparent background, light gridlines, top legend, consistent heights (320/240), formatted hover templates.
-- **Filters**: sidebar filters in `helpers/filters.py`; applied to DataFrames after read. Only rendered when column exists. State is mirrored to `st.query_params`; Reset filters clears page-prefixed keys. Pure `apply_filters(frame, state)` is unit-tested.
-- **Page scaffold**: header + "Data as of IST · cache 60s" + freshness badge, KPI row, primary chart(s), detail table, collapsible "How to read this". Empty and error states are distinct and safe.
-- **Time**: compute in UTC, display in IST (`Asia/Kolkata`) via `helpers/layout.format_ist`.
+- **Tokens**: `helpers/theme.py` is the only source of colour, type scale and spacing. Both dark and light sets are tested for contrast; pages use token names, never raw hex.
+- **Typography**: self-hosted Inter for UI and JetBrains Mono for numbers, under `assets/fonts/` with OFL licences. `helpers/style.py` injects one stylesheet with base64 font faces; `.streamlit/config.toml` sets the matching Streamlit theme.
+- **Status**: colour + text/icon label (`✔ OK`, `▲ WARN`, `✖ FAIL`, `– N/A`); never colour alone. A pulsing dot appears only for a real LIVE state and respects `prefers-reduced-motion`.
+- **Components**: `helpers/components.py` owns the header bar, status pill, KPI card, section card, empty/error states, skeleton loader and activity feed. Every data-derived HTML value is escaped.
+- **Charts**: Plotly template `fleet` uses a transparent background, light gridlines, top legend, no mode bar, 320/240 primary/secondary heights, 56 px KPI sparklines with zero baselines, three-point trend gates, labelled threshold lines, rounded bars and latest-point markers. No pies, donuts or gauges.
+- **Filters**: sidebar filters in `helpers/filters.py`; applied to DataFrames after read. Only rendered when the column exists. State is mirrored to `st.query_params`; Reset filters clears page-prefixed keys.
+- **Page scaffold**: shared header with live-state pill, real cache timestamp, IST tooltip, controls, KPI row, section cards, primary chart(s), detail table and "How to read this". Empty and error states are distinct and include safe reason codes.
+- **Time**: compute in UTC, display in IST (`Asia/Kolkata`) via `helpers/format.py`.
+
+## Live indicator
+
+| State | Condition |
+|---|---|
+| `REPLAY` | `DASHBOARD_DEMO` is set; always wins, so demo never claims LIVE |
+| `OFFLINE` | read failed; no new data is shown |
+| `PAUSED` | auto-refresh is paused; the data is not advancing |
+| `STALE` | no newest timestamp, no threshold, or newest data is past the threshold |
+| `LIVE` | newest data is within the configured freshness threshold |
+
+The header shows `Updated X ago` and `Next refresh in Y s` from the actual `read_at` cache timestamp. **Refresh now** clears the cache and works while paused. Realtime pages use `st.fragment(run_every=...)` only for real, unpaused data; demo and paused pages do not auto-refresh. Change highlights use prior values in session state, and failure toasts are deduplicated by message. No decorative timers or fake motion are used.
 
 ## Run it
 
@@ -64,13 +78,13 @@ dashboard/
 ├── config.py               # TTLs, IST display, thresholds, trust weights
 ├── contracts/views.yml     # allowlisted views, columns, types, TTL
 ├── data/                   # registry, engine, fail-closed reader, guard
-├── domain/                 # pure status and trust-score logic
-├── helpers/                # theme, layout, filters, format, badges, charts, kpi
+├── domain/                 # status, live state, Overview metrics, trust-score logic
+├── helpers/                # theme, style, components, live cadence, layout, filters, charts
 ├── pages/control/          # overview, batch_state, watermark_lag, watermark_history
 ├── pages/audit/            # dbt_tests, failing_tests, reconciliation, task_durations, errors
 ├── pages/realtime/         # stream_health, throughput, event_quality, detention_alerts
 ├── fixtures/               # per-view CSV snapshots for demo mode
-├── tests/                  # registry, guard, filters, theme/format, trust, smoke
+├── tests/                  # registry, guard, filters, charts, components, theme, live, trust, smoke
 └── requirements.txt        # empty placeholder; deps come from repo root
 ```
 
@@ -105,8 +119,9 @@ SQL grants are in `sql/scripts/09_dashboard_views.sql` and `10_dashboard_views.s
 
 | Data | Cache TTL | Mechanism |
 |---|---|---|
-| Control/Audit views | 60 s | `st.cache_data` + sidebar **Refresh now** |
-| Realtime views | 10 s | `st.cache_data` TTL from contract; stream health page can auto-refresh via `st.fragment(run_every="10s")` with pause toggle |
+| Control/Audit views | 60 s | `st.cache_data` TTL plus header **Refresh now** |
+| Realtime views | 10 s | `st.cache_data` TTL from contract; all realtime pages auto-refresh via `st.fragment(run_every="10s")` only when data is real and unpaused |
+| Demo or paused pages | none | No auto-refresh; replay stays still and the header explains why |
 
 ## Add a page
 

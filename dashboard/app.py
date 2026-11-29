@@ -66,4 +66,6 @@ else:
             st.session_state["_active_page_reason"] = result.reason
             page.render(result.frame)
         else:
-            layout.error_state(result.error or "No data available.", reason=result.reason)
+            layout.error_state(
+                result.error or "No data available.", reason=result.reason
+            )

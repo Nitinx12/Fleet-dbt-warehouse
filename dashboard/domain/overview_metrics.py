@@ -85,14 +85,22 @@ def overview_metrics(frame: pd.DataFrame, *, now: datetime) -> OverviewMetrics:
             None, None, None, None, None, None, None, None, "unknown", "No data", ()
         )
 
-    statuses = frame["status"].astype(str).str.upper() if "status" in frame else pd.Series(dtype=str)
+    statuses = (
+        frame["status"].astype(str).str.upper()
+        if "status" in frame
+        else pd.Series(dtype=str)
+    )
     total = len(statuses)
     succeeded = int(statuses.eq("SUCCEEDED").sum())
     failed = int(statuses.eq("FAILED").sum())
 
     dq_total_value = _numeric_sum(frame, "dq_checks_total")
     dq_failed_value = _numeric_sum(frame, "dq_checks_failed")
-    dq_total = int(dq_total_value) if dq_total_value is not None and dq_total_value > 0 else None
+    dq_total = (
+        int(dq_total_value)
+        if dq_total_value is not None and dq_total_value > 0
+        else None
+    )
     pass_rate = None
     if dq_total is not None and dq_failed_value is not None and dq_failed_value >= 0:
         pass_rate = max(0.0, 100 * (1 - min(dq_failed_value, dq_total) / dq_total))

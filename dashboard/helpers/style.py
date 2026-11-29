@@ -47,22 +47,22 @@ def build_style(mode: str | None = None) -> str:
 {spacing}
   --fw-font-ui: {FONT_UI};
   --fw-font-mono: {FONT_MONO};
-  --fw-line-title: {TYPE_SCALE['page_title']['line_height']};
-  --fw-track-label: {TYPE_SCALE['card_label']['spacing']}em;
+  --fw-line-title: {TYPE_SCALE["page_title"]["line_height"]};
+  --fw-track-label: {TYPE_SCALE["card_label"]["spacing"]}em;
 }}
 @font-face {{
   font-family: Inter;
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url("{_font_data_uri('Inter-latin.woff2')}") format("woff2");
+  src: url("{_font_data_uri("Inter-latin.woff2")}") format("woff2");
 }}
 @font-face {{
   font-family: "JetBrains Mono";
   font-style: normal;
   font-weight: 100 800;
   font-display: swap;
-  src: url("{_font_data_uri('JetBrainsMono-latin.woff2')}") format("woff2");
+  src: url("{_font_data_uri("JetBrainsMono-latin.woff2")}") format("woff2");
 }}
 div.fw-shell {{
   font-family: var(--fw-font-ui);
@@ -128,7 +128,9 @@ def inject_style(mode: str | None = None) -> None:
     """Inject the stylesheet once per theme in the current session."""
     import streamlit as streamlit_module
 
-    selected = mode or ("dark" if streamlit_module.get_option("theme.base") == "dark" else "light")
+    selected = mode or (
+        "dark" if streamlit_module.get_option("theme.base") == "dark" else "light"
+    )
     key = f"_fw_style_{selected}"
     if not st.session_state.get(key):
         st.html(build_style(selected))

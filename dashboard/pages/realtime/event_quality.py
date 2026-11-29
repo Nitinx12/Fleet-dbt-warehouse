@@ -23,9 +23,11 @@ def render(frame: pd.DataFrame) -> None:
     paused = bool(st.session_state.get("rt_quality_pause", False))
     interval = live.refresh_interval(paused=paused)
     if hasattr(st, "fragment"):
+
         @st.fragment(run_every=interval)
         def _inner() -> None:
             _render(frame, paused=paused)
+
         _inner()
     else:
         _render(frame, paused=paused)
@@ -53,7 +55,9 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
         return
 
     plot = filtered.copy()
-    plot["observed_at"] = pd.to_datetime(plot["observed_at"], utc=True, errors="coerce").dt.tz_convert(config.DISPLAY_TZ)
+    plot["observed_at"] = pd.to_datetime(
+        plot["observed_at"], utc=True, errors="coerce"
+    ).dt.tz_convert(config.DISPLAY_TZ)
     for col in ["rows_raw", "rejected", "late_dropped"]:
         plot[col] = pd.to_numeric(plot[col], errors="coerce").fillna(0)
     plot["accepted"] = (

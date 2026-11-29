@@ -21,7 +21,14 @@ def normalize_status(status: object) -> str:
     if isinstance(status, Status):
         return status.value
     text = str(status or "unknown").strip().lower()
-    if text in {"succeeded", "success", "pass", "match", "within_tolerance", "resolved"}:
+    if text in {
+        "succeeded",
+        "success",
+        "pass",
+        "match",
+        "within_tolerance",
+        "resolved",
+    }:
         return "ok"
     if text in {"warning", "skipped", "cancelled", "up_for_retry"}:
         return "warn"

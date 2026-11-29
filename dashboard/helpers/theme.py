@@ -93,16 +93,22 @@ def rgba(color: str, alpha: float) -> str:
 
 def _luminance(color: str) -> float:
     channels = [int(color.lstrip("#")[i : i + 2], 16) / 255 for i in (0, 2, 4)]
-    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    linear = [
+        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels
+    ]
     return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 
 
 def contrast_ratio(foreground: str, background: str) -> float:
-    first, second = sorted((_luminance(foreground), _luminance(background)), reverse=True)
+    first, second = sorted(
+        (_luminance(foreground), _luminance(background)), reverse=True
+    )
     return (first + 0.05) / (second + 0.05)
 
 
-def status_tints(colors: dict[str, str] | None = None, alpha: float = 0.12) -> dict[str, str]:
+def status_tints(
+    colors: dict[str, str] | None = None, alpha: float = 0.12
+) -> dict[str, str]:
     palette = colors or STATUS
     return {f"{name}_bg": rgba(color, alpha) for name, color in palette.items()}
 
@@ -144,7 +150,11 @@ def register_template() -> None:
         layout=go.Layout(
             paper_bgcolor=colors["transparent"],
             plot_bgcolor=colors["transparent"],
-            font={"family": FONT_UI, "size": TYPE_SCALE["body"]["size"], "color": colors["text_secondary"]},
+            font={
+                "family": FONT_UI,
+                "size": TYPE_SCALE["body"]["size"],
+                "color": colors["text_secondary"],
+            },
             title=None,
             legend={
                 "orientation": "h",
@@ -161,14 +171,21 @@ def register_template() -> None:
             hoverlabel={
                 "bgcolor": colors["surface_raised"],
                 "bordercolor": colors["border"],
-                "font": {"family": FONT_UI, "size": TYPE_SCALE["caption"]["size"], "color": colors["text"]},
+                "font": {
+                    "family": FONT_UI,
+                    "size": TYPE_SCALE["caption"]["size"],
+                    "color": colors["text"],
+                },
             },
             xaxis={
                 "showgrid": False,
                 "zeroline": False,
                 "showline": False,
                 "ticks": "",
-                "tickfont": {"size": TYPE_SCALE["caption"]["size"], "color": colors["text_muted"]},
+                "tickfont": {
+                    "size": TYPE_SCALE["caption"]["size"],
+                    "color": colors["text_muted"],
+                },
             },
             yaxis={
                 "showgrid": True,
@@ -176,7 +193,10 @@ def register_template() -> None:
                 "zeroline": False,
                 "showline": False,
                 "ticks": "",
-                "tickfont": {"size": TYPE_SCALE["caption"]["size"], "color": colors["text_muted"]},
+                "tickfont": {
+                    "size": TYPE_SCALE["caption"]["size"],
+                    "color": colors["text_muted"],
+                },
             },
             height=320,
         )

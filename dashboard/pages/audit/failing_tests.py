@@ -43,9 +43,16 @@ def render(frame: pd.DataFrame) -> None:
 
     bad["status"] = bad["status"].astype(str).str.upper()
     c1, c2, c3 = st.columns(3)
-    with c1: card("Failing/Error", str(int(bad["status"].isin(["FAIL", "ERROR"]).sum())), status="fail")
-    with c2: card("Warnings", str(int(bad["status"].eq("WARN").sum())), status="warn")
-    with c3: card("Affected models", str(bad["target_table"].nunique()), status="info")
+    with c1:
+        card(
+            "Failing/Error",
+            str(int(bad["status"].isin(["FAIL", "ERROR"]).sum())),
+            status="fail",
+        )
+    with c2:
+        card("Warnings", str(int(bad["status"].eq("WARN").sum())), status="warn")
+    with c3:
+        card("Affected models", str(bad["target_table"].nunique()), status="info")
 
     show = bad.sort_values(["status", "checked_at"], ascending=[True, False])[
         [

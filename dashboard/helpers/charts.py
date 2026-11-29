@@ -29,7 +29,13 @@ def _base(fig: go.Figure, *, title: str, height: int = PRIMARY_HEIGHT) -> go.Fig
         title=title,
         height=height,
         margin={"l": 24, "r": 24, "t": 56, "b": 24},
-        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.02,
+            "xanchor": "left",
+            "x": 0,
+        },
     )
     return fig
 
@@ -39,7 +45,9 @@ def render(fig: go.Figure, key: str | None = None, *, static: bool = False) -> N
     st.plotly_chart(fig, width="stretch", key=key, config=config)
 
 
-def sparkline(values: list[float], *, color: str = "info", key: str | None = None) -> None:
+def sparkline(
+    values: list[float], *, color: str = "info", key: str | None = None
+) -> None:
     """Render a quiet KPI sparkline with a zero baseline and no hover labels."""
     register_template()
     colors = token_set()
@@ -93,7 +101,10 @@ def status_bars(
             y=ordered[names].astype(str),
             orientation="h",
             marker={
-                "color": [(color_map or {}).get(str(name), fallback) for name in ordered[names]],
+                "color": [
+                    (color_map or {}).get(str(name), fallback)
+                    for name in ordered[names]
+                ],
                 "cornerradius": 3,
             },
             text=ordered[values].map(lambda value: f"{int(value):,}"),
@@ -139,7 +150,11 @@ def heatmap(
     zmin: float = 0,
     zmax: float = 1,
 ) -> None:
-    scale = color_scale or [[0, TOKENS["fail"]], [0.5, TOKENS["warn"]], [1, TOKENS["ok"]]]
+    scale = color_scale or [
+        [0, TOKENS["fail"]],
+        [0.5, TOKENS["warn"]],
+        [1, TOKENS["ok"]],
+    ]
     fig = go.Figure(
         data=go.Heatmap(
             z=matrix.values,

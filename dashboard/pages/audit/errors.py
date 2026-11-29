@@ -34,9 +34,20 @@ def render(frame: pd.DataFrame) -> None:
         return
 
     c1, c2, c3 = st.columns(3)
-    with c1: card("Errors", str(len(filtered)), status="info")
-    with c2: card("Open", str(int((~filtered["is_resolved"].fillna(False).astype(bool)).sum())), status="fail")
-    with c3: card("Critical", str(int(filtered["severity"].astype(str).str.upper().eq("CRITICAL").sum())), status="warn")
+    with c1:
+        card("Errors", str(len(filtered)), status="info")
+    with c2:
+        card(
+            "Open",
+            str(int((~filtered["is_resolved"].fillna(False).astype(bool)).sum())),
+            status="fail",
+        )
+    with c3:
+        card(
+            "Critical",
+            str(int(filtered["severity"].astype(str).str.upper().eq("CRITICAL").sum())),
+            status="warn",
+        )
 
     show = filtered.sort_values("occurred_at", ascending=False)[
         [
