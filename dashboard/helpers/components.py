@@ -53,6 +53,46 @@ def state_pill(status: object, label: str | None = None) -> None:
     st.markdown(state_pill_html(status, label), unsafe_allow_html=True)
 
 
+def refresh_caption(
+    updated_at: datetime | None,
+    cache_seconds: int,
+    *,
+    now: datetime | None = None,
+) -> tuple[str, str, str]:
+    """Turn the real cache timestamp into Updated, Next refresh and tooltip text."""
+    if updated_at is None:
+        return "not read", "refresh pending", "no successful read"
+    current = now or now_ist()
+    age = max(0.0, (current - updated_at).total_seconds())
+    left = max(0, int(cache_seconds - age))
+    return (
+        format_age(age),
+        f"Next refresh in {left} s" if left else "Refresh due",
+        format_ist(updated_at),
+    )
+
+
+def change_flag(previous: object, value: object, *, enabled: bool = True) -> bool:
+    return enabled and previous is not None and previous != value
+
+
+def should_notify(seen: object, message: str) -> bool:
+    return seen != message
+
+
+def notify_once(key: str, message: str) -> None:
+    if config.demo_enabled():
+        return
+    state_key = f"_fw_toast_{key}"
+    if should_notify(st.session_state.get(state_key), message):
+        st.toast(message)
+        st.session_state[state_key] = message
+
+
+def clear_notice(key: str) -> None:
+    st.session_state.pop(f"_fw_toast_{key}", None)
+
+
 def header(
     title: str,
     purpose: str,
@@ -68,17 +108,7 @@ def header(
     pill = state
     if paused and state.state not in {LiveState.REPLAY, LiveState.OFFLINE}:
         pill = StateInfo(LiveState.PAUSED, "Auto-refresh paused; data is not advancing", state.age_seconds)
-    now = now_ist()
-    if updated_at is None:
-        seen = "not read"
-        remaining = "refresh pending"
-        absolute = "no successful read"
-    else:
-        age = max(0.0, (now - updated_at).total_seconds())
-        seen = format_age(age)
-        left = max(0, int(cache_seconds - age))
-        remaining = f"Next refresh in {left} s" if left else "Refresh due"
-        absolute = format_ist(updated_at)
+    seen, remaining, absolute = refresh_caption(updated_at, cache_seconds)
     with st.container(border=True):
         st.title(title)
         st.caption(purpose)
@@ -172,6 +202,12 @@ def kpi_card(
     spark: list[float] | None = None,
     key: str | None = None,
 ) -> None:
+    if key:
+        state_key = f"_fw_kpi_{key}"
+        changed = change_flag(
+            st.session_state.get(state_key), value, enabled=not config.demo_enabled()
+        )
+        st.session_state[state_key] = value
     st.markdown(
         kpi_card_html(label, value, status=status, delta=delta, help_text=help_text, changed=changed, stale=stale),
         unsafe_allow_html=True,

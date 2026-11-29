@@ -183,14 +183,15 @@ def render(frame: pd.DataFrame) -> None:
             status,
             status=normalize_status(status),
             help_text=format_ist(metrics.latest_at),
+            key="overview_latest_batch",
         )
         st.caption(f"at {format_ist(metrics.latest_at)} {config.DISPLAY_TZ_LABEL}")
     with k2:
         value = "N/A" if metrics.success_rate is None else f"{metrics.success_rate:.1f}%"
-        components.kpi_card("Success rate", value, status="unknown" if metrics.success_rate is None else "ok")
+        components.kpi_card("Success rate", value, status="unknown" if metrics.success_rate is None else "ok", key="overview_success_rate")
     with k3:
         value = "N/A" if metrics.failed_batches is None else str(metrics.failed_batches)
-        components.kpi_card("Failed batches", value, status="fail" if metrics.failed_batches else "ok")
+        components.kpi_card("Failed batches", value, status="fail" if metrics.failed_batches else "ok", key="overview_failed_batches")
     with k4:
         value = "N/A" if metrics.dq_pass_rate is None else f"{metrics.dq_pass_rate:.1f}%"
         components.kpi_card(
@@ -198,6 +199,7 @@ def render(frame: pd.DataFrame) -> None:
             value,
             status="unknown" if metrics.dq_pass_rate is None else "ok",
             help_text="From rows with DQ checks only",
+            key="overview_dq_pass_rate",
         )
     with k5:
         value = "N/A" if metrics.recon_mismatches is None else str(metrics.recon_mismatches)
@@ -206,11 +208,12 @@ def render(frame: pd.DataFrame) -> None:
             value,
             status="unknown" if metrics.recon_mismatches is None else "fail" if metrics.recon_mismatches else "ok",
             help_text="From rows with reconciliation counts only",
+            key="overview_recon_mismatches",
         )
     with k6:
         score = "N/A" if metrics.trust_score is None else f"{metrics.trust_score}/100"
         components.kpi_card(
-            "Trust score", score, status=metrics.trust_status, help_text=metrics.trust_detail
+            "Trust score", score, status=metrics.trust_status, help_text=metrics.trust_detail, key="overview_trust_score"
         )
 
     with components.section_card(
@@ -246,6 +249,10 @@ def render(frame: pd.DataFrame) -> None:
         latest_stream = streamf.sort_values("observed_at", ascending=False).iloc[0] if not streamf.empty else None
         if latest_stream is not None and _stream_status(_stream_age(latest_stream)) in {"warn", "fail"}:
             needs.append("Stream freshness outside threshold")
+        if metrics.failed_batches:
+            components.notify_once("overview_failures", f"{metrics.failed_batches} failed batch(es) detected")
+        else:
+            components.clear_notice("overview_failures")
         if needs:
             components.activity_feed(
                 [{"time": "now", "status": "fail", "message": item} for item in needs]

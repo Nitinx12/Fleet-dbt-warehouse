@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from dashboard import config
 from dashboard.domain.live import LiveState, resolve_state
+from dashboard.helpers.components import change_flag, refresh_caption, should_notify
+from dashboard.helpers.live import refresh_interval
 
 NOW = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
 
@@ -40,3 +43,26 @@ def test_old_data_is_stale_not_live() -> None:
 def test_missing_data_and_missing_threshold_are_stale() -> None:
     assert resolve_state(demo=False, newest_at=None, threshold_seconds=60, now=NOW).state == LiveState.STALE
     assert resolve_state(demo=False, newest_at=NOW, threshold_seconds=None, now=NOW).state == LiveState.STALE
+
+
+def test_auto_refresh_only_for_real_unpaused_pages() -> None:
+    assert refresh_interval(demo=True) is None
+    assert refresh_interval(paused=True, demo=False) is None
+    assert refresh_interval(paused=False, demo=False) == f"{config.REALTIME_FRAGMENT_SECONDS}s"
+
+
+def test_refresh_caption_uses_cache_timestamp() -> None:
+    seen, remaining, absolute = refresh_caption(
+        NOW - timedelta(seconds=18), config.CACHE_TTL_SECONDS, now=NOW
+    )
+    assert seen == "18 s ago"
+    assert remaining == f"Next refresh in {config.CACHE_TTL_SECONDS - 18} s"
+    assert "2026" in absolute
+
+
+def test_change_highlights_and_toasts_dedupe() -> None:
+    assert not change_flag(None, "80", enabled=True)
+    assert change_flag("70%", "80%", enabled=True)
+    assert not change_flag("70%", "80%", enabled=False)
+    assert should_notify(None, "failed")
+    assert not should_notify("failed", "failed")

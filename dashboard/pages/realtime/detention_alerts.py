@@ -7,7 +7,7 @@ import plotly.express as px
 import streamlit as st
 
 from dashboard import config
-from dashboard.helpers import charts, layout
+from dashboard.helpers import charts, layout, live
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
@@ -20,7 +20,25 @@ VIEW = "realtime.v_alerts_open"
 
 
 def render(frame: pd.DataFrame) -> None:
-    layout.page_header("Open alerts", "Detention alerts from realtime.v_alerts_open.")
+    paused = bool(st.session_state.get("rt_alerts_pause", False))
+    interval = live.refresh_interval(paused=paused)
+    if hasattr(st, "fragment"):
+        @st.fragment(run_every=interval)
+        def _inner() -> None:
+            _render(frame, paused=paused)
+        _inner()
+    else:
+        _render(frame, paused=paused)
+
+
+def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
+    layout.page_header(
+        "Open alerts",
+        "Detention alerts from realtime.v_alerts_open.",
+        page_key="rt_alerts",
+        show_pause=True,
+        paused=paused,
+    )
     if config.demo_enabled():
         st.caption("Replay of recorded events, not live.")
     state = sidebar_filters(frame, page_key="rt_alerts")

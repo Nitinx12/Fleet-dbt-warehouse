@@ -8,7 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard import config
-from dashboard.helpers import charts, layout
+from dashboard.helpers import charts, layout, live
 from dashboard.helpers.filters import (
     active_filter_summary,
     apply_filters,
@@ -33,23 +33,28 @@ def _status(row: pd.Series) -> str:
 
 
 def render(frame: pd.DataFrame) -> None:
-    auto = st.session_state.get("realtime_auto", True)
-    if hasattr(st, "fragment") and auto:
-        @st.fragment(run_every=f"{config.REALTIME_FRAGMENT_SECONDS}s")
+    paused = bool(st.session_state.get("rt_health_pause", False))
+    interval = live.refresh_interval(paused=paused)
+    if hasattr(st, "fragment"):
+        @st.fragment(run_every=interval)
         def _inner() -> None:
-            _render(frame)
+            _render(frame, paused=paused)
         _inner()
     else:
-        _render(frame)
+        _render(frame, paused=paused)
 
 
-def _render(frame: pd.DataFrame) -> None:
+def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
     from dashboard.data.reader import read_view
-    layout.page_header("Stream health", "Live stream health from audit.v_stream_health_* views.")
+    layout.page_header(
+        "Stream health",
+        "Live stream health from audit.v_stream_health_* views.",
+        page_key="rt_health",
+        show_pause=True,
+        paused=paused,
+    )
     if config.demo_enabled():
         st.caption("Replay of recorded events, not live.")
-    paused = st.toggle("Pause live updates", value=not st.session_state.get("realtime_auto", True), key="realtime_pause")
-    st.session_state["realtime_auto"] = not paused
 
     state = sidebar_filters(frame, page_key="rt_health")
     filtered = apply_filters(frame, state)
