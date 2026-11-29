@@ -827,7 +827,7 @@
       #dataflow .rail{position:relative;height:18px;margin:1rem 0 .3rem}
       #dataflow .rail::before{content:'';position:absolute;left:8%;right:8%;top:8px;border-top:2px dashed var(--line)}
       #dataflow .rail b{position:absolute;top:2px;left:8%;width:14px;height:14px;border-radius:50%;background:var(--mrt);box-shadow:0 0 16px var(--mrt);transform:translateX(-50%);transition:left .9s ease-in-out}
-      #dataflow .flow{display:grid;grid-template-columns:repeat(6,1fr);gap:.6rem}
+      #dataflow .flow{display:grid;grid-template-columns:repeat(7,1fr);gap:.6rem}
       .fc{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.9rem;cursor:pointer;transition:border-color .3s,box-shadow .3s}
       .fc h3{margin:0;font-size:1rem;color:var(--c)}
       .fc .num{display:block;font:800 1.45rem var(--mono);letter-spacing:-.03em;margin-top:.3rem}
@@ -870,6 +870,7 @@
             <li><a class="l" href="#dataflow">Data flow</a></li>
             <li><a class="l" href="#layers">dbt layers</a></li>
             <li><a class="l" href="#streaming">Streaming</a></li>
+            <li><a class="l" href="#dashboard">Dashboard</a></li>
             <li><a class="l" href="#quality">Quality</a></li>
             <li><a class="l" href="#runbook">Runbook</a></li>
             <li><a class="l" href="#insights">Insights</a></li>
@@ -935,8 +936,9 @@
             <h2>Follow one daily batch, end to end</h2>
             <p>
               Airflow schedules scripts, Python moves data, dbt transforms it,
-              the publisher only copies approved marts. Dots show data moving;
-              click any stage to see who owns it.
+              the publisher only copies approved marts. The dashboard sits at
+              the end as a read-only observer. Dots show data moving; click any
+              stage to see who owns it.
             </p>
           </div>
           <div class="ctl">
@@ -1059,7 +1061,101 @@
         </div>
       </section>
 
-            <section id="dataflow">
+      <section id="dashboard">
+        <div class="wrap">
+          <div class="head">
+            <span class="tag">Operations console</span>
+            <h2>A dashboard that watches the pipeline, never writes to it</h2>
+            <p>
+              The Streamlit app turns the same <code>control.*</code> and
+              <code>audit.*</code> evidence into an operator view. It reads only
+              allowlisted views through a read-only role, explains freshness
+              with an honest state pill and stops before anything that could
+              change the warehouse.
+            </p>
+          </div>
+          <div class="two">
+            <div class="box2" style="--c: var(--air)">
+              <span class="pill" style="color: var(--air)">Control</span>
+              <h3>Is the last run trustworthy?</h3>
+              <ul>
+                <li>
+                  Batch state, task progress and source watermarks from
+                  <code>control.*</code>
+                </li>
+                <li>Freshness checks say when data is late, paused or stale</li>
+                <li>
+                  Watermark history shows advances and resets, not just a
+                  current value
+                </li>
+              </ul>
+            </div>
+            <div class="box2" style="--c: var(--dbt)">
+              <span class="pill" style="color: var(--dbt)">Audit</span>
+              <h3>What does the evidence say?</h3>
+              <ul>
+                <li>
+                  dbt results, data-quality outcomes and reconciliation by run
+                </li>
+                <li>Task durations and redacted recent errors for triage</li>
+                <li>
+                  Filters live in the browser state; the warehouse is never
+                  rewritten to answer a question
+                </li>
+              </ul>
+            </div>
+            <div class="box2" style="--c: var(--str)">
+              <span class="pill" style="color: var(--str)">Realtime</span>
+              <h3>Is the speed layer healthy?</h3>
+              <ul>
+                <li>
+                  Stream health, throughput and event quality from audited
+                  windows
+                </li>
+                <li>Open detention alerts stay separate from governed marts</li>
+                <li>
+                  Demo and paused pages say so; only real, unpaused data may
+                  auto-refresh
+                </li>
+              </ul>
+            </div>
+            <div class="box2" style="--c: var(--ctl)">
+              <span class="pill" style="color: var(--ctl)"
+                >Safe by construction</span
+              >
+              <h3>Can it change the pipeline?</h3>
+              <ul>
+                <li>
+                  <code>dashboard/contracts/views.yml</code> allowlists every
+                  view, column and type before SQL runs
+                </li>
+                <li>
+                  <code>dashboard_ro</code> has select-only grants; missing
+                  secrets or drift show a safe error state
+                </li>
+                <li>
+                  No bronze, silver or mart rows, no PII, and no downstream job
+                  depends on the dashboard
+                </li>
+              </ul>
+            </div>
+          </div>
+          <div class="gate">
+            <span class="a">allowlisted view</span>→<span class="t">guardrails</span
+            >→<span class="a">state pill</span>→<span class="t">chart or table</span
+            ><span style="border: 0"
+              >The state pill says REPLAY, OFFLINE, PAUSED, STALE or LIVE.</span
+            >
+          </div>
+          <p class="note">
+            Status colour is always paired with text and symbols. Times are
+            computed in UTC and displayed in Asia/Kolkata. The full page map,
+            refresh rules and commands live in <code>dashboard/README.md</code>.
+          </p>
+        </div>
+      </section>
+
+      <section id="dataflow">
         <div class="wrap">
           <div class="head">
             <span class="tag">End to end</span>
@@ -1535,6 +1631,18 @@ make publish-marts ENV=dev</code></pre>
           'Dashboards and analysts consume the governed Databricks copy.'
         ),
         nd(
+          'dash',
+          8,
+          220,
+          'ctl',
+          'Dashboard',
+          'read only|observer',
+          'lb',
+          'Read-only operations console',
+          'Streamlit app',
+          'Streamlit reads allowlisted control and audit views plus governed mart metadata through a select-only role. It never writes to bronze, silver, gold, Databricks or control.*, and no downstream job depends on it.'
+        ),
+        nd(
           'replay',
           1,
           365,
@@ -1613,6 +1721,8 @@ make publish-marts ENV=dev</code></pre>
         ['marts', 'publish', 'mrt', 2, 'lb'],
         ['publish', 'dbx', 'mrt', 2, 'lb'],
         ['dbx', 'bi', 'mrt', 2, 'lb'],
+        ['dbx', 'dash', 'mrt', 1, 'lb'],
+        ['ctl', 'dash', 'ctl', 1, 'lb', 'c'],
         ['replay', 'kafka', 'str', 3, 'ls', 's'],
         ['kafka', 'spark', 'str', 3, 'ls', 's'],
         ['spark', 'realtime', 'str', 3, 'ls', 's'],
@@ -1929,6 +2039,12 @@ make publish-marts ENV=dev</code></pre>
           batch && batch.finished_at ? 'done' : 'idle',
           ['ctl'],
         ],
+        [
+          'Observe',
+          'read-only dashboard and site',
+          batch && batch.finished_at ? 'done' : 'idle',
+          ['dash'],
+        ],
       ]
       $('#steps').innerHTML = steps
         .map(
@@ -1969,6 +2085,8 @@ make publish-marts ENV=dev</code></pre>
             n: FACTS['dbt.tests.marts'], ck: 'tests' },
           { c: 'air', t: 'Databricks', o: 'scripts/publish_marts.py', u: 'rows synced', r: 0.0175, // data-illustrative
             n: FACTS['publish.marts.count'], ck: 'marts matched' },
+          { c: 'ctl', t: 'Dashboard', o: 'Streamlit · allowlisted views', u: 'views read', r: 1, // data-illustrative
+            n: FACTS['streamlit.payload.keys'].length, ck: 'payload keys' },
         ]
         const ist = new Date(Date.now() + FACTS['airflow.schedule.utc_offset_ms']),
           D = (o) => new Date(ist.getTime() - o * 864e5).toISOString().slice(0, 10),
@@ -1986,6 +2104,8 @@ make publish-marts ENV=dev</code></pre>
             n: 'Facts roll up to one row per day, facility and event type. Counts, not ratios, so they stay safe to re-aggregate.' },
           { f: [['table', 'marts.mart_delivery_performance_daily'], ['row_count_match', 'true', 1], ['pii_columns', '0', 1]], // data-illustrative
             n: `Only the ${num('publish.marts.count')} approved marts sync. The driver scorecard stays in Postgres because it holds a driver name.` },
+          { f: [['view', '"audit.v_batch_summary"', 1], ['status', '"SUCCEEDED"', 1], ['freshness', '"LIVE"', 1], ['recon', '"matched"', 1], ['pii_rows', '"none"', 1], ['writes', '"none"', 1]], // data-illustrative
+            n: 'The operator sees statuses, counts and timings only. The dashboard never queries raw bronze, silver or mart rows.' },
         ]
         const T = [
           (c) => [`mysql.fleet_registry  watermark ${c.wm} → ${c.now}`, `mongo.delivery_events  ${c.f(0.31)} documents`, `contract check  ${num('contracts.total')}/${num('contracts.total')} sources match`, `extract  ${c.f(1)} rows across ${num('airflow.tasks.ingest')} tasks`],
@@ -1994,10 +2114,12 @@ make publish-marts ENV=dev</code></pre>
           (c) => [`dbt run gold  ${num('dbt.models.gold')} models`, `fct_delivery_events  ${c.f(0.31)} rows`, 'dim_facilities, dim_customers  keys resolved', `dbt test gold  ${num('dbt.tests.gold')} passed`],
           (c) => [`dbt run marts  ${num('dbt.models.marts')} models`, `mart_delivery_performance_daily  ${c.f(0.004)} rows`, 'assert_marts_reconcile_to_facts  0 rows', `dbt test marts  ${num('dbt.tests.marts')} passed`],
           (c) => [`publish  ${num('publish.marts.count')} approved marts, driver scorecard blocked`, `reconcile  ${num('publish.marts.count')}/${num('publish.marts.count')} row counts match`, `audit.pipeline_run_log  batch #${c.id} SUCCEEDED`],
+          () => [`dashboard  allowlisted views read through dashboard_ro`, `state  LIVE from fresh audit timestamps`, `realtime  replay stays labelled as replay`, `observer only  no Airflow task depends on the dashboard`],
         ]
         const flow = $('#flow'), rec = $('#rec'), feed = $('#feed'), pk = $('#pk')
         flow.innerHTML = F.map((s, j) => `<div class="fc" data-j="${j}" style="--c:${V(s.c)}" tabindex="0" role="button" aria-label="Show record at ${s.t}"><h3>${s.t}</h3><span class="num">0</span><small>${s.u}</small><div class="bar"><i></i></div><div class="mt"><span class="ck"></span><em class="st">waiting</em></div><small>${s.o}</small></div>`).join('')
-        const cs = [...flow.children]
+        const cs = [...flow.children],
+          lastStage = F.length - 1
         let base, i, p, hold, fired, runs = 0, sp = 1, paused = false, pin = null, shown = -1
         const fmt = (n) => Math.round(n).toLocaleString('en-US')
         const clock = () => new Date(Date.now() + FACTS['airflow.schedule.utc_offset_ms']).toISOString().slice(11, 19)
@@ -2028,8 +2150,8 @@ make publish-marts ENV=dev</code></pre>
             c.classList.toggle('pass', j < i)
             c.querySelector('.st').textContent = j < i ? 'passed' : j === i ? 'running' : 'waiting'
           })
-          pk.style.left = 8 + (Math.min(i, 5) / 5) * 84 + '%'
-          const v = pin ?? Math.min(i, 5)
+          pk.style.left = 8 + (Math.min(i, lastStage) / lastStage) * 84 + '%'
+          const v = pin ?? Math.min(i, lastStage)
           if (v !== shown) showRec(v)
           $('#fclock').textContent = `IST ${clock()} · batch #${ctx().id}`
         }
@@ -2060,7 +2182,7 @@ make publish-marts ENV=dev</code></pre>
           sp = +b.dataset.sp
           document.querySelectorAll('[data-sp]').forEach((x) => x.setAttribute('aria-pressed', x === b))
         }))
-        const pick = (c) => { const j = +c.dataset.j; pin = pin === j ? null : j; showRec(pin ?? Math.min(i, 5)) }
+        const pick = (c) => { const j = +c.dataset.j; pin = pin === j ? null : j; showRec(pin ?? Math.min(i, lastStage)) }
         cs.forEach((c) => {
           c.addEventListener('click', () => pick(c))
           c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(c) } })
