@@ -590,9 +590,9 @@ def _load_rows(
 ) -> int:
     """Append every source row to the new table (first load only).
 
-    One Postgres scan feeds a bounded queue; each writer thread owns its own
-    Databricks connection (opened lazily). Concurrent appends to a Delta table
-    never conflict. The first writer error stops the producer and is re-raised.
+    One Postgres scan feeds a bounded queue; every writer opens its own
+    Databricks connection before consuming, so appends never share a session.
+    The first writer error stops the producer and is re-raised.
     """
     batches = _source_rows(pg, mart, columns, None, high, ordered=False)
     if workers <= 1:
@@ -621,13 +621,17 @@ def _load_rows(
         connection = None
         writer = None
         try:
+            try:
+                connection = open_databricks_connection()
+                writer = connection.cursor()
+            except BaseException as error:  # noqa: BLE001 - re-raised by caller
+                errors.append(error)
+                failed.set()
+                return
             while (rows := work.get()) is not None:
                 if failed.is_set():
                     continue  # keep draining so the producer never blocks
                 try:
-                    if writer is None:
-                        connection = open_databricks_connection()
-                        writer = connection.cursor()
                     _insert_rows(writer, mart, columns, rows)
                     counts[index] += len(rows)
                 except BaseException as error:  # noqa: BLE001 - re-raised by caller

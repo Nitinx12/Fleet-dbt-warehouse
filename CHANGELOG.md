@@ -147,6 +147,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Fixed
 
+- Parallel mart first loads now open one Databricks connection per writer before
+  consuming, so a fast worker cannot reuse a single connection and starve others.
 - Spark stream startup no longer resolves Maven packages at runtime; the image's
   bundled jars are used, so the job no longer fails on a read-only Ivy cache.
 - Watchdog lag probes import `TopicPartition` from the public `confluent_kafka`
