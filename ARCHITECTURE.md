@@ -260,6 +260,101 @@ flowchart TD
 
 ---
 
+### 5.5 Streaming plane (Kafka)
+
+The Kafka speed layer is implemented, opt-in and observational. It answers questions that cannot wait for the 02:00 IST batch, but it is not a second system of record: MySQL and MongoDB stay authoritative, `bronze → silver → gold → marts` remains the only feed for Databricks, and `realtime.*` is disposable.
+
+| Question | Answered by | Latency |
+|---|---|---|
+| What was last month's on-time rate per facility? | Batch: `gold.fct_delivery_events` → marts → Databricks | Daily |
+| What is each facility's on-time rate right now? | Stream: `realtime.facility_service_window` | Seconds to minutes |
+| Which trucks have exceeded the detention threshold while still on site? | Stream: `realtime.detention_alert` | Minutes |
+| Do the fast numbers agree with the authoritative ones? | `reconcile_stream` compares the speed layer with gold | Daily |
+
+Rules that keep the paths independent:
+
+- Batch never depends on streaming; `fleet_daily_load` has no Kafka or `realtime` sensor, and reconciliation is the only task that reads both.
+- `realtime` is never a dbt source, bronze replacement or Databricks target. It can be truncated and rebuilt from Kafka or the source.
+- The stream job is the declared transformation exception: it computes windowed aggregates and detention state outside dbt, and no governed layer reads them.
+- The dashboard and watchdog only observe stream health; neither writes to the speed layer.
+
+```mermaid
+flowchart LR
+    SRC[("MongoDB delivery_events<br/>or fixture sample")] --> PROD["fleet_stream.producer<br/>event-time replay"] --> TOPIC[("Kafka topic<br/>delivery_events.v1")]
+    TOPIC --> BAD{"contract valid?"}
+    BAD -->|no| DLQ[("DLQ<br/>reason + payload")]
+    BAD -->|yes| JOB["fleet_stream.job<br/>PySpark Structured Streaming"]
+    JOB --> RAW[("realtime.delivery_events_raw")]
+    JOB --> WIN[("realtime.facility_service_window")]
+    JOB --> ALR[("realtime.detention_alert")]
+    JOB -.-> HEALTH[("audit.stream_health")]
+    WD["fleet_watchdog"] -.-> HEALTH
+    RAW --> REC["reconcile_stream"]
+    WIN --> REC
+    GOLD[("gold.fct_delivery_events")] --> REC
+    REC --> RECA[("audit.reconciliation_results")]
+```
+
+#### 5.5.1 Topics and contract
+
+`contracts/streams/delivery_events.v1.yml` is the only accepted value shape; `kafka/config/topics.yml` declares the infrastructure.
+
+| Property | Value |
+|---|---|
+| Topics | `fleet.delivery_events.v1` and `fleet.delivery_events.v1.dlq`, prefixed by `KAFKA_TOPIC_PREFIX` (`dev.`/`ci.`) |
+| Key | `event_id`, so lifecycle events for one delivery stay ordered in a partition |
+| Dedupe key | (`event_id`, `event_type`) |
+| Event time | `event_time`; windowing never uses processing time |
+| Allowed lateness | 10 minutes |
+| Format | UTF-8 JSON containing only contract columns; no PII |
+| Event types | `ARRIVED` and `DEPARTED` |
+| Partitions / replication | 3 / 1 in local Compose |
+| Retention | 7 days, longer than an expected checkpoint outage |
+| Compatibility | Strict; invalid, missing or unknown fields go to the DLQ. Breaking changes require a new topic version |
+
+Validation is shared by the producer, the job and `make contracts-check`. A rejected event is never coerced or silently dropped: the DLQ records the reason, original payload and topic/partition/offset.
+
+#### 5.5.2 Producer and job
+
+`STREAM_SOURCE=live` reads MongoDB with read-only ingestion credentials; `STREAM_SOURCE=fixture` replays the bundled sample, so `make stream-demo` needs no source credentials. Replay preserves business keys and original event times, runs in event-time order and is idempotent. Seeded late and duplicate faults are off by default and refused when `ENV=prod`.
+
+One PySpark Structured Streaming application runs the micro-batch queries. Checkpoints own progress; the raw, window and alert sinks upsert on their declared keys, so a retried micro-batch does not duplicate values. Defaults are 15-minute event-time windows, a 10-minute watermark, a 30-second trigger and a 1-minute detention threshold, all supplied by `kafka/fleet_stream/settings.py`.
+
+Events older than the watermark are excluded from windows but kept in `realtime.delivery_events_raw` and counted as `late_dropped`. The next governed batch includes them; reconciliation measures the difference rather than hiding it.
+
+#### 5.5.3 Control, audit and reconciliation
+
+| Object | Purpose |
+|---|---|
+| `control.stream` | Registry row written by `make stream-up`: name, topic, contract, targets, checkpoint path and enabled state. |
+| `audit.stream_health` | Append-only micro-batch and watchdog rows: lag, newest-event age, row counts, rejects and late drops. |
+| `audit.reconciliation_results` | Reused for speed-versus-gold checks with `MATCH`, `WITHIN_TOLERANCE` and `MISMATCH` statuses. |
+| `fleet_watchdog` | Reads Kafka backlog and newest-event age, writes health rows and alerts through the redacted notifier. |
+| `reconcile_stream` | Runs in `fleet_daily_load` after `marts_test`; skips with a warning when no stream is enabled. |
+
+Reconciliation compares raw counts and window measures with `gold.fct_delivery_events` for days older than the configured minimum age. Tolerance breaches are recorded as drift and included in the summary notification; the task never fails the daily DAG. Airflow owns when reconciliation runs, while the producer and job run as supervised Compose services.
+
+#### 5.5.4 Failure model
+
+| Failure | Handling |
+|---|---|
+| Broker unavailable | Producer retries and exits non-zero; source data remains replayable; batch is unaffected. |
+| Job crash or restart | Compose restarts it; the checkpoint resumes and idempotent sinks prevent duplicates. |
+| Postgres sink unavailable | The checkpoint does not advance, so the micro-batch is retried. |
+| Poison message | Routed to the DLQ with reason and origin; the partition keeps moving. |
+| Duplicate event | Upsert on the dedupe key makes the replay a no-op in value. |
+| Late event past the watermark | Stored raw, counted as late, included by the next batch and measured by reconciliation. |
+| Checkpoint loss | `make stream-reset CONFIRM=yes` truncates only `realtime` tables, then replay rebuilds state. |
+| Stream and batch disagree | Drift is recorded in audit; the batch result stays authoritative and publishes normally. |
+
+#### 5.5.5 Operations and limits
+
+`kafka/` holds the producer, job, admin, monitor, Compose stack, image, tests and runbook. `scripts/stream_*.py` are thin launchers, so the same commands work locally, in CI and in Airflow. See `kafka/README.md` for `make stream-build`, `stream-up`, `stream-produce`, `stream-status`, `stream-monitor`, `stream-reconcile` and `stream-reset`.
+
+Declared limits: one local broker with replication factor 1 on a PLAINTEXT internal network, micro-batch rather than millisecond latency, JSON validated by YAML instead of a Schema Registry, and one replayed entity. Production streaming is opt-in and requires explicit confirmation; a shared broker deployment would need replication, TLS/SASL and a revised runbook.
+
+---
+
 ## 6. Control and audit plane
 
 Control answers *what is running and from where*; audit answers *what happened and can it be trusted*. They are separate concerns and separate schemas.
@@ -445,6 +540,7 @@ This document describes the implemented system. The following gaps are known and
 - `contracts-check` validates names/index only, not column-level drift; runtime ingestion does check contract columns.
 - `generate_schema_name` uses the custom schema verbatim outside CI, so `dev` and `prod` both resolve `silver`/`gold`/`marts`; `DBT_DEV_SCHEMA` only applies to nodes without a custom schema. Use a throwaway `PG_DBNAME` for local experiments.
 - `fleet_watchdog`, `fleet_batch_cleanup` and manifest-keyed dbt assets are implemented; `fleet_report_weekly` remains a skeleton pending payload approval.
+- The Kafka speed layer is implemented and opt-in; reconciliation is observational and never fails the daily DAG.
 - There is no production data rollback: an image rollback redeploys code but does not rewind warehouse, `audit`/`control` or Databricks state.
 - There is no scheduled backup/restore process with defined retention and a tested restore.
 - CI tests on Python 3.12 while the image and production run Python 3.13.
@@ -464,6 +560,7 @@ This document describes the implemented system. The following gaps are known and
 | Append-only audit with SQL triggers | Evidence cannot be edited by the process being audited. |
 | Airflow owns when, scripts own what | The same commands run locally, in CI and in orchestration; no logic hidden in DAG code. |
 | Five-mart publication allowlist | A single explicit list prevents PII or unreviewed models from reaching Databricks. |
+| Observational streaming plane | Fast answers need a separate store, but only the governed batch may correct published data. |
 | Immutable image per commit | A deploy is a digest, so rollback is a redeploy of a known artifact rather than a rebuild. |
 
 ---
