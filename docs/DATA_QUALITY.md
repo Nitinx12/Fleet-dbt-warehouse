@@ -15,7 +15,7 @@
 | Airflow tests | 44 collected (230 Python/Airflow combined) | `PYTHONPATH=airflow uv run --no-sync pytest airflow/tests` |
 | Airflow assets | Manifest-keyed keys committed in `airflow/assets/dbt_asset_keys.json`; `fleet_batch_cleanup` is opt-in with a 6-hour max age | `make dbt-asset-keys-check` |
 | Contracts | 12 sources aligned by index, YAML and dbt source names | `make contracts-check` |
-| CI | 9 jobs in `ci.yml`, plus 1 secret-scan job in `leaks.yml`; coverage gate, asset-key check and dbt unit tests are included | `.github/workflows/ci.yml`, `.github/workflows/leaks.yml` |
+| CI | 10 jobs in `ci.yml`, plus 1 secret-scan job in `leaks.yml`; coverage gate, asset-key check and dbt unit tests are included | `.github/workflows/ci.yml`, `.github/workflows/leaks.yml` |
 
 A failed contract or data test blocks downstream work, and retries are for transient connection errors only. `make pipeline-stats ENV=dev` reports median and p95 run time plus the largest loaded table read-only from `audit.*` and `sql/metadata/09_list_table_sizes.sql`.
 

@@ -195,7 +195,8 @@ secrets. None of these helpers is wired into `make verify` yet.
 ## GitHub Actions
 
 `ci.yml` runs on pull requests and pushes to `main`. PR and push runs perform
-lint, unit tests with the `COV_MIN=80` coverage gate, contract checks,
+lint, unit tests, a `COV_MIN=80` coverage gate in `coverage` against a
+throwaway Postgres service, contract checks,
 `dbt parse` followed by `make dbt-asset-keys-check`, Airflow tests, broker-free
 stream tests, integration tests against a throwaway Postgres service,
 audit/control bootstrap, and a dbt fixture build that includes unit tests in

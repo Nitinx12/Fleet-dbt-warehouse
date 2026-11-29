@@ -19,10 +19,15 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 ### Changed
 
 - All 32 dbt models now enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and all relationships tests are error severity; 3 unit tests and 3 snapshots were added without rewiring fact/mart grain.
-- CI now enforces `COV_MIN=80` in `unit-tests`, checks committed dbt asset keys after `dbt-parse`, and builds dbt unit tests instead of excluding them.
+- CI now enforces `COV_MIN=80` in a dedicated `coverage` job with a throwaway Postgres service, checks committed dbt asset keys after `dbt-parse`, and builds dbt unit tests instead of excluding them.
 - Airflow dbt run tasks publish manifest-keyed assets; `fleet_batch_cleanup` fails stale batches only when `FLEET_STALE_CLEANUP_ENABLED=true` (default `false`, max age 6 hours). The weekly report DAG remains a skeleton.
 - Moved the Streamlit audit payload helper to `site/scripts/streamlit_state.py`; `app.py`, pytest, ruff, site fact collection and site checks now load it from there.
 - Moved site-only scripts under `site/scripts/`: `render_site.py`, `site_facts.py`, `check_site_numbers.py`, `site_numbers_allowlist.yml` and `site_lib/`; Makefile, tests and docs now call the new paths.
+
+### Fixed
+
+- The coverage gate moved out of `unit-tests` into a `coverage` job that runs `make py-cov COV_MIN=80` against a throwaway Postgres service with full git history, so the smoke reachability check and the site freshness check no longer fail it.
+- Regenerated `site/facts.json` after `scripts/publish_marts.py` changed and refreshed the CI job count to 10 in `index.html`, `README.md` and the docs.
 
 ### Added
 

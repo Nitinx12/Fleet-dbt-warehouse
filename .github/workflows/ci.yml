@@ -78,6 +78,35 @@ jobs:
         run: make install
       - name: Run unit tests
         run: make py-unit
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: fleet_dev
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install dependencies
+        run: make install
       - name: Enforce coverage gate
         run: make py-cov COV_MIN=80
 
@@ -191,6 +220,7 @@ jobs:
     needs:
       - lint
       - unit-tests
+      - coverage
       - contracts
       - dbt-parse
       - airflow-test

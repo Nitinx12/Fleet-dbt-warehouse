@@ -208,7 +208,7 @@ flowchart TD
 
     DEV["commit + hooks<br/>Conventional Commit, compileall, JSON"]:::dev
     PR["PR to main<br/>ci.yml + leaks.yml"]:::ci
-    GATES["lint · unit-tests · contracts<br/>dbt-parse · airflow-test<br/>integration + fixtures + dbt-build"]:::gate
+    GATES["lint · unit-tests · coverage<br/>contracts · dbt-parse · airflow-test<br/>integration + fixtures + dbt-build"]:::gate
     IMG["image-build<br/>sha-&lt;commit&gt; + in-image smoke"]:::image
     PRDONE["PR checks complete<br/>image built, not published"]:::ci
     PUSH["push to main<br/>publish GHCR tag"]:::image
@@ -239,8 +239,8 @@ flowchart TD
 | Permissions | Top level `contents: read`; `image-build` and `stream-image-build` add `packages: write`. |
 | Concurrency | `ci-<workflow>-<ref>`, cancels in-progress runs. |
 | Python | `setup-uv` with Python 3.12 and cache; `make install` runs `uv sync --frozen`. **TODO:** the image runs Python 3.13, so tests and production use different interpreters. Align both (see section 14). |
-| Jobs | `lint` (10m), `unit-tests` (10m), `contracts` (10m), `dbt-parse` (10m), `airflow-test` (10m), `stream-tests` (15m), `integration` (25m), `image-build` (35m), `stream-image-build` (35m). |
-| Coverage | `unit-tests` runs `make py-cov COV_MIN=80` after `make py-unit`; measured TOTAL is 84.36% on `scripts` and `utils`. |
+| Jobs | `lint` (10m), `unit-tests` (10m), `coverage` (15m), `contracts` (10m), `dbt-parse` (10m), `airflow-test` (10m), `stream-tests` (15m), `integration` (25m), `image-build` (35m), `stream-image-build` (35m). |
+| Coverage | `coverage` runs `make py-cov COV_MIN=80` against a `postgres:16` service with full git history; measured TOTAL is 84.36% on `scripts` and `utils`. |
 | dbt assets | `dbt-parse` runs `make dbt-parse ENV=ci` followed by `make dbt-asset-keys-check` against `airflow/assets/dbt_asset_keys.json`. |
 | Integration | Service `postgres:16`, `make py-integration`, `make CONFIRM=yes db-init-audit`, `make dbt-deps`, `make load-fixtures ENV=ci`, `make dbt-build ENV=ci` (dbt unit tests are no longer excluded). |
 | Stream tests | `make install` then `make stream-test` in an isolated `uv` environment with the locked `kafka` and `spark` groups; no broker is started. |

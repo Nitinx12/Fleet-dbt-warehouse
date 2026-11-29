@@ -247,7 +247,7 @@
     "how": "parse pytest collect-only totals"
   },
   "ci.jobs.total": {
-    "value": 9,
+    "value": 10,
     "source": ".github/workflows/ci.yml",
     "how": "count jobs keys in ci.yml"
   },

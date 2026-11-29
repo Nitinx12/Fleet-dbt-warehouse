@@ -44,7 +44,7 @@ flowchart TD
     PROD -. unhealthy .-> ROLL
 ```
 
-`.github/workflows/ci.yml` has nine jobs: `lint`, `unit-tests`, `contracts`, `dbt-parse`, `airflow-test`, `stream-tests`, `integration`, `image-build`, and `stream-image-build`. `unit-tests` enforces `COV_MIN=80` with pytest-cov, `dbt-parse` checks committed asset keys, and the fixture build no longer excludes dbt unit tests. `.github/workflows/leaks.yml` runs Gitleaks on PRs, pushes to `main`, a weekly schedule, and manual dispatch. `.github/workflows/deploy.yml` resolves a 40-character commit SHA to GHCR digests for the Airflow and stream images and never deploys `latest`.
+`.github/workflows/ci.yml` has ten jobs: `lint`, `unit-tests`, `coverage`, `contracts`, `dbt-parse`, `airflow-test`, `stream-tests`, `integration`, `image-build`, and `stream-image-build`. `coverage` runs `make py-cov COV_MIN=80` against a throwaway Postgres service, `dbt-parse` checks committed asset keys, and the fixture build no longer excludes dbt unit tests. `.github/workflows/leaks.yml` runs Gitleaks on PRs, pushes to `main`, a weekly schedule, and manual dispatch. `.github/workflows/deploy.yml` resolves a 40-character commit SHA to GHCR digests for the Airflow and stream images and never deploys `latest`.
 
 ## Local setup and verification
 

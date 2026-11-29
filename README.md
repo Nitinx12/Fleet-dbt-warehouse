@@ -200,11 +200,11 @@ DAG file: `airflow/dags/fleet_dbt_daliy.py`. Schedule: `0 2 * * *` in `Asia/Kolk
 | dbt tests | 391 schema tests (401 manifest nodes, 0 warn), including 3 unit tests | `dbt/target/manifest.json` |
 | Published marts | 5 | `scripts/publish_marts.py` |
 | Python/Airflow tests | 230 collected (186 + 44) | pytest collection |
-| CI jobs | 9, plus 1 secret-scan job | `.github/workflows/` |
+| CI jobs | 10, plus 1 secret-scan job | `.github/workflows/` |
 
 ## Data quality and testing
 
-391 dbt schema tests split 138 silver, 202 gold and 51 marts, expanded to 401 manifest nodes with 0 warn; 3 dbt unit tests and 3 snapshots are committed, all contracts are enforced and all relationships are error severity. Python has 186 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 9 jobs plus Gitleaks. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
+391 dbt schema tests split 138 silver, 202 gold and 51 marts, expanded to 401 manifest nodes with 0 warn; 3 dbt unit tests and 3 snapshots are committed, all contracts are enforced and all relationships are error severity. Python has 186 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 10 jobs plus Gitleaks. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
 
 ## Key design decisions
 
