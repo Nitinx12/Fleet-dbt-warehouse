@@ -43,6 +43,8 @@ def page_header(
         page_key=page_key or title.lower().replace(" ", "_"),
         show_pause=show_pause,
         paused=paused,
+        newest_at=newest_at,
+        threshold_seconds=threshold_seconds,
     )
 
 
@@ -68,9 +70,25 @@ def error_state(message: str, *, reason: str | None = None) -> None:
     components.error_state(message, reason=reason)
 
 
-def active_filters_line(summary: str) -> None:
-    if summary:
-        st.caption(f"Filters: {summary}")
+def active_filters_line(
+    summary: str | list[str], *, extra: list[str] | None = None
+) -> None:
+    """Small chip row naming every filter currently applied."""
+    if isinstance(summary, str):
+        parts = [part.strip() for part in summary.split("·") if part.strip()]
+    else:
+        parts = [str(part).strip() for part in summary if str(part).strip()]
+    parts.extend(str(part) for part in (extra or []))
+    if not parts:
+        return
+    chips = "".join(
+        f'<span class="fw-chip">{components.escape(part)}</span>' for part in parts
+    )
+    st.html(
+        '<div class="fw-filter-row">'
+        '<span class="fw-filter-label">Filters</span>'
+        f"{chips}</div>"
+    )
 
 
 def how_to_read(source: str, text: str) -> None:

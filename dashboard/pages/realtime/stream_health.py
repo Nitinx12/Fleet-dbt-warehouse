@@ -154,7 +154,7 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
                     go.Scatter(
                         x=plot["observed_at"],
                         y=plot["newest_event_age_seconds"],
-                    name="Event-time lag (s)",
+                        name="Event-time lag (s)",
                         line={"color": token("info"), "width": 2},
                         fill="tozeroy",
                         fillcolor=rgba(token("info"), 0.08),

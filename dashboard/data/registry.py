@@ -54,7 +54,10 @@ def _parse(name: str, raw: object) -> ViewSpec:
         raise ContractError(f"{name}: description must be a string")
     time_column = raw.get("time_column")
     status_column = raw.get("status_column")
-    for field, value in (("time_column", time_column), ("status_column", status_column)):
+    for field, value in (
+        ("time_column", time_column),
+        ("status_column", status_column),
+    ):
         if value is not None and (not isinstance(value, str) or value not in columns):
             raise ContractError(f"{name}: {field} must name a contracted column")
     return ViewSpec(

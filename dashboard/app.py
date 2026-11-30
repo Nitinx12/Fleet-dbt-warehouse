@@ -42,14 +42,26 @@ style.inject_style()
 register_template()
 
 with st.sidebar:
-    st.markdown("**Fleet Warehouse**")
-    section = st.radio("Section", list(SECTIONS))
+    st.markdown(
+        '<div class="fw-side-title">Fleet Warehouse</div>', unsafe_allow_html=True
+    )
+    st.markdown('<div class="fw-side-heading">Section</div>', unsafe_allow_html=True)
+    section = st.radio(
+        "Section", list(SECTIONS), label_visibility="collapsed", key="nav_section"
+    )
     pages = SECTIONS[section]
-    page_name = st.selectbox("Page", list(pages)) if pages else None
-    if st.button("Refresh now"):
-        st.cache_data.clear()
+    st.markdown('<div class="fw-side-divider"></div>', unsafe_allow_html=True)
+    st.markdown('<div class="fw-side-heading">Page</div>', unsafe_allow_html=True)
+    page_name = (
+        st.selectbox("Page", list(pages), label_visibility="collapsed", key="nav_page")
+        if pages
+        else None
+    )
     if config.demo_enabled():
-        st.caption("Demo mode: bundled fixtures")
+        st.markdown(
+            '<span class="fw-chip">Demo mode: bundled fixtures</span>',
+            unsafe_allow_html=True,
+        )
 
 if page_name is None:
     layout.empty(f"The {section} section has no pages registered yet.")

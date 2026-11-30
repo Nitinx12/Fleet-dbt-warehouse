@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
+from streamlit.testing.v1 import AppTest
+
+from dashboard.components import kpi_card_html
+from dashboard.domain.live import LiveState, StateInfo
 from dashboard.helpers.components import (
     activity_feed_html,
     delta_html,
     empty_html,
     error_html,
-    kpi_card_html,
+    header_meta_html,
+    section_head_html,
+    stale_banner,
     state_pill_html,
 )
 
@@ -51,3 +59,65 @@ def test_kpi_card_long_text_becomes_pill() -> None:
     assert "fw-kpi" in markup
     assert "empty_html" not in markup
     assert "Nothing needs attention" in empty_html("Nothing needs attention")
+
+
+def test_kpi_card_markup_is_semantic() -> None:
+    markup = kpi_card_html(
+        "Trust score",
+        88,
+        "ok",
+        sub="vs previous 7 d",
+        delta="▲ 2.0",
+        trend=[80, 84, 88],
+        tooltip="Weighted score",
+        icon="★",
+        unit="/100",
+        progress=88,
+        progress_status="ok",
+        breakdown="✔ freshness: 90/100",
+    )
+    assert "fw-kpi-ico" in markup
+    assert 'aria-label="Status OK"' in markup
+    assert 'aria-valuenow="88"' in markup
+    assert '<img class="fw-kpi-trend" src="data:image/svg+xml' in markup
+    assert '<details class="fw-kpi-breakdown">' in markup
+    assert "/100" in markup
+
+
+def test_kpi_card_key_marks_changed_value() -> None:
+    script = """
+from dashboard.components import kpi_card, kpi_grid
+with kpi_grid():
+    kpi_card("Value", 1, key="change_probe")
+    kpi_card("Value", 2, key="change_probe")
+"""
+    app = AppTest.from_string(script).run()
+
+    assert not app.exception
+    assert "fw-kpi-changed" in app.html[-1].value
+
+
+def test_header_shows_data_as_of_and_stale_threshold() -> None:
+    newest = datetime(2026, 11, 30, tzinfo=UTC)
+    state = StateInfo(LiveState.STALE, "Stale data", 100000)
+    markup = header_meta_html(
+        state,
+        next_refresh="Next refresh in 10 s",
+        absolute="2026-11-30 12:00 IST",
+        newest_at=newest,
+    )
+
+    assert "Data as of" in markup
+    assert "Page refreshed just now" in markup
+    assert "fw-alert-warn" in stale_banner(100000, 26 * 3600)
+    assert "unavailable" in stale_banner(100000, None)
+
+
+def test_section_head_escapes_hint() -> None:
+    attack = '<script>alert("x")</script>'
+
+    markup = section_head_html("Title", subtitle="Subtitle", info=attack)
+
+    assert attack not in markup
+    assert "&lt;script&gt;" in markup
+    assert "fw-section-head" in markup

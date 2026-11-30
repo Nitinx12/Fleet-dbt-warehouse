@@ -54,8 +54,14 @@ def _render(frame: pd.DataFrame, *, paused: bool = False) -> None:
 
     f = filtered.copy()
     f["age_minutes"] = (
-        pd.Timestamp(now()) - pd.to_datetime(f["opened_at"], utc=True, errors="coerce")
-    ).dt.total_seconds().clip(lower=0).div(60)
+        (
+            pd.Timestamp(now())
+            - pd.to_datetime(f["opened_at"], utc=True, errors="coerce")
+        )
+        .dt.total_seconds()
+        .clip(lower=0)
+        .div(60)
+    )
     f["status"] = f["status"].astype(str).str.upper()
     open_df = f[f["status"] == "OPEN"]
     open_count = len(open_df)

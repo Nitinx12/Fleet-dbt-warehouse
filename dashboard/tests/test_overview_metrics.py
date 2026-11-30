@@ -64,13 +64,17 @@ def test_failed_checks_reduce_pass_rate() -> None:
 
 
 def test_success_rate_excludes_running_runs() -> None:
-    frame = pd.concat([_frame(status="SUCCEEDED"), _frame(status="FAILED"), _frame(status="RUNNING")])
+    frame = pd.concat(
+        [_frame(status="SUCCEEDED"), _frame(status="FAILED"), _frame(status="RUNNING")]
+    )
     metrics = overview_metrics(frame, now=NOW)
     assert metrics.success_rate == 50.0
 
 
 def test_reconciliation_override_uses_latest_target_count() -> None:
-    metrics = overview_metrics(_frame(recon_mismatches=86_298), now=NOW, recon_mismatches=2)
+    metrics = overview_metrics(
+        _frame(recon_mismatches=86_298), now=NOW, recon_mismatches=2
+    )
     assert metrics.recon_mismatches == 2
 
 

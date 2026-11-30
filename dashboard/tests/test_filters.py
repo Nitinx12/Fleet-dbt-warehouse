@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-import pandas as pd
+from datetime import UTC, datetime, timedelta
 
-from dashboard.helpers.filters import apply_filters
+import pandas as pd
+import pytest
+
+from dashboard.helpers import filters
+from dashboard.helpers.filters import apply_filters, previous_period
 
 
 def _frame() -> pd.DataFrame:
@@ -53,3 +57,27 @@ def test_time_filter_uses_contract_time_column_and_keeps_undated() -> None:
     out = apply_filters(frame, {"time_delta": pd.Timedelta(days=7)})
     assert len(out) == 2
     assert out["started_at"].isna().sum() == 1
+
+
+def test_previous_period_returns_only_the_prior_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    current = datetime(2026, 11, 30, tzinfo=UTC)
+    monkeypatch.setattr(filters, "now", lambda: current)
+    frame = pd.DataFrame(
+        {
+            "started_at": pd.to_datetime(
+                [
+                    current - timedelta(hours=1),
+                    current - timedelta(hours=25),
+                    current - timedelta(hours=49),
+                ],
+                utc=True,
+            ),
+            "value": ["current", "previous", "older"],
+        }
+    )
+
+    out = previous_period(frame, {"time_delta": timedelta(days=1)})
+
+    assert out["value"].tolist() == ["previous"]

@@ -82,7 +82,26 @@ STATUS_LABELS = {
     "replay": "● REPLAY",
     "paused": "■ PAUSED",
 }
+# Colour is never the only signal: every status keeps its glyph and its word.
+STATUS_GLYPHS = {
+    "ok": "✔",
+    "warn": "▲",
+    "fail": "✖",
+    "unknown": "–",
+    "stale": "▲",
+    "running": "●",
+    "live": "●",
+    "offline": "–",
+    "replay": "●",
+    "paused": "■",
+    "info": "●",
+}
 TEMPLATE_NAME = "fleet"
+
+
+def status_word(key: str) -> str:
+    """Plain word for a status, glyph stripped: ``ok`` -> ``OK``."""
+    return STATUS_LABELS.get(key, str(key).upper()).split(" ", 1)[-1]
 
 
 def rgba(color: str, alpha: float) -> str:

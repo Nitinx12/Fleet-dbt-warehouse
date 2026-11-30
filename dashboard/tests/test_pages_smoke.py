@@ -10,6 +10,10 @@ from streamlit.testing.v1 import AppTest
 APP = Path(__file__).resolve().parents[1] / "app.py"
 
 
+def _style_blocks(app: AppTest) -> list[str]:
+    return [item.value for item in app.get("html") if "<style>" in item.value]
+
+
 def test_app_boots_in_demo_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DASHBOARD_DEMO", "1")
 
@@ -25,7 +29,7 @@ def test_app_boots_in_demo_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     app = page_select.set_value("Batch state").run()
     assert not app.exception
     assert app.title[0].value == "Batch state"
-    cards = [m.value for m in app.markdown if "fw-kpi" in m.value]
+    cards = [item.value for item in app.html if "fw-kpi-head" in item.value]
     assert len(cards) >= 4
     assert len(app.get("plotly_chart")) >= 1
 
@@ -33,11 +37,15 @@ def test_app_boots_in_demo_mode(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_style_survives_interaction(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DASHBOARD_DEMO", "1")
     app = AppTest.from_file(APP, default_timeout=30).run()
-    assert len(app.get("html")) == 1
-    app = next(s for s in app.selectbox if s.label == "Page").set_value("Batch state").run()
-    assert len(app.get("html")) == 1
+    assert len(_style_blocks(app)) == 1
+    app = (
+        next(s for s in app.selectbox if s.label == "Page")
+        .set_value("Batch state")
+        .run()
+    )
+    assert len(_style_blocks(app)) == 1
     app = next(b for b in app.button if b.label == "Refresh now").click().run()
-    assert len(app.get("html")) == 1
+    assert len(_style_blocks(app)) == 1
 
 
 def test_audit_section_renders_page(monkeypatch: pytest.MonkeyPatch) -> None:

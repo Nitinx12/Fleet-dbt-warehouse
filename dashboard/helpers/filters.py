@@ -62,7 +62,10 @@ def sidebar_filters(frame: pd.DataFrame, *, page_key: str) -> dict[str, object]:
     cols = set(frame.columns)
     state: dict[str, object] = {}
     with st.sidebar:
-        st.markdown("**Filters**")
+        st.markdown('<div class="fw-side-divider"></div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="fw-side-heading">Filters</div>', unsafe_allow_html=True
+        )
         if any(
             c in cols
             for c in (
@@ -131,16 +134,19 @@ def sidebar_filters(frame: pd.DataFrame, *, page_key: str) -> dict[str, object]:
         if status_col:
             default_status = [
                 v for v in _qp_get_all(f"{page_key}_status") if v in STATUS_OPTIONS
-            ]
-            selected = st.multiselect(
+            ] or list(STATUS_OPTIONS)
+            selected = st.pills(
                 "Status",
                 STATUS_OPTIONS,
-                default=default_status or STATUS_OPTIONS,
-                key=f"{page_key}_status_ms",
+                selection_mode="multi",
+                default=default_status,
+                key=f"{page_key}_status_pills",
+                width="stretch",
+                help="Which batch states to keep",
             )
-            state["statuses"] = selected
+            state["statuses"] = list(selected or [])
             state["status_col"] = status_col
-            _qp_set(f"{page_key}_status", selected)
+            _qp_set(f"{page_key}_status", state["statuses"])
         search_col = next(
             (
                 c
@@ -173,7 +179,13 @@ def sidebar_filters(frame: pd.DataFrame, *, page_key: str) -> dict[str, object]:
             )
             state["severities"] = selected
             _qp_set(f"{page_key}_severity", selected)
-        if st.button("Reset filters", key=f"{page_key}_reset"):
+        if st.button(
+            "Reset filters",
+            key=f"{page_key}_reset",
+            type="secondary",
+            icon=":material/filter_alt_off:",
+            help="Clear every filter for this page",
+        ):
             for key in list(st.query_params.keys()):
                 if key.startswith(f"{page_key}_"):
                     del st.query_params[key]
@@ -182,7 +194,7 @@ def sidebar_filters(frame: pd.DataFrame, *, page_key: str) -> dict[str, object]:
                 f"{page_key}_custom_toggle",
                 f"{page_key}_custom_dates",
                 f"{page_key}_layer_ms",
-                f"{page_key}_status_ms",
+                f"{page_key}_status_pills",
                 f"{page_key}_q_input",
                 f"{page_key}_severity_ms",
             ]:
@@ -280,6 +292,24 @@ def apply_filters(frame: pd.DataFrame, state: dict[str, object]) -> pd.DataFrame
     if severities and "severity" in out.columns:
         out = out[out["severity"].astype("string").isin([str(s) for s in severities])]
     return out
+
+
+def previous_period(frame: pd.DataFrame, state: dict[str, object]) -> pd.DataFrame:
+    """Rows in the window immediately before the active time filter."""
+    delta = state.get("time_delta")
+    if not isinstance(delta, timedelta) or frame.empty:
+        return frame.iloc[0:0]
+    base_state = dict(state)
+    base_state["time_delta"] = None
+    base_state["custom_range"] = None
+    base = apply_filters(frame, base_state)
+    time_col = _time_column(base)
+    if time_col is None:
+        return base.iloc[0:0]
+    series = pd.to_datetime(base[time_col], utc=True, errors="coerce")
+    end = pd.Timestamp(now()) - pd.Timedelta(delta)
+    start = end - pd.Timedelta(delta)
+    return base[(series >= start) & (series < end)]
 
 
 def active_filter_summary(state: dict[str, object]) -> str:

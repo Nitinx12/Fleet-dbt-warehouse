@@ -40,8 +40,13 @@ def render(frame: pd.DataFrame) -> None:
 
     f = filtered.copy()
     f["lag_seconds"] = (
-        pd.Timestamp(now()) - pd.to_datetime(f["watermark_updated_at"], utc=True, errors="coerce")
-    ).dt.total_seconds().clip(lower=0)
+        (
+            pd.Timestamp(now())
+            - pd.to_datetime(f["watermark_updated_at"], utc=True, errors="coerce")
+        )
+        .dt.total_seconds()
+        .clip(lower=0)
+    )
     f["label"] = f["source_system"].astype(str) + "." + f["target_table"].astype(str)
     f["status"] = f["status"].astype(str).str.upper()
 

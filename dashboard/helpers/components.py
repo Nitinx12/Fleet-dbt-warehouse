@@ -2,24 +2,29 @@
 
 from __future__ import annotations
 
-import html
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
-from math import isfinite
 
 import streamlit as st
 
 from dashboard import config
+from dashboard.components.kpi import (
+    delta_html as _delta_html,
+)
+from dashboard.components.kpi import (
+    escape,
+)
+from dashboard.components.kpi import (
+    kpi_card as _render_kpi_card,
+)
+from dashboard.components.kpi import (
+    kpi_card_html as _kpi_card_markup,
+)
 from dashboard.domain.live import LiveState, StateInfo
 from dashboard.domain.status import normalize_status
-from dashboard.helpers.charts import sparkline
 from dashboard.helpers.format import format_age, format_ist, now_ist
 from dashboard.helpers.theme import STATUS_LABELS, token_set
-
-
-def escape(value: object) -> str:
-    return html.escape(str(value), quote=True)
 
 
 def _token(name: str) -> str:
@@ -103,8 +108,10 @@ def header(
     page_key: str,
     show_pause: bool = False,
     paused: bool = False,
+    newest_at: datetime | None = None,
+    threshold_seconds: float | None = None,
 ) -> None:
-    """Render the title, truthful state pill, clock and page controls."""
+    """Render the title, truthful state, data-as-of pills and page controls."""
     pill = state
     if paused and state.state not in {LiveState.REPLAY, LiveState.OFFLINE}:
         pill = StateInfo(
@@ -112,31 +119,76 @@ def header(
             "Auto-refresh paused; data is not advancing",
             state.age_seconds,
         )
-    seen, remaining, absolute = refresh_caption(updated_at, cache_seconds)
+    _, next_refresh, absolute = refresh_caption(updated_at, cache_seconds)
     with st.container(border=True):
         st.title(title)
-        st.caption(purpose)
-        left, right = st.columns([4, 2])
+        st.markdown(
+            f'<div class="fw-purpose">{escape(purpose)}</div>', unsafe_allow_html=True
+        )
+        if pill.state is LiveState.STALE and pill.age_seconds is not None:
+            st.html(stale_banner(pill.age_seconds, threshold_seconds))
+        left, right = st.columns([4, 1])
         with left:
-            st.caption(f"State: {pill.state.value} · {pill.caption}")
-        with right:
             st.markdown(
-                '<div class="fw-header-meta">'
-                f"{state_pill_html(pill.state.value)}"
-                f'<span class="fw-chip fw-numeric" title="{escape(absolute)}">Updated {escape(seen)}</span>'
-                f'<span class="fw-chip fw-numeric">{escape(remaining)}</span>'
-                f'<span class="fw-chip">{escape(config.DISPLAY_TZ_LABEL)}</span>'
-                f"</div>",
+                header_meta_html(
+                    pill,
+                    next_refresh=next_refresh,
+                    absolute=absolute,
+                    newest_at=newest_at,
+                ),
                 unsafe_allow_html=True,
             )
-        controls = st.columns([1, 1] if show_pause else [1])
-        with controls[0]:
-            if st.button("Refresh now", key=f"{page_key}_refresh"):
-                st.cache_data.clear()
-                st.rerun()
-        if show_pause:
-            with controls[1]:
-                st.toggle("Pause", value=paused, key=f"{page_key}_pause")
+        with right:
+            controls = st.columns([1, 1] if show_pause else [1])
+            with controls[0]:
+                if st.button(
+                    "Refresh now",
+                    key=f"{page_key}_refresh",
+                    type="secondary",
+                    icon=":material/refresh:",
+                    help="Clear the cached reads and reload this page",
+                ):
+                    st.cache_data.clear()
+                    st.rerun()
+            if show_pause:
+                with controls[1]:
+                    st.toggle("Pause", value=paused, key=f"{page_key}_pause")
+
+
+def stale_banner(age_seconds: float, threshold_seconds: float | None) -> str:
+    """Amber alert strip with the real age and the freshness threshold."""
+    threshold_hours = (
+        f"{threshold_seconds / 3600:g} h" if threshold_seconds else "unavailable"
+    )
+    return (
+        '<div class="fw-alert fw-alert-warn" role="status">'
+        '<span class="fw-alert-glyph" aria-hidden="true">▲</span>'
+        f"<span>Data is stale: newest batch finished {escape(format_age(age_seconds))} "
+        f"(threshold: {escape(threshold_hours)})</span></div>"
+    )
+
+
+def header_meta_html(
+    state: StateInfo,
+    *,
+    next_refresh: str,
+    absolute: str,
+    newest_at: datetime | None = None,
+) -> str:
+    """One right-aligned row: state, data-as-of, page refresh, next refresh, tz."""
+    chips = [state_pill_html(state.state.value)]
+    if newest_at is not None:
+        chips.append(
+            f'<span class="fw-chip fw-numeric" title="Newest batch in view">'
+            f"Data as of {escape(format_ist(newest_at))}</span>"
+        )
+    chips.append(
+        f'<span class="fw-chip fw-numeric" title="Last read {escape(absolute)}">'
+        "Page refreshed just now</span>"
+    )
+    chips.append(f'<span class="fw-chip fw-numeric">{escape(next_refresh)}</span>')
+    chips.append(f'<span class="fw-chip">{escape(config.DISPLAY_TZ_LABEL)}</span>')
+    return f'<div class="fw-header-meta">{"".join(chips)}</div>'
 
 
 def delta_html(
@@ -148,21 +200,8 @@ def delta_html(
     window: str = "vs previous 7 d",
 ) -> str:
     """Return a delta chip judged by whether the change is good or bad."""
-    if current is None or previous is None:
-        return ""
-    if not isfinite(float(current)) or not isfinite(float(previous)):
-        return ""
-    difference = float(current) - float(previous)
-    if abs(difference) < 1e-9:
-        arrow, direction = "→", "neutral"
-    else:
-        arrow = "▲" if difference > 0 else "▼"
-        is_good = difference > 0 if good_when == "up" else difference < 0
-        direction = "good" if is_good else "bad"
-    magnitude = f"{abs(difference):.1f}{suffix}"
-    return (
-        f'<span class="fw-delta fw-delta-{direction}">{arrow} '
-        f'{escape(magnitude)} <span class="fw-caption">{escape(window)}</span></span>'
+    return _delta_html(
+        current, previous, good_when=good_when, suffix=suffix, window=window
     )
 
 
@@ -175,22 +214,18 @@ def kpi_card_html(
     help_text: str = "",
     changed: bool = False,
     stale: bool = False,
+    **kwargs: object,
 ) -> str:
-    key = normalize_status(status)
-    color = _token(key)
-    display = (
-        f'<span class="fw-chip">{escape(value)}</span>'
-        if len(value) > 14
-        else f'<span class="fw-numeric">{escape(value)}</span>'
-    )
-    changed_class = " fw-kpi-changed" if changed else ""
-    stale_badge = '<span class="fw-chip fw-stale-badge">stale</span>' if stale else ""
-    tooltip = f' title="{escape(help_text)}"' if help_text else ""
-    return (
-        f'<div class="fw-kpi{changed_class}" style="--fw-accent:{color}">'
-        f'<div class="fw-card-label"{tooltip}>{escape(label)}</div>'
-        f'<div class="fw-kpi-value">{display}</div>'
-        f"<div>{delta}{stale_badge}</div></div>"
+    """Backward-compatible wrapper around the shared KPI card markup."""
+    return _kpi_card_markup(
+        label,
+        value,
+        status=status,
+        delta=delta,
+        tooltip=help_text,
+        changed=changed,
+        stale=stale,
+        **kwargs,
     )
 
 
@@ -205,43 +240,50 @@ def kpi_card(
     stale: bool = False,
     spark: list[float] | None = None,
     key: str | None = None,
+    **kwargs: object,
 ) -> None:
+    """Render one KPI card; ``spark`` becomes the in-card trend line."""
     if key:
         state_key = f"_fw_kpi_{key}"
         changed = change_flag(
             st.session_state.get(state_key), value, enabled=not config.demo_enabled()
         )
         st.session_state[state_key] = value
-    st.markdown(
-        kpi_card_html(
-            label,
-            value,
-            status=status,
-            delta=delta,
-            help_text=help_text,
-            changed=changed,
-            stale=stale,
-        ),
-        unsafe_allow_html=True,
+    _render_kpi_card(
+        label,
+        value,
+        status=status,
+        delta=delta,
+        tooltip=help_text,
+        changed=changed,
+        stale=stale,
+        trend=spark,
+        **kwargs,
     )
-    if spark:
-        sparkline(spark, color=normalize_status(status), key=key or label)
+
+
+def section_head_html(title: str, *, subtitle: str = "", info: str = "") -> str:
+    """Card header row: title and subtitle left, 'how to read' hint right."""
+    sub = f'<div class="fw-section-sub">{escape(subtitle)}</div>' if subtitle else ""
+    hint = (
+        f'<span class="fw-chip fw-hint" role="img" '
+        f'aria-label="How to read: {escape(info)}" title="{escape(info)}">'
+        "ⓘ how to read</span>"
+        if info
+        else ""
+    )
+    return (
+        '<div class="fw-section-head">'
+        f'<div class="fw-section-titles">'
+        f'<div class="fw-section-title">{escape(title)}</div>{sub}</div>'
+        f"{hint}</div>"
+    )
 
 
 @contextmanager
 def section_card(title: str, *, subtitle: str = "", info: str = "") -> Iterator[None]:
     with st.container(border=True):
-        st.markdown(
-            f'<div class="fw-section-title">{escape(title)}</div>',
-            unsafe_allow_html=True,
-        )
-        if subtitle:
-            st.caption(subtitle)
-        if info:
-            st.markdown(
-                f'<span class="fw-chip" title="{escape(info)}">ⓘ how to read</span>',
-                unsafe_allow_html=True,
-            )
+        st.html(section_head_html(title, subtitle=subtitle, info=info))
         yield
 
 

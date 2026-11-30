@@ -14,6 +14,7 @@ from dashboard.helpers.theme import (
     TYPE_SCALE,
     contrast_ratio,
     status_tints,
+    status_word,
     token_set,
 )
 
@@ -65,7 +66,26 @@ def test_style_is_one_block_with_self_hosted_fonts() -> None:
     assert "--fw-kpi" in css or "--fw-space" in css
     assert "prefers-reduced-motion" in css
     assert ".fw-kpi" in css
+    for selector in [
+        ".fw-side-title",
+        ".fw-purpose",
+        ".fw-alert-warn",
+        ".fw-filter-row",
+        ".fw-section-head",
+        ".fw-kpi-head",
+        ".fw-kpi-flag",
+        ".fw-kpi-progress-bar",
+        ".fw-kpi-trend",
+        ".fw-kpi-breakdown",
+    ]:
+        assert selector in css
     assert TYPE_SCALE["kpi_value"]["size"] == 32
+
+
+def test_status_word_strips_the_glyph() -> None:
+    assert status_word("ok") == "OK"
+    assert status_word("unknown") == "N/A"
+    assert status_word("custom") == "CUSTOM"
 
 
 def test_format_helpers() -> None:
