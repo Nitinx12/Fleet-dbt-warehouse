@@ -48,6 +48,14 @@ def test_generated_facts_carry_provenance() -> None:
     assert all(item.source and item.how for item in loaded.values())
 
 
+def test_generated_facts_record_inputs_digest() -> None:
+    loaded = facts.load_facts(Path("site/facts.json"))
+    digest = loaded["meta.inputs_digest"].value
+    assert isinstance(digest, str)
+    assert len(digest) == 64
+    assert set(digest) <= set("0123456789abcdef")
+
+
 def _config() -> dict[str, object]:
     return {"formats": {"site.count": "count"}, "rules": []}
 
@@ -121,6 +129,20 @@ def _stale_check_fixture(
         lambda path: "base" if path == "site/facts.json" else last,
     )
     return site_facts
+
+
+def test_inputs_digest_tracks_file_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import site_facts
+
+    path = tmp_path / "input.txt"
+    path.write_text("first", encoding="utf-8")
+    monkeypatch.setattr(site_facts, "_rel", lambda item: Path(item).name)
+    monkeypatch.setattr(site_facts, "_tracked_input_files", lambda inputs: [path])
+    before = site_facts._inputs_digest(["input.txt"])
+    path.write_text("second", encoding="utf-8")
+    assert site_facts._inputs_digest(["input.txt"]) != before
 
 
 def test_site_facts_accepts_current_commit(

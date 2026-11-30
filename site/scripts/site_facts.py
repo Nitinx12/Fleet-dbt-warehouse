@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import os
 import re
@@ -28,6 +29,39 @@ def _fact(value: Any, source: str, how: str) -> dict[str, Any]:
 
 def _rel(path: Path) -> str:
     return path.relative_to(ROOT).as_posix()
+
+
+def _git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _tracked_input_files(inputs: list[str]) -> list[Path]:
+    paths: set[Path] = set()
+    for item in inputs:
+        result = _git("ls-files", "--", item)
+        if result.returncode:
+            continue
+        for line in result.stdout.splitlines():
+            path = ROOT / line
+            if path.is_file():
+                paths.add(path)
+    return sorted(paths, key=_rel)
+
+
+def _inputs_digest(inputs: list[str]) -> str:
+    digest = hashlib.sha256()
+    for path in _tracked_input_files(inputs):
+        digest.update(_rel(path).encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+        digest.update(b"\0")
+    return digest.hexdigest()
 
 
 def _literal(node: ast.AST) -> Any:
@@ -521,6 +555,11 @@ def build_facts() -> dict[str, Any]:
     collect_ci(facts, inputs)
     collect_reports(facts, inputs)
     collect_streamlit(facts, inputs)
+    facts["meta.inputs_digest"] = _fact(
+        _inputs_digest(inputs),
+        "site/scripts/site_facts.py",
+        "hash tracked bytes of every declared input",
+    )
     facts["meta.inputs"] = _fact(
         sorted(set(inputs)),
         "site/scripts/site_facts.py",
@@ -534,16 +573,6 @@ def write_facts() -> dict[str, Any]:
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
     return facts
-
-
-def _git(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", *args],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
 
 
 def _last_commit(path: str) -> str:

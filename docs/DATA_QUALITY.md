@@ -11,8 +11,8 @@
 | dbt tests | 357 schema tests (silver 138, gold 168, marts 51); 367 data tests total, manifest has 402 nodes with 0 warn, including 4 unit tests | `make dbt-build ENV=ci`, `make dbt-unit ENV=dev` |
 | dbt contracts | All 28 models enforce contracts; mart columns have explicit `data_type`; incremental models use `on_schema_change: fail`; all relationships are error severity | `make dbt-parse ENV=ci` |
 | dbt snapshots | 3 snapshots: `snap_customers`, `snap_drivers`, `snap_trucks`; facts and marts remain current-state SCD1 | `make dbt-snapshots ENV=dev` |
-| Python tests | 186 collected, coverage TOTAL 84.36% on `scripts` and `utils` with `COV_MIN=80` | `make py-test`, `make py-cov` |
-| Airflow tests | 44 collected (230 Python/Airflow combined) | `PYTHONPATH=airflow uv run --no-sync pytest airflow/tests` |
+| Python tests | 188 collected, coverage TOTAL 84.21% on `scripts` and `utils` with `COV_MIN=80` | `make py-test`, `make py-cov` |
+| Airflow tests | 44 collected (232 Python/Airflow combined) | `PYTHONPATH=airflow uv run --no-sync pytest airflow/tests` |
 | Airflow assets | Manifest-keyed keys committed in `airflow/assets/dbt_asset_keys.json`; `fleet_batch_cleanup` is opt-in with a 6-hour max age | `make dbt-asset-keys-check` |
 | Contracts | 12 sources aligned by index, YAML and dbt source names | `make contracts-check` |
 | CI | 10 jobs in `ci.yml`, plus 1 secret-scan job in `leaks.yml`; coverage gate, asset-key check and dbt unit tests are included | `.github/workflows/ci.yml`, `.github/workflows/leaks.yml` |

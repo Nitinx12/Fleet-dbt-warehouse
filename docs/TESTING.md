@@ -42,11 +42,11 @@ Actions” below.
 
 ## Python suite — `tests/`
 
-`make py-test` runs pytest from the repo root. Current collection is 186 tests
+`make py-test` runs pytest from the repo root. Current collection is 188 tests
 across `unit`, `integration` and `smoke`. Markers are declared in
 `pyproject.toml` and applied automatically from the folder by `tests/conftest.py`.
 `make py-cov` uses pytest-cov on `scripts` and `utils` with `COV_MIN=80` and
-reports a measured TOTAL of 84.36%; `make py-cov-report` skips the gate.
+reports a measured TOTAL of 84.21%; `make py-cov-report` skips the gate.
 
 ```text
 tests/
@@ -113,7 +113,7 @@ with the stream stack running.
 `make airflow-test` runs the DAG and orchestration files with
 `PYTHONPATH=airflow`. Some DAG tests require the Airflow Task SDK installed in
 the Airflow image, not in the local venv. Direct collection finds 44 tests;
-combined with the root suite this is 230 collected Python tests.
+combined with the root suite this is 232 collected Python tests.
 `airflow/tests/test_run_dbt.py` exists but is not in the Make target; running
 `PYTHONPATH=airflow pytest airflow/tests` collects all 44.
 

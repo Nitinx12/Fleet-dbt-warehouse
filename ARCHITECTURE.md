@@ -516,8 +516,8 @@ flowchart LR
 | Gate | Tool / command | What it protects |
 |---|---|---|
 | Python lint/format | `make lint-fast` (ruff) | PEP 8, import and formatting consistency. |
-| Python tests | `make py-test`, `py-unit`, `py-integration`, `py-smoke` | 186 root tests plus 44 Airflow tests (230 combined) covering ingestion, fixture, publish, audit, connection and Makefile behaviour; integration tests use throwaway `fleet_it_*` databases built from `sql/scripts/01..07`. |
-| Python coverage | `make py-cov` (`COV_MIN=80`) and `make py-cov-report` | pytest-cov on `scripts` and `utils`; measured TOTAL is 84.36%. |
+| Python tests | `make py-test`, `py-unit`, `py-integration`, `py-smoke` | 188 root tests plus 44 Airflow tests (232 combined) covering ingestion, fixture, publish, audit, connection and Makefile behaviour; integration tests use throwaway `fleet_it_*` databases built from `sql/scripts/01..07`. |
+| Python coverage | `make py-cov` (`COV_MIN=80`) and `make py-cov-report` | pytest-cov on `scripts` and `utils`; measured TOTAL is 84.21%. |
 | Contract alignment | `make contracts-check` | Index ↔ contract file ↔ dbt source ↔ bronze table name alignment. |
 | dbt parse | `make dbt-parse ENV=dev` / `ENV=ci` | Project YAML, refs and macro resolution without querying the warehouse. |
 | dbt asset keys | `make dbt-asset-keys-check` after parse | Committed Airflow asset keys match the parsed dbt manifest. |

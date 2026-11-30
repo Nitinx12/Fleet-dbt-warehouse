@@ -65,6 +65,7 @@ formats:
   streamlit.views.dbt.columns: list
   streamlit.views.dq.columns: list
   meta.inputs: list
+  meta.inputs_digest: string
 
 rules:
   - reason: CSS declaration or media query

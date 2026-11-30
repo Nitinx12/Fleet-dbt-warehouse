@@ -35,12 +35,13 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - Fixed the dashboard header crash from a non-numeric column spec and completed the shared KPI markup, styles and smoke coverage for the new data-as-of chips, trends, deltas and stale banner.
 - Fixed duplicate `shipment_key` failures in `fct_shipments` when a load has several trips (for example `LOAD00000001` in the fixtures).
 - Declared explicit precision and scale for every numeric dbt contract column across silver, gold, marts and snapshots, so runs no longer warn about unspecified numeric precision or report false schema drift against `on_schema_change: fail` models. The ingestion Databricks probe now closes its connection instead of leaving it for interpreter shutdown.
+- Added a deterministic digest of the tracked inputs to `site/facts.json`, regenerated the committed facts and refreshed the published test counts, so the site freshness check stops failing after source changes that leave the derived numbers unchanged.
 
 ### Added
 
 - Read-only Streamlit/Plotly dashboard under `dashboard/`: allowlisted views in `contracts/views.yml`, fail-closed reader and contract guard, pure status/trust-score logic, a Control > Batch state page, demo fixtures and AppTest smoke coverage; `make dashboard` and `make dashboard-test` were added.
 - `sql/scripts/09_dashboard_views.sql`: `dashboard_ro` role, explicit grants on four aggregate views and `control.v_batch_current`; applied by `make db-init` and `make db-init-audit`.
-- `make py-cov`, `py-cov-report`, `dbt-asset-keys`, `dbt-asset-keys-check`, `dbt-unit` and `pipeline-stats`; pytest-cov reports 84.36% coverage on `scripts` and `utils`.
+- `make py-cov`, `py-cov-report`, `dbt-asset-keys`, `dbt-asset-keys-check`, `dbt-unit` and `pipeline-stats`; pytest-cov reports 84.21% coverage on `scripts` and `utils`.
 - Committed `airflow/assets/dbt_asset_keys.json` and the `fleet_batch_cleanup` DAG for opt-in stale-batch recovery; the `fleet_watchdog` DAG is implemented and observational.
 - Provable project-site numbers: generated facts with provenance, a strict
   HTML/JS checker, Streamlit fact injection, a standalone renderer, a
