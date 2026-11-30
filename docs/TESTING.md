@@ -137,17 +137,19 @@ combined with the root suite this is 230 collected Python tests.
 
 ## dbt tests — `dbt/`
 
-The parsed manifest has 12 sources and 32 models. It contains 391 schema tests
-(138 silver, 202 gold, 51 marts), 401 test nodes at 0 warn severity, and 3 dbt
-unit tests. All 32 models enforce contracts, mart columns declare `data_type`,
+The parsed manifest has 12 sources and 28 models. It contains 367 data tests
+(138 silver, 168 gold, 51 marts, 9 snapshots, 1 singular), 401 manifest nodes at 0 warn
+severity, and 3 dbt unit tests. All 28 models enforce contracts, mart columns declare `data_type`,
 incremental models use `on_schema_change: fail`, and every relationships test is
 error severity.
 
-| Layer | Schema tests | Main test types |
+| Layer | Data tests | Main test types |
 |---|---:|---|
 | `silver` | 138 | `unique`, `not_null`, `accepted_values`, `relationships`, `non_negative`, `within_range`, `not_in_future`, `max_scale`, `is_us_state_code`, `is_clean_text`, `is_true`, `date_not_before`. |
-| `gold` | 202 | Same family as silver; relationships are error severity. |
+| `gold` | 168 | Same family as silver; relationships are error severity. |
 | `marts` | 51 | `unique`, `not_null`, `relationships`, `non_negative`; relationships are error severity. |
+| `snapshots` | 9 | `unique` and `not_null` on snapshot surrogate keys. |
+| `singular` | 1 | `marts_reconcile_to_facts` mart/fact mismatch check. |
 
 Project-specific generic tests live in `dbt/tests/generic/silver/`. Three unit
 tests and three snapshots (`snap_customers`, `snap_drivers`, `snap_trucks`) are

@@ -1,9 +1,10 @@
 version: 2
 
-# Gold layer: star schema.
+# Gold layer: star schema, 9 tables (6 dimensions, 3 facts).
 # Every dimension has an "Unknown" member (natural id '-1'); facts point at it instead of NULL.
 # Relationship tests are severity: error because an orphan means a source reference with no dimension row.
-# Column tests mirror silver: same vocabulary, thresholds and null semantics (tests skip NULLs).
+# Facts never hold FKs to other facts: trip_id / load_id are degenerate dimensions. To combine two facts,
+# aggregate each to a shared conformed-dimension grain first, then join.
 
 models:
 
@@ -250,51 +251,48 @@ models:
         description: "Timestamp this gold row was built (UTC)."
         data_type: timestamp with time zone
 
-  - name: dim_trucks
-    description: "Trucks (current state)."
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false}
+  - name: dim_equipment
+    description: "Trucks and trailers in one dimension (Type 1, current state). equipment_type tells them apart. Role-playing: facts reference it as truck_key and trailer_key. 'N/A' = attribute does not apply to the type; 'Unknown' = applies but missing."
+    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, scd_type: 1}
     columns:
-      - name: truck_key
-        description: "Surrogate key, MD5(truck_id)."
+      - name: equipment_key
+        description: "Surrogate key, MD5(equipment_id)."
         data_type: text
         tests: [unique, not_null]
-      - name: truck_id
-        description: "Natural key. '-1' = Unknown member."
+      - name: equipment_id
+        description: "Natural key (truck_id or trailer_id). '-1' = Unknown member. Unique test also proves truck and trailer ids never collide."
         data_type: text
         tests: [unique, not_null]
-      - name: unit_number
-        description: "Fleet unit number; NULL on the Unknown member."
+      - name: equipment_type
+        description: "Truck, Trailer, or Unknown on the Unknown member."
+        data_type: text
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['Truck', 'Trailer', 'Unknown']
+      - name: equipment_number
+        description: "Fleet unit number (trucks) or trailer number (trailers); NULL on the Unknown member."
         data_type: integer
       - name: make
-        description: "Truck make; Unknown when missing."
+        description: "Truck make; N/A for trailers; Unknown when missing."
         data_type: text
-      - name: model_year
-        description: "Model year of the truck."
-        data_type: integer
-      - name: vin
-        description: "Vehicle identification number; Unknown when missing."
-        data_type: text
-      - name: acquisition_date
-        description: "Date the truck was acquired; NULL on the Unknown member."
-        data_type: date
-        tests:
-          - not_in_future
-      - name: acquisition_mileage
-        description: "Odometer reading at acquisition."
-        data_type: integer
-        tests:
-          - non_negative
-      - name: fuel_type
-        description: "Fuel type; Unknown when missing."
+      - name: trailer_type
+        description: "Trailer body type; N/A for trucks; Unknown when missing."
         data_type: text
         tests:
           - accepted_values:
-              values: ['Diesel', 'Unknown']
-      - name: tank_capacity_gallons
-        description: "Fuel tank capacity in gallons."
+              values: ['Dry Van', 'Refrigerated', 'N/A', 'Unknown']
+      - name: model_year
+        description: "Model year."
         data_type: integer
+      - name: vin
+        description: "Vehicle identification number; NULL when missing."
+        data_type: text
+      - name: acquisition_date
+        description: "Date the equipment was acquired; NULL on the Unknown member."
+        data_type: date
         tests:
-          - non_negative
+          - not_in_future
       - name: status
         description: "Availability status."
         data_type: text
@@ -313,73 +311,32 @@ models:
         tests:
           - accepted_values:
               values: ['0-2 years', '3-5 years', '6-10 years', '11+ years', 'Unknown']
-      - name: home_terminal
-        description: "Home terminal city; Unknown when missing."
-        data_type: text
-      - name: silver_loaded_at
-        description: "Timestamp the silver row was loaded (UTC)."
-        data_type: timestamp with time zone
-      - name: gold_loaded_at
-        description: "Timestamp this gold row was built (UTC)."
-        data_type: timestamp with time zone
-
-  - name: dim_trailers
-    description: "Trailers (current state)."
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false}
-    columns:
-      - name: trailer_key
-        description: "Surrogate key, MD5(trailer_id)."
-        data_type: text
-        tests: [unique, not_null]
-      - name: trailer_id
-        description: "Natural key. '-1' = Unknown member."
-        data_type: text
-        tests: [unique, not_null]
-      - name: trailer_number
-        description: "Fleet trailer number; NULL on the Unknown member."
-        data_type: integer
-      - name: trailer_type
-        description: "Trailer body type; Unknown when missing."
+      - name: fuel_type
+        description: "Fuel type (trucks); N/A for trailers; Unknown when missing."
         data_type: text
         tests:
           - accepted_values:
-              values: ['Dry Van', 'Refrigerated', 'Unknown']
-      - name: length_feet
-        description: "Trailer length in feet."
+              values: ['Diesel', 'N/A', 'Unknown']
+      - name: tank_capacity_gallons
+        description: "Fuel tank capacity in gallons (trucks only; NULL for trailers)."
         data_type: integer
         tests:
           - non_negative
-      - name: model_year
-        description: "Model year of the trailer."
+      - name: acquisition_mileage
+        description: "Odometer reading at acquisition (trucks only; NULL for trailers)."
         data_type: integer
-      - name: vin
-        description: "Vehicle identification number; Unknown when missing."
-        data_type: text
-      - name: acquisition_date
-        description: "Date the trailer was acquired; NULL on the Unknown member."
-        data_type: date
         tests:
-          - not_in_future
-      - name: status
-        description: "Availability status."
+          - non_negative
+      - name: home_terminal
+        description: "Home terminal city (trucks); N/A for trailers; Unknown when missing."
         data_type: text
-        tests:
-          - accepted_values:
-              values: ['Active', 'Inactive', 'Maintenance', 'Unknown']
-      - name: is_available
-        description: "TRUE when status is Active; NULL when unknown."
-        data_type: boolean
-      - name: age_years
-        description: "Age in years as of the last gold run."
+      - name: length_feet
+        description: "Trailer length in feet (trailers only; NULL for trucks)."
         data_type: integer
-      - name: age_band
-        description: "Age bucket."
-        data_type: text
         tests:
-          - accepted_values:
-              values: ['0-2 years', '3-5 years', '6-10 years', '11+ years', 'Unknown']
+          - non_negative
       - name: current_location
-        description: "Current city; Unknown when missing."
+        description: "Current city (trailers); N/A for trucks; Unknown when missing. Volatile attribute, overwritten on every load."
         data_type: text
       - name: silver_loaded_at
         description: "Timestamp the silver row was loaded (UTC)."
@@ -410,7 +367,7 @@ models:
           - accepted_values:
               values: ['Cross-Dock', 'Distribution Center', 'Terminal', 'Warehouse', 'Unknown']
       - name: city
-        description: "City; NULL on the Unknown member."
+        description: "City; Unknown when missing."
         data_type: text
         tests:
           - is_clean_text
@@ -444,7 +401,7 @@ models:
         tests:
           - non_negative
       - name: operating_hours
-        description: "Operating hours text; Unknown when missing."
+        description: "Operating hours text; NULL when missing."
         data_type: text
       - name: silver_loaded_at
         description: "Timestamp the silver row was loaded (UTC)."
@@ -466,7 +423,7 @@ models:
         data_type: text
         tests: [unique, not_null]
       - name: origin_city
-        description: "Origin city; NULL on the Unknown member."
+        description: "Origin city; Unknown when missing."
         data_type: text
         tests:
           - is_clean_text
@@ -476,7 +433,7 @@ models:
         tests:
           - is_us_state_code
       - name: destination_city
-        description: "Destination city; NULL on the Unknown member."
+        description: "Destination city; Unknown when missing."
         data_type: text
         tests:
           - is_clean_text
@@ -533,32 +490,60 @@ models:
         data_type: timestamp with time zone
 
   # ================================================================ FACTS
-  - name: fct_loads
-    description: "Grain: one row per load. Revenue and charges at load level."
+  - name: fct_shipments
+    description: "Grain: one row per load, with the operational measures of its trip. A load with no trip keeps its row (trip measures NULL); a trip with no load gets its own row (load measures NULL). Replaces fct_loads + fct_trips; requires load -> trip to be 1:1."
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false}
     columns:
-      - name: load_key
-        description: "Primary key, MD5(load_id)."
+      - name: shipment_key
+        description: "Primary key, MD5(load_id), or MD5(trip_id) for a trip with no load."
         data_type: text
         tests: [unique, not_null]
       - name: load_id
-        description: "Degenerate dimension."
+        description: "Degenerate dimension. NULL for a trip with no load. Unique test enforces load -> trip 1:1."
         data_type: text
-        tests: [not_null]
+        tests: [unique]
+      - name: trip_id
+        description: "Degenerate dimension. NULL for a load with no trip. Unique test enforces load -> trip 1:1."
+        data_type: text
+        tests: [unique]
       - name: customer_key
-        description: "FK into dim_customers; -1 when the customer is unknown."
+        description: "FK into dim_customers; -1 when unknown."
         data_type: text
         tests:
           - not_null
           - relationships: {to: "ref('dim_customers')", field: customer_key, config: {severity: error}}
       - name: route_key
-        description: "FK into dim_routes; -1 when the lane is unknown."
+        description: "FK into dim_routes; -1 when unknown."
         data_type: text
         tests:
           - not_null
           - relationships: {to: "ref('dim_routes')", field: route_key, config: {severity: error}}
+      - name: driver_key
+        description: "FK into dim_drivers; -1 when there is no trip or the driver is unknown."
+        data_type: text
+        tests:
+          - not_null
+          - relationships: {to: "ref('dim_drivers')", field: driver_key, config: {severity: error}}
+      - name: truck_key
+        description: "FK into dim_equipment (truck role); -1 when unknown."
+        data_type: text
+        tests:
+          - not_null
+          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
+      - name: trailer_key
+        description: "FK into dim_equipment (trailer role); -1 when unknown."
+        data_type: text
+        tests:
+          - not_null
+          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
       - name: load_date_key
-        description: "FK into dim_date (load date)."
+        description: "FK into dim_date (load date); -1 when unknown."
+        data_type: integer
+        tests:
+          - not_null
+          - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
+      - name: dispatch_date_key
+        description: "FK into dim_date (dispatch date); -1 when the load has no trip yet."
         data_type: integer
         tests:
           - not_null
@@ -581,8 +566,17 @@ models:
         tests:
           - accepted_values:
               values: ['Dedicated', 'Contract', 'Spot', 'Unknown']
+      - name: trip_status
+        description: "Trip lifecycle status; Unknown when the load has no trip."
+        data_type: text
+        tests:
+          - accepted_values:
+              values: ['Completed', 'In Transit', 'Planned', 'Cancelled', 'Unknown']
       - name: is_cancelled
         description: "TRUE when load_status is Cancelled; NULL when unknown."
+        data_type: boolean
+      - name: has_trip
+        description: "TRUE when a trip exists for this row."
         data_type: boolean
       - name: weight_lbs
         description: "Load weight in pounds."
@@ -618,79 +612,6 @@ models:
           - non_negative
           - max_scale:
               max_digits: 2
-      - name: silver_loaded_at
-        description: "Timestamp the silver row was loaded (UTC)."
-        data_type: timestamp with time zone
-      - name: gold_loaded_at
-        description: "Timestamp this gold row was built (UTC)."
-        data_type: timestamp with time zone
-
-  - name: fct_trips
-    description: "Grain: one row per trip. customer_key and route_key are inherited from the parent load."
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false}
-    columns:
-      - name: trip_key
-        description: "Primary key, MD5(trip_id)."
-        data_type: text
-        tests: [unique, not_null]
-      - name: trip_id
-        description: "Degenerate dimension."
-        data_type: text
-        tests: [not_null]
-      - name: load_id
-        description: "Parent load id; NULL when the trip has no load."
-        data_type: text
-      - name: load_key
-        description: "FK into fct_loads; -1 when the load is unknown."
-        data_type: text
-        tests:
-          - not_null
-          - relationships:
-              to: ref('fct_loads')
-              field: load_key
-              config: {severity: error, where: "load_id IS NOT NULL"}
-      - name: driver_key
-        description: "FK into dim_drivers; -1 when the driver is unknown."
-        data_type: text
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_drivers')", field: driver_key, config: {severity: error}}
-      - name: truck_key
-        description: "FK into dim_trucks; -1 when the truck is unknown."
-        data_type: text
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_trucks')", field: truck_key, config: {severity: error}}
-      - name: trailer_key
-        description: "FK into dim_trailers; -1 when the trailer is unknown."
-        data_type: text
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_trailers')", field: trailer_key, config: {severity: error}}
-      - name: customer_key
-        description: "FK into dim_customers, inherited from the parent load."
-        data_type: text
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_customers')", field: customer_key, config: {severity: error}}
-      - name: route_key
-        description: "FK into dim_routes, inherited from the parent load."
-        data_type: text
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_routes')", field: route_key, config: {severity: error}}
-      - name: dispatch_date_key
-        description: "FK into dim_date (dispatch date)."
-        data_type: integer
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
-      - name: trip_status
-        description: "Trip lifecycle status."
-        data_type: text
-        tests:
-          - accepted_values:
-              values: ['Completed', 'In Transit', 'Planned', 'Cancelled', 'Unknown']
       - name: actual_distance_miles
         description: "Actual distance driven in miles."
         data_type: integer
@@ -712,12 +633,12 @@ models:
         tests:
           - non_negative
       - name: average_mpg
-        description: "Average miles per gallon reported by the truck."
+        description: "Average miles per gallon reported by the truck. Non-additive."
         data_type: numeric(10,4)
         tests:
           - non_negative
       - name: calculated_mpg
-        description: "actual_distance_miles / fuel_gallons_used; NULL when fuel is unknown or zero."
+        description: "actual_distance_miles / fuel_gallons_used; NULL when fuel is unknown or zero. Non-additive."
         data_type: numeric
       - name: is_mpg_consistent
         description: "TRUE when average_mpg and calculated_mpg agree within tolerance."
@@ -725,7 +646,7 @@ models:
         tests:
           - is_true
       - name: idle_share_of_duration
-        description: "idle_time_hours / actual_duration_hours, 0 to 1."
+        description: "idle_time_hours / actual_duration_hours, 0 to 1. Non-additive."
         data_type: numeric
         tests:
           - within_range:
@@ -735,14 +656,14 @@ models:
         description: "actual_distance_miles / actual_duration_hours. Non-additive."
         data_type: numeric
       - name: silver_loaded_at
-        description: "Timestamp the silver row was loaded (UTC)."
+        description: "Latest silver load timestamp across the load and trip rows (UTC)."
         data_type: timestamp with time zone
       - name: gold_loaded_at
         description: "Timestamp this gold row was built (UTC)."
         data_type: timestamp with time zone
 
   - name: fct_delivery_events
-    description: "Grain: one row per delivery event. driver/truck come from the parent trip, customer from the parent load."
+    description: "Grain: one row per delivery event. driver/truck come from the parent trip, customer from the parent load. trip_id and load_id are degenerate dimensions (no FK to other facts)."
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false}
     columns:
       - name: event_key
@@ -759,12 +680,6 @@ models:
       - name: load_id
         description: "Parent load id, resolved via the trip when the event omits it; NULL when unknown."
         data_type: text
-      - name: trip_key
-        description: "FK into fct_trips; -1 when the trip is unknown."
-        data_type: text
-      - name: load_key
-        description: "FK into fct_loads; -1 when the load is unknown."
-        data_type: text
       - name: facility_key
         description: "FK into dim_facilities; -1 when the facility is unknown."
         data_type: text
@@ -778,11 +693,11 @@ models:
           - not_null
           - relationships: {to: "ref('dim_drivers')", field: driver_key, config: {severity: error}}
       - name: truck_key
-        description: "FK into dim_trucks, inherited from the trip."
+        description: "FK into dim_equipment (truck role), inherited from the trip."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_trucks')", field: truck_key, config: {severity: error}}
+          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
       - name: customer_key
         description: "FK into dim_customers, inherited from the load."
         data_type: text
@@ -852,284 +767,174 @@ models:
         description: "Timestamp this gold row was built (UTC)."
         data_type: timestamp with time zone
 
-  - name: fct_fuel_purchases
-    description: "Grain: one row per fuel purchase. Fuel card number is masked."
+  - name: fct_fleet_events
+    description: "Grain: one row per fleet event: a fuel purchase, a maintenance work order or a safety incident (event_category). Replaces fct_fuel_purchases + fct_maintenance + fct_safety_incidents. Filter by event_category before using category-specific measures. Fuel card is masked; incident free text is excluded."
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false}
     columns:
-      - name: fuel_purchase_key
-        description: "Primary key, MD5(fuel_purchase_id)."
+      - name: event_key
+        description: "Primary key, MD5(event_id)."
         data_type: text
         tests: [unique, not_null]
-      - name: fuel_purchase_id
-        description: "Degenerate dimension."
+      - name: event_id
+        description: "Source id namespaced by category, e.g. 'Fuel:F123'. Guarantees ids from different source tables never collide."
         data_type: text
-        tests: [not_null]
-      - name: trip_id
-        description: "Parent trip id; NULL when the purchase has no trip."
-        data_type: text
-      - name: trip_key
-        description: "FK into fct_trips; -1 when the trip is unknown."
-        data_type: text
-      - name: truck_key
-        description: "FK into dim_trucks, inherited from the trip."
+        tests: [unique, not_null]
+      - name: event_category
+        description: "Fuel, Maintenance or Safety."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_trucks')", field: truck_key, config: {severity: error}}
+          - accepted_values:
+              values: ['Fuel', 'Maintenance', 'Safety']
+      - name: source_record_id
+        description: "Original id from the silver table (fuel_purchase_id / maintenance_id / incident_id)."
+        data_type: text
+        tests: [not_null]
+      - name: trip_id
+        description: "Degenerate dimension. Parent trip id for fuel and safety; NULL for maintenance or when unknown."
+        data_type: text
+      - name: truck_key
+        description: "FK into dim_equipment (truck role); -1 when unknown."
+        data_type: text
+        tests:
+          - not_null
+          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
       - name: driver_key
-        description: "FK into dim_drivers, inherited from the trip."
+        description: "FK into dim_drivers; -1 for maintenance (no driver) or when unknown."
         data_type: text
         tests:
           - not_null
           - relationships: {to: "ref('dim_drivers')", field: driver_key, config: {severity: error}}
-      - name: purchase_date_key
-        description: "FK into dim_date (purchase date)."
+      - name: event_date_key
+        description: "FK into dim_date (purchase / maintenance / incident date)."
         data_type: integer
         tests:
           - not_null
           - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
-      - name: purchase_datetime
-        description: "Purchase timestamp (UTC)."
+      - name: event_type
+        description: "Sub-type: 'Fuel Purchase', the maintenance type, or the incident type; Unknown when missing."
+        data_type: text
+        tests:
+          - accepted_values:
+              values: ['Fuel Purchase', 'Brake', 'Engine', 'Inspection', 'Preventive', 'Repair', 'Tire', 'Transmission', 'Accident', 'Customer Complaint', 'Dot Violation', 'Equipment Damage', 'Moving Violation', 'Unknown']
+      - name: event_datetime
+        description: "Event timestamp (UTC). Date-only sources carry 00:00:00."
         data_type: timestamp without time zone
         tests:
           - not_in_future:
               tolerance_days: 1
+      - name: service_description
+        description: "Short work-order summary (maintenance only; NULL otherwise)."
+        data_type: text
       - name: location_city
-        description: "City of the station; NULL when unknown."
+        description: "Fuel station city, incident city, or city where maintenance was done; NULL when unknown."
         data_type: text
         tests:
           - is_clean_text
       - name: location_state
-        description: "US state code of the station; NULL when unknown."
+        description: "US state code (fuel and safety only; NULL for maintenance)."
         data_type: text
         tests:
           - is_us_state_code
       - name: fuel_card_masked
-        description: "Fuel card number with all but the last 4 characters replaced by *."
+        description: "Fuel card number with all but the last 4 characters replaced by * (fuel only)."
         data_type: text
       - name: gallons
-        description: "Fuel volume purchased."
+        description: "Fuel volume purchased (fuel only). Additive."
         data_type: numeric(10,4)
         tests:
           - non_negative
       - name: price_per_gallon
-        description: "Unit price per gallon."
+        description: "Unit price per gallon (fuel only). Non-additive: use SUM(event_cost) / SUM(gallons)."
         data_type: numeric(10,4)
         tests:
           - non_negative
-      - name: total_cost
-        description: "Reported total cost of the purchase."
-        data_type: numeric(12,2)
-        tests:
-          - non_negative
-          - max_scale:
-              max_digits: 2
-      - name: calculated_total_cost
-        description: "gallons * price_per_gallon."
-        data_type: numeric
-        tests:
-          - max_scale:
-              max_digits: 2
-      - name: is_total_cost_consistent
-        description: "TRUE when total_cost and calculated_total_cost agree within tolerance."
-        data_type: boolean
-        tests:
-          - is_true
-      - name: silver_loaded_at
-        description: "Timestamp the silver row was loaded (UTC)."
-        data_type: timestamp with time zone
-      - name: gold_loaded_at
-        description: "Timestamp this gold row was built (UTC)."
-        data_type: timestamp with time zone
-
-  - name: fct_maintenance
-    description: "Grain: one row per maintenance work order."
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false}
-    columns:
-      - name: maintenance_key
-        description: "Primary key, MD5(maintenance_id)."
-        data_type: text
-        tests: [unique, not_null]
-      - name: maintenance_id
-        description: "Degenerate dimension."
-        data_type: text
-        tests: [not_null]
-      - name: truck_key
-        description: "FK into dim_trucks; -1 when the truck is unknown."
-        data_type: text
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_trucks')", field: truck_key, config: {severity: error}}
-      - name: maintenance_date_key
-        description: "FK into dim_date (maintenance date)."
-        data_type: integer
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
-      - name: maintenance_type
-        description: "Service category; Unknown when missing."
-        data_type: text
-        tests:
-          - accepted_values:
-              values: ['Brake', 'Engine', 'Inspection', 'Preventive', 'Repair', 'Tire', 'Transmission', 'Unknown']
-      - name: facility_location
-        description: "City where the work was done; Unknown when missing."
-        data_type: text
-      - name: service_description
-        description: "Short work-order summary; Unknown when missing."
-        data_type: text
       - name: odometer_reading
-        description: "Odometer at service time."
+        description: "Odometer at service time (maintenance only). Non-additive."
         data_type: numeric(12,1)
         tests:
           - non_negative
       - name: labour_hours
-        description: "Billable labour hours."
+        description: "Billable labour hours (maintenance only)."
         data_type: numeric(8,2)
         tests:
           - non_negative
       - name: labour_cost
-        description: "Labour cost."
+        description: "Labour cost (maintenance only)."
         data_type: numeric(12,2)
         tests:
           - non_negative
           - max_scale:
               max_digits: 2
       - name: parts_cost
-        description: "Parts cost."
+        description: "Parts cost (maintenance only)."
         data_type: numeric(12,2)
-        tests:
-          - non_negative
-          - max_scale:
-              max_digits: 2
-      - name: total_cost
-        description: "Reported total cost of the work order."
-        data_type: numeric(12,2)
-        tests:
-          - non_negative
-          - max_scale:
-              max_digits: 2
-      - name: calculated_total_cost
-        description: "labour_cost + parts_cost."
-        data_type: numeric
-        tests:
-          - max_scale:
-              max_digits: 2
-      - name: is_total_cost_consistent
-        description: "TRUE when total_cost and calculated_total_cost agree within tolerance."
-        data_type: boolean
-        tests:
-          - is_true
-      - name: labour_cost_per_hour
-        description: "labour_cost / labour_hours; NULL when labour_hours is zero or unknown."
-        data_type: numeric
         tests:
           - non_negative
           - max_scale:
               max_digits: 2
       - name: downtime_hours
-        description: "Hours the truck was out of service."
+        description: "Hours the truck was out of service (maintenance only)."
         data_type: numeric(8,2)
         tests:
           - non_negative
-      - name: silver_loaded_at
-        description: "Timestamp the silver row was loaded (UTC)."
-        data_type: timestamp with time zone
-      - name: gold_loaded_at
-        description: "Timestamp this gold row was built (UTC)."
-        data_type: timestamp with time zone
-
-  - name: fct_safety_incidents
-    description: "Grain: one row per safety incident. Free-text description is excluded (PII)."
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false}
-    columns:
-      - name: incident_key
-        description: "Primary key, MD5(incident_id)."
-        data_type: text
-        tests: [unique, not_null]
-      - name: incident_id
-        description: "Degenerate dimension."
-        data_type: text
-        tests: [not_null]
-      - name: trip_id
-        description: "Parent trip id; NULL when the incident has no trip."
-        data_type: text
-      - name: trip_key
-        description: "FK into fct_trips; -1 when the trip is unknown."
-        data_type: text
-      - name: driver_key
-        description: "FK into dim_drivers, inherited from the trip."
-        data_type: text
+      - name: labour_cost_per_hour
+        description: "labour_cost / labour_hours (maintenance only). Non-additive."
+        data_type: numeric
         tests:
-          - not_null
-          - relationships: {to: "ref('dim_drivers')", field: driver_key, config: {severity: error}}
-      - name: truck_key
-        description: "FK into dim_trucks, inherited from the trip."
-        data_type: text
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_trucks')", field: truck_key, config: {severity: error}}
-      - name: incident_date_key
-        description: "FK into dim_date (incident date)."
-        data_type: integer
-        tests:
-          - not_null
-          - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
-      - name: incident_type
-        description: "Incident category; Unknown when missing."
-        data_type: text
-        tests:
-          - accepted_values:
-              values: ['Accident', 'Customer Complaint', 'Dot Violation', 'Equipment Damage', 'Moving Violation', 'Unknown']
-      - name: location_city
-        description: "City of the incident; NULL when unknown."
-        data_type: text
-        tests:
-          - is_clean_text
-      - name: location_state
-        description: "US state code of the incident; NULL when unknown."
-        data_type: text
-        tests:
-          - is_us_state_code
-      - name: at_fault_flag
-        description: "TRUE when the driver was at fault; NULL when unknown."
-        data_type: boolean
-      - name: injury_flag
-        description: "TRUE when someone was injured; NULL when unknown."
-        data_type: boolean
-      - name: preventable_flag
-        description: "TRUE when the incident was preventable; NULL when unknown."
-        data_type: boolean
-      - name: has_claim
-        description: "TRUE when a claim amount was recorded; NULL when the amount is unknown."
-        data_type: boolean
+          - non_negative
+          - max_scale:
+              max_digits: 2
       - name: vehicle_damage_cost
-        description: "Vehicle damage cost."
+        description: "Vehicle damage cost (safety only)."
         data_type: numeric(12,2)
         tests:
           - non_negative
           - max_scale:
               max_digits: 2
       - name: cargo_damage_cost
-        description: "Cargo damage cost."
+        description: "Cargo damage cost (safety only)."
         data_type: numeric(12,2)
         tests:
           - non_negative
           - max_scale:
               max_digits: 2
-      - name: total_damage_cost
-        description: "vehicle_damage_cost + cargo_damage_cost; NULL when either is unknown."
+      - name: claim_amount
+        description: "Insurance claim amount (safety only)."
+        data_type: numeric(12,2)
+        tests:
+          - non_negative
+          - max_scale:
+              max_digits: 2
+      - name: event_cost
+        description: "Cross-category cost. Fuel: total_cost. Maintenance: total_cost. Safety: total_damage_cost. Additive."
         data_type: numeric
         tests:
           - max_scale:
               max_digits: 2
-      - name: claim_amount
-        description: "Insurance claim amount."
-        data_type: numeric(12,2)
+      - name: calculated_total_cost
+        description: "Recomputed cost (fuel: gallons * price; maintenance: labour + parts). NULL for safety."
+        data_type: numeric
         tests:
-          - non_negative
           - max_scale:
               max_digits: 2
+      - name: is_total_cost_consistent
+        description: "TRUE when event_cost and calculated_total_cost agree within tolerance (fuel and maintenance only)."
+        data_type: boolean
+        tests:
+          - is_true
+      - name: at_fault_flag
+        description: "TRUE when the driver was at fault (safety only)."
+        data_type: boolean
+      - name: injury_flag
+        description: "TRUE when someone was injured (safety only)."
+        data_type: boolean
+      - name: preventable_flag
+        description: "TRUE when the incident was preventable (safety only)."
+        data_type: boolean
+      - name: has_claim
+        description: "TRUE when a claim amount was recorded (safety only)."
+        data_type: boolean
       - name: silver_loaded_at
         description: "Timestamp the silver row was loaded (UTC)."
         data_type: timestamp with time zone

@@ -15,14 +15,14 @@
 
 -- Sales / revenue mart.
 -- Grain: one row per load date x customer x route (lane).
--- Source: fct_loads. Dimensions denormalised: dim_date, dim_customers, dim_routes.
+-- Source: fct_shipments (load rows). Dimensions denormalised: dim_date, dim_customers, dim_routes.
 -- Additive: loads_count, *_loads, weight_lbs, pieces, revenue, fuel_surcharge, accessorial_charges,
 --           total_charges, *_excl_cancelled, total_typical_miles.
 -- Non-additive (ratios, re-compute as ratio of sums when rolling up): avg_revenue_per_load,
 --           cancellation_rate, revenue_per_typical_mile.
 --
 -- Incremental logic: a group is re-aggregated from the full fact when any of its fact rows changed
--- (fct_loads.gold_loaded_at > watermark) or when its customer / route attributes changed (dim_hash).
+-- (fct_shipments.gold_loaded_at > watermark) or when its customer / route attributes changed (dim_hash).
 
 {% set dim_attrs = [
     'c.customer_name', 'c.customer_type', 'c.credit_terms_band', 'c.primary_freight_type',
@@ -33,9 +33,10 @@
 
 WITH affected AS (
     SELECT DISTINCT load_date_key, customer_key, route_key
-    FROM {{ ref('fct_loads') }}
+    FROM {{ ref('fct_shipments') }}
+    WHERE load_id IS NOT NULL
     {% if is_incremental() %}
-    WHERE gold_loaded_at > {{ mart_watermark() }}
+    AND gold_loaded_at > {{ mart_watermark() }}
 
     UNION
 
@@ -69,11 +70,12 @@ aggregated AS (
         SUM(f.total_charges) FILTER (WHERE f.is_cancelled::BOOLEAN IS NOT TRUE) AS total_charges_excl_cancelled,
 
         MAX(f.gold_loaded_at)                                                AS source_gold_loaded_at
-    FROM {{ ref('fct_loads') }} AS f
+    FROM {{ ref('fct_shipments') }} AS f
     INNER JOIN affected AS a
         ON  a.load_date_key = f.load_date_key
         AND a.customer_key  = f.customer_key
         AND a.route_key     = f.route_key
+    WHERE f.load_id IS NOT NULL
     GROUP BY f.load_date_key, f.customer_key, f.route_key
 )
 SELECT

@@ -14,8 +14,8 @@
 
 -- Driver scorecard mart.
 -- Grain: one row per month x driver.
--- Sources: fct_trips (dispatch month), fct_delivery_events (scheduled month),
---          fct_fuel_purchases (purchase month), fct_safety_incidents (incident month).
+-- Sources: fct_shipments (dispatch month), fct_delivery_events (scheduled month),
+--          fct_fleet_events (fuel purchase and incident months).
 -- Dimensions denormalised: dim_drivers (+ month attributes derived from dim_date).
 -- month_key is YYYYMM; -1 = facts whose date is the Unknown member.
 -- PII: driver_name is the display name carried from dim_drivers. Drop it (and re-run with --full-refresh)
@@ -37,8 +37,9 @@ WITH trip_src AS NOT MATERIALIZED (
         f.driver_key,
         f.actual_distance_miles, f.actual_duration_hours, f.fuel_gallons_used, f.idle_time_hours,
         f.gold_loaded_at
-    FROM {{ ref('fct_trips') }} AS f
+    FROM {{ ref('fct_shipments') }} AS f
     LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.dispatch_date_key
+    WHERE f.trip_id IS NOT NULL
 ),
 event_src AS NOT MATERIALIZED (
     SELECT
@@ -53,20 +54,23 @@ fuel_src AS NOT MATERIALIZED (
     SELECT
         {{ mart_month_key('d') }}  AS month_key,
         f.driver_key,
-        f.gallons, f.total_cost, f.is_total_cost_consistent,
+        f.gallons, f.event_cost AS total_cost, f.is_total_cost_consistent,
         f.gold_loaded_at
-    FROM {{ ref('fct_fuel_purchases') }} AS f
-    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.purchase_date_key
+    FROM {{ ref('fct_fleet_events') }} AS f
+    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.event_date_key
+    WHERE f.event_category = 'Fuel'
 ),
 safety_src AS NOT MATERIALIZED (
     SELECT
         {{ mart_month_key('d') }}  AS month_key,
         f.driver_key,
         f.at_fault_flag, f.injury_flag, f.preventable_flag, f.has_claim,
-        f.total_damage_cost, f.claim_amount,
+        COALESCE(f.vehicle_damage_cost, 0) + COALESCE(f.cargo_damage_cost, 0) AS total_damage_cost,
+        f.claim_amount,
         f.gold_loaded_at
-    FROM {{ ref('fct_safety_incidents') }} AS f
-    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.incident_date_key
+    FROM {{ ref('fct_fleet_events') }} AS f
+    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.event_date_key
+    WHERE f.event_category = 'Safety'
 ),
 months AS (
     SELECT DISTINCT

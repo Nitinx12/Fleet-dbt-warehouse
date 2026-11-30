@@ -68,7 +68,7 @@ flowchart LR
     BRONZE[("Postgres bronze<br/>12 landed tables")]:::bronze
     DBT[["dbt<br/>scripts/run_dbt.py"]]:::silver
     SILVER[("silver<br/>12 staging models")]:::silver
-    GOLD[("gold<br/>7 dims + 6 facts")]:::gold
+    GOLD[("gold<br/>6 dims + 3 facts")]:::gold
     MARTS[("marts<br/>6 marts + reconcile")]:::mart
     PUB["scripts/publish_marts.py<br/>allowlist + MERGE"]:::mart
     DATABRICKS[("Databricks Delta<br/>5 approved marts")]:::dbrx
@@ -184,8 +184,8 @@ flowchart LR
     B2["bronze.mongo__*"]:::bronze
     S["silver: 12 models<br/>cast, dedupe, clean<br/>delete+insert"]:::silver
     P["drivers / fuel / safety<br/>raw PII retained here"]:::pii
-    D["gold: 6 SCD1 dims<br/>+ dim_date"]:::gold
-    F["gold: 6 incremental facts<br/>keys, watermarks, PII rules"]:::gold
+    D["gold: 5 SCD1 dims<br/>+ dim_date"]:::gold
+    F["gold: 3 incremental facts<br/>keys, watermarks, PII rules"]:::gold
     M["marts: 6 BI grains<br/>mart_key, guarded ratios"]:::mart
     R["assert_marts_reconcile_to_facts<br/>table model"]:::mart
 
@@ -202,10 +202,10 @@ flowchart LR
 | Layer | Models | Materialisation | Responsibility |
 |---|---:|---|---|
 | `silver` | 12 | `incremental` / `delete+insert`, `unique_key` = source PK, `on_schema_change: fail` | Rename, `try_cast` Mongo strings, normalise flags, dedupe by latest `_ingested_at`/`loaded_at`, clean blank text and invalid dates. No joins or business logic. |
-| `gold` | 13 | 7 dimension tables + 6 incremental facts | Conformed business keys via `gold_key()`/`gold_date_key()`, Unknown member `-1`, SCD1 overwrite, PII hash/mask, fact watermarks. No SCD2 joins. |
+| `gold` | 9 | 6 dimension tables + 3 incremental facts | Conformed business keys via `gold_key()`/`gold_date_key()`, Unknown member `-1`, SCD1 overwrite, PII hash/mask, fact watermarks. No SCD2 joins. |
 | `marts` | 7 | 6 incremental marts + 1 reconciliation table | Denormalised grains keyed by `mart_key`, additive measures, `NULLIF`-guarded ratios, `mart_hash` change detection, `mart_loaded_at` for publishing. |
 
-All 32 models enforce contracts, mart columns declare `data_type` explicitly, and every incremental model uses `on_schema_change: fail`. The manifest contains 391 schema tests (138 silver / 202 gold / 51 marts), 401 test nodes at 0 warn severity, and 3 dbt unit tests. Three snapshots (`snap_customers`, `snap_drivers`, `snap_trucks`) capture customer, driver and truck history; facts and marts still read the current-state `dim_*` rows and their grain is unchanged.
+All 28 models enforce contracts, mart columns declare `data_type` explicitly, and every incremental model uses `on_schema_change: fail`. The manifest contains 357 schema tests (138 silver / 168 gold / 51 marts), 367 data tests including 9 snapshot tests and 1 singular test, 401 manifest nodes at 0 warn severity, and 3 dbt unit tests. Three snapshots (`snap_customers`, `snap_drivers`, `snap_trucks`) capture customer, driver and truck history; facts and marts still read the current-state `dim_*` rows and their grain is unchanged.
 
 `dim_date` is generated from `gold_date_start`/`gold_date_end` with an Unknown row. Facts join to the current SCD1 dimension row; there is no validity-date SCD2 join in the current implementation.
 
@@ -501,7 +501,7 @@ flowchart LR
 | `drivers.license_number` | bronze, silver, `dim_drivers` | Hashed with `gold_hash_pii()` into `license_number_hash`; raw value stops at gold. |
 | `drivers.date_of_birth` | bronze, silver, `dim_drivers` | Converted to `age_years`/`age_band`; never in a mart. |
 | `drivers.first_name`, `last_name` | Postgres bronze/silver only | Dropped in gold except a controlled `full_name` display value; driver scorecard never leaves Postgres. |
-| `fuel_purchases.fuel_card_number` | bronze, silver | Masked to last four digits in `fct_fuel_purchases`; not published. |
+| `fuel_purchases.fuel_card_number` | bronze, silver | Masked to last four digits in `fct_fleet_events`; not published. |
 | `safety_incidents.description` | Postgres bronze/silver only | Excluded from gold and from every published mart. |
 
 - All credentials, tokens and the PII salt come from environment variables; `.env` is ignored and `.env.example` holds placeholders only.
@@ -522,7 +522,7 @@ flowchart LR
 | dbt parse | `make dbt-parse ENV=dev` / `ENV=ci` | Project YAML, refs and macro resolution without querying the warehouse. |
 | dbt asset keys | `make dbt-asset-keys-check` after parse | Committed Airflow asset keys match the parsed dbt manifest. |
 | dbt unit tests | `make dbt-unit ENV=dev` | Three dbt unit tests run without warehouse data. |
-| dbt build | `make dbt-build ENV=ci` after fixtures | All 32 models and the parsed test suite (401 nodes, 0 warn) in CI schema prefixes. |
+| dbt build | `make dbt-build ENV=ci` after fixtures | All 28 models and the parsed test suite (401 nodes, 0 warn) in CI schema prefixes. |
 | Airflow structure | `make airflow-test` | DAG graph, tiers, retries, pools, callbacks, redaction and command builders. |
 | Secret scan | `gitleaks git --redact -v --config .gitleaks.toml .` | Committed credentials and tokens. |
 | Database rules | SQL bootstrap triggers/constraints | Append-only audit tables, one RUNNING batch, valid statuses and watermark monotonicity. |

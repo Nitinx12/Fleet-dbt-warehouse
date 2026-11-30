@@ -20,7 +20,7 @@ publish job.
 | `dbt/packages.yml` | `dbt_utils` dependency; lockfile is `dbt/package-lock.yml`. |
 | `dbt/models/bronze/sources.yml` | The only dbt source: `bronze` with 12 landed tables. |
 | `dbt/models/silver/` | 12 staging models and `schema.yml`. |
-| `dbt/models/gold/` | 7 SCD1 dimensions (including `dim_date`), 6 incremental facts and `schema.yml`. |
+| `dbt/models/gold/` | 6 dimensions (including `dim_date`), 3 incremental facts, `Gold.md` and `schema.yml`. |
 | `dbt/models/marts/` | 6 BI marts, one reconciliation table model and `schema_marts.yml`. |
 | `dbt/snapshots/` | `snap_customers`, `snap_drivers`, `snap_trucks` plus `schema.yml`. |
 | `dbt/macros/` | Cleaning, schema, incremental, gold and mart helper macros. |
@@ -145,9 +145,9 @@ Production commands additionally require `ENV=prod CONFIRM=yes`.
 
 ## Current state and gotchas
 
-- The parsed manifest has 12 sources, 32 models and 401 test nodes with 0 warn.
-  It includes 391 schema tests (138 silver, 202 gold, 51 marts) and 3 unit tests.
-- All 32 models enforce contracts, mart columns declare `data_type` explicitly,
+- The parsed manifest has 12 sources, 28 models and 401 manifest nodes with 0 warn.
+  It includes 357 schema tests (138 silver, 168 gold, 51 marts), 367 data tests and 3 unit tests.
+- All 28 models enforce contracts, mart columns declare `data_type` explicitly,
   incremental models use `on_schema_change: fail`, and all relationships tests
   are error severity.
 - Three snapshots capture customers, drivers and trucks; facts and marts still

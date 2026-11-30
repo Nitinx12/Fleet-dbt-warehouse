@@ -85,7 +85,7 @@ flowchart TD
     BRONZE[("bronze<br/>12 landed tables")]:::bronze
     subgraph dbt["dbt build + test"]
       SILVER[("silver<br/>12 models")]:::silver
-      GOLD[("gold<br/>7 dims + 6 facts")]:::gold
+      GOLD[("gold<br/>6 dims + 3 facts")]:::gold
       MARTS[("marts<br/>6 BI marts + reconcile")]:::mart
     end
   end
@@ -197,8 +197,8 @@ DAG file: `airflow/dags/fleet_dbt_daliy.py`. Schedule: `0 2 * * *` in `Asia/Kolk
 | Metric | Value | Source |
 |---|---|---|
 | Source tables / collections | 12 (9 MySQL, 3 MongoDB) | `contracts/sources/*.yml` |
-| dbt models | 32 (12 silver, 13 gold, 7 marts) | `dbt/target/manifest.json` |
-| dbt tests | 391 schema tests (401 manifest nodes, 0 warn), including 3 unit tests | `dbt/target/manifest.json` |
+| dbt models | 28 (12 silver, 9 gold, 7 marts) | `dbt/target/manifest.json` |
+| dbt tests | 357 schema tests, 367 data tests total (401 manifest nodes, 0 warn), including 3 unit tests | `dbt/target/manifest.json` |
 | Published marts | 5 | `scripts/publish_marts.py` |
 | Python/Airflow tests | 230 collected (186 + 44) | pytest collection |
 | Dashboard tests | 26 (registry, guard, trust score, AppTest smoke) | `make dashboard-test` |
