@@ -4,7 +4,7 @@
 
 **Audience:** Analytics engineers and reviewers changing models, tests, or contracts.
 
-[Back to README](../README.md) · [Architecture](ARCHITECTURE.md)
+[Back to README](../README.md) · [Architecture](ARCHITECTURE.md) · [Data modelling](DATA-MODELLING.md)
 
 dbt owns every transformation in this warehouse. Python and dlt-style ingestion
 only land data in Postgres `bronze`; dbt reads `bronze` and writes `silver`,
@@ -20,7 +20,7 @@ publish job.
 | `dbt/packages.yml` | `dbt_utils` dependency; lockfile is `dbt/package-lock.yml`. |
 | `dbt/models/bronze/sources.yml` | The only dbt source: `bronze` with 12 landed tables. |
 | `dbt/models/silver/` | 12 staging models and `schema.yml`. |
-| `dbt/models/gold/` | 6 dimensions (including `dim_date`), 3 incremental facts, `Gold.md` and `schema.yml`. |
+| `dbt/models/gold/` | 6 dimensions (including `dim_date`), 3 incremental facts and `schema.yml`; guide in `docs/DATA-MODELLING.md`. |
 | `dbt/models/marts/` | 6 BI marts, one reconciliation table model and `schema_marts.yml`. |
 | `dbt/snapshots/` | `snap_customers`, `snap_drivers`, `snap_trucks` plus `schema.yml`. |
 | `dbt/macros/` | Cleaning, schema, incremental, gold and mart helper macros. |
@@ -70,7 +70,7 @@ check.
 
 Every model and column should have a description and `meta` with `owner`,
 `tier`, `serve` and `contains_pii`. Primary keys carry `unique` and `not_null`;
-logical foreign keys carry `relationships` tests at error severity. All 32
+logical foreign keys carry `relationships` tests at error severity. All 28
 models enforce contracts; mart columns declare `data_type` explicitly and
 incremental models use `on_schema_change: fail`.
 

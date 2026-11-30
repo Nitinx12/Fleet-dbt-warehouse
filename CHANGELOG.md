@@ -62,8 +62,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
   callbacks and operational docs under `airflow/`.
 - Airflow and alert environment settings, plus batch-context support in the
   ingestion and dbt runner scripts so CLI and DAG runs share one audit trail.
-- Gold layer: 13 models (7 SCD1 dimensions, `dim_date` and 6 incremental facts),
-  `gold_helpers` macros, column descriptions and silver-style tests.
+- Gold layer: initially 13 models (7 SCD1 dimensions, `dim_date` and 6 incremental facts),
+  `gold_helpers` macros, column descriptions and silver-style tests; consolidated to 9 models above.
 - Silver layer: 12 models, `schema.yml` tests and three generic tests.
 - Databricks publishing for approved non-PII Postgres marts, with schema
   validation, parallel workers, bounded literal `INSERT` batches, swap recovery

@@ -49,9 +49,9 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 
 ## Highlights
 
-- 12 source tables (9 MySQL, 3 MongoDB) feed 32 dbt models: 12 silver, 13 gold and 7 marts.
+- 12 source tables (9 MySQL, 3 MongoDB) feed 28 dbt models: 12 silver, 9 gold and 7 marts.
 - 5 approved marts publish to Databricks; `mart_driver_scorecard_monthly` is excluded because it carries a driver display name.
-- 391 dbt tests and 131 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
+- 357 dbt schema tests (367 data tests) and 230 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
 - `fleet_daily_load` runs at `0 2 * * *` in `Asia/Kolkata`, with batches and watermarks in `control.*` and `audit.*`.
 - PII is reduced early: licence numbers hashed, dates of birth banded, fuel cards masked, one driver mart excluded.
 - The opt-in Kafka/Spark speed layer writes only `realtime.*` and `audit.stream_health`.
@@ -206,11 +206,11 @@ DAG file: `airflow/dags/fleet_dbt_daliy.py`. Schedule: `0 2 * * *` in `Asia/Kolk
 
 ## Data quality and testing
 
-391 dbt schema tests split 138 silver, 202 gold and 51 marts, expanded to 401 manifest nodes with 0 warn; 3 dbt unit tests and 3 snapshots are committed, all contracts are enforced and all relationships are error severity. Python has 186 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 10 jobs plus Gitleaks. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
+357 dbt schema tests split 138 silver, 168 gold and 51 marts, expanded to 401 manifest nodes with 0 warn; 367 data tests, 3 dbt unit tests and 3 snapshots are committed, all contracts are enforced and all relationships are error severity. Python has 186 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 10 jobs plus Gitleaks. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
 
 ## Key design decisions
 
-dbt owns transformation and Python only moves data. Watermark lookback, one writer per layer, current-state SCD1 dimensions and a five-mart publication allowlist keep replay deterministic and PII out of Databricks. Full trade-offs: [design decisions](docs/DESIGN_DECISIONS.md).
+dbt owns transformation and Python only moves data. Watermark lookback, one writer per layer, current-state SCD1 dimensions and a five-mart publication allowlist keep replay deterministic and PII out of Databricks. Full trade-offs: [design decisions](docs/DESIGN_DECISIONS.md); gold schema guide: [data modelling](docs/DATA-MODELLING.md).
 
 ## Mart layer
 
@@ -263,7 +263,7 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 ## Limitations and known gaps
 
 - Coverage is gated at `COV_MIN=80` with `make py-cov`; `make pipeline-stats ENV=dev` reports typical run time and largest loaded table read-only from `audit.*` and catalog metadata.
-- All 32 dbt models enforce contracts; 3 unit tests and 3 snapshots are committed.
+- All 28 dbt models enforce contracts; 3 unit tests and 3 snapshots are committed.
 - All dbt `relationships` tests are error severity; Airflow dbt run tasks publish manifest-keyed assets and `fleet_batch_cleanup` fails stale batches when enabled.
 - The dashboard implements Control > Batch state only; its Audit and Realtime sections are navigation placeholders.
 
@@ -325,7 +325,7 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 │   ├── Dockerfile/compose.yml              # streaming image and `streaming` profile
 │   └── README.md                           # runbook for replay, health and reset
 │
-├── docs/                                   # DBT.md, FINDING.md, TESTING.md
+├── docs/                                   # DBT.md, DATA-MODELLING.md, TESTING.md
 ├── tests/                                  # unit / integration / smoke
 ├── helpers/                                # shell utilities (health, backup, logs, env protection)
 └── notebooks/                              # EDA notebooks
