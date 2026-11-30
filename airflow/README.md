@@ -441,7 +441,7 @@ PYTHONPATH=airflow uv run --no-sync pytest airflow/tests
 
 `PYTHONPATH=airflow` is required outside the image so `helpers.*` imports
 resolve; inside the containers the full path is set by the `Dockerfile`. The
-root suite collects 188 tests, so the combined Python/Airflow total is 232.
+root suite collects 189 tests, so the combined Python/Airflow total is 233.
 
 ---
 

@@ -545,6 +545,7 @@ def build_facts() -> dict[str, Any]:
         "index.html",
         "contracts/sources_index.json",
         "scripts/publish_marts.py",
+        "site/scripts/render_site.py",
         "site/scripts/site_facts.py",
     ]
     collect_contracts(facts)

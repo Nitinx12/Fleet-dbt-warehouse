@@ -49,3 +49,4 @@ def test_render_removes_both_placeholders(
     assert "__SITE_FACTS__" not in html
     assert "__LIVE_DATA__" not in html
     assert '"contracts.total":12' in html
+    assert "meta.inputs_digest" not in html

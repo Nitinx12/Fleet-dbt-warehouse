@@ -84,7 +84,8 @@ def inject_facts(html: str, facts: dict | None = None) -> str:
     if facts is None:
         path = Path(__file__).resolve().parents[1] / "facts.json"
         facts = json.loads(path.read_text(encoding="utf-8"))
-    data = json.dumps(_json_safe(facts), default=str, allow_nan=False).replace(
+    public = {key: value for key, value in facts.items() if not key.startswith("meta.")}
+    data = json.dumps(_json_safe(public), default=str, allow_nan=False).replace(
         "<", "\\u003c"
     )
     return html.replace("__SITE_FACTS__", data)

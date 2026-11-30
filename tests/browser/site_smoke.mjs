@@ -31,7 +31,7 @@ vm.runInContext(`${block[0]}; globalThis.__facts = FACTS`, sandbox)
 
 const expected = Object.fromEntries(
   Object.entries(facts)
-    .filter(([key]) => key !== 'meta.inputs')
+    .filter(([key]) => !key.startsWith('meta.'))
     .map(([key, value]) => [key, value.value])
 )
 assert.equal(JSON.stringify(sandbox.__facts), JSON.stringify(expected))

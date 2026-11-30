@@ -51,7 +51,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 
 - 12 source tables (9 MySQL, 3 MongoDB) feed 28 dbt models: 12 silver, 9 gold and 7 marts.
 - 5 approved marts publish to Databricks; `mart_driver_scorecard_monthly` is excluded because it carries a driver display name.
-- 357 dbt schema tests (367 data tests) and 232 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
+- 357 dbt schema tests (367 data tests) and 233 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
 - `fleet_daily_load` runs at `0 2 * * *` in `Asia/Kolkata`, with batches and watermarks in `control.*` and `audit.*`.
 - PII is reduced early: licence numbers hashed, dates of birth banded, fuel cards masked, one driver mart excluded.
 - The opt-in Kafka/Spark speed layer writes only `realtime.*` and `audit.stream_health`.
@@ -200,13 +200,13 @@ DAG file: `airflow/dags/fleet_dbt_daliy.py`. Schedule: `0 2 * * *` in `Asia/Kolk
 | dbt models | 28 (12 silver, 9 gold, 7 marts) | `dbt/target/manifest.json` |
 | dbt tests | 357 schema tests, 367 data tests total (402 manifest nodes, 0 warn), including 4 unit tests | `dbt/target/manifest.json` |
 | Published marts | 5 | `scripts/publish_marts.py` |
-| Python/Airflow tests | 232 collected (188 + 44) | pytest collection |
+| Python/Airflow tests | 233 collected (189 + 44) | pytest collection |
 | Dashboard tests | 26 (registry, guard, trust score, AppTest smoke) | `make dashboard-test` |
 | CI jobs | 10, plus 1 secret-scan job | `.github/workflows/` |
 
 ## Data quality and testing
 
-357 dbt schema tests split 138 silver, 168 gold and 51 marts, expanded to 401 manifest nodes with 0 warn; 367 data tests, 3 dbt unit tests and 3 snapshots are committed, all contracts are enforced and all relationships are error severity. Python has 188 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 10 jobs plus Gitleaks. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
+357 dbt schema tests split 138 silver, 168 gold and 51 marts, expanded to 401 manifest nodes with 0 warn; 367 data tests, 3 dbt unit tests and 3 snapshots are committed, all contracts are enforced and all relationships are error severity. Python has 189 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 10 jobs plus Gitleaks. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
 
 ## Key design decisions
 

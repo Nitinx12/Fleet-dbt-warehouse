@@ -36,6 +36,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - Fixed duplicate `shipment_key` failures in `fct_shipments` when a load has several trips (for example `LOAD00000001` in the fixtures).
 - Declared explicit precision and scale for every numeric dbt contract column across silver, gold, marts and snapshots, so runs no longer warn about unspecified numeric precision or report false schema drift against `on_schema_change: fail` models. The ingestion Databricks probe now closes its connection instead of leaving it for interpreter shutdown.
 - Added a deterministic digest of the tracked inputs to `site/facts.json`, regenerated the committed facts and refreshed the published test counts, so the site freshness check stops failing after source changes that leave the derived numbers unchanged.
+- Excluded `meta.*` collector facts from the rendered and Streamlit-injected site payload, keeping the browser smoke check aligned with the committed fallback JSON.
+- Made the KPI change-marker test independent of `DASHBOARD_DEMO`, which is intentionally enabled in the dashboard CI workflow.
 
 ### Added
 

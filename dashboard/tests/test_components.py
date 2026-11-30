@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from dashboard.components import kpi_card_html
@@ -84,7 +85,8 @@ def test_kpi_card_markup_is_semantic() -> None:
     assert "/100" in markup
 
 
-def test_kpi_card_key_marks_changed_value() -> None:
+def test_kpi_card_key_marks_changed_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DASHBOARD_DEMO", raising=False)
     script = """
 from dashboard.components import kpi_card, kpi_grid
 with kpi_grid():

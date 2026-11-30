@@ -3,7 +3,7 @@ from pathlib import Path
 
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
-from streamlit_state import audit_error, inject_payload, live_payload
+from streamlit_state import audit_error, inject_facts, inject_payload, live_payload
 
 
 class FakeFrame:
@@ -66,6 +66,18 @@ def test_inject_payload_escapes_script_close():
     out = inject_payload("__LIVE_DATA__", {"x": "</script><b>hi</b>"})
     assert "</script><b>" not in out
     assert "\\u003c/script>" in out
+
+
+def test_inject_facts_excludes_collector_metadata():
+    out = inject_facts(
+        "__SITE_FACTS__",
+        {
+            "contracts.total": {"value": 12},
+            "meta.inputs": {"value": []},
+            "meta.inputs_digest": {"value": "abc"},
+        },
+    )
+    assert json.loads(out) == {"contracts.total": {"value": 12}}
 
 
 def test_audit_error_names_missing_secret():

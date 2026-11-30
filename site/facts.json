@@ -217,12 +217,12 @@
     "how": "parse PUBLISHABLE_MARTS"
   },
   "tests.collected.total": {
-    "value": 188,
+    "value": 189,
     "source": "python -m pytest --collect-only -q",
     "how": "parse pytest collect-only totals"
   },
   "tests.collected.unit": {
-    "value": 159,
+    "value": 160,
     "source": "python -m pytest --collect-only -q",
     "how": "parse pytest collect-only totals"
   },
@@ -237,7 +237,7 @@
     "how": "parse pytest collect-only totals"
   },
   "tests.collected.combined": {
-    "value": 232,
+    "value": 233,
     "source": "python -m pytest --collect-only -q",
     "how": "add tests/ and airflow/tests collections"
   },
@@ -432,7 +432,7 @@
     "how": "parse SELECT aliases of the audit view"
   },
   "meta.inputs_digest": {
-    "value": "6d44094220726e460c0148f1bc7524c73e59e79ed56475ca624fccdb61dfc3c6",
+    "value": "c4e737ba4e13dd6d29cf80d74ce58fc316a9c4340d7ee40d055ae75282bc268a",
     "source": "site/scripts/site_facts.py",
     "how": "hash tracked bytes of every declared input"
   },
@@ -455,6 +455,7 @@
       "reports/findings/02_delivery_service.json",
       "reports/findings/05_safety.json",
       "scripts/publish_marts.py",
+      "site/scripts/render_site.py",
       "site/scripts/site_facts.py",
       "site/scripts/streamlit_state.py",
       "sql/scripts/06_audit_relationships.sql",

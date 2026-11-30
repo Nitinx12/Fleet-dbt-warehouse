@@ -15,7 +15,8 @@ def render() -> str:
     """Replace both placeholders and make relative links work from site/build/."""
     html = SOURCE.read_text(encoding="utf-8")
     facts = json.loads(FACTS.read_text(encoding="utf-8"))
-    data = json.dumps(facts, allow_nan=False).replace("<", "\\u003c")
+    public = {key: value for key, value in facts.items() if not key.startswith("meta.")}
+    data = json.dumps(public, allow_nan=False).replace("<", "\\u003c")
     html = html.replace("__SITE_FACTS__", data).replace("__LIVE_DATA__", "{}")
     for prefix in ("assets", "reports"):
         html = html.replace(f'"{prefix}/', f'"../../{prefix}/')
