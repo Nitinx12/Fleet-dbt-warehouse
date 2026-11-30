@@ -95,7 +95,7 @@ flowchart LR
 
 ## Current state and gaps
 
-All 28 dbt models enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and every relationships test is error severity. The manifest has 401 nodes with 0 warn, including 357 schema tests (138 silver, 168 gold, 51 marts), 367 data tests and 3 unit tests. Watchdog and opt-in stale-batch cleanup are implemented; dbt run tasks publish manifest-keyed assets.
+All 28 dbt models enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and every relationships test is error severity. The manifest has 402 nodes with 0 warn, including 357 schema tests (138 silver, 168 gold, 51 marts), 367 data tests and 4 unit tests. Watchdog and opt-in stale-batch cleanup are implemented; dbt run tasks publish manifest-keyed assets.
 
 Remaining gaps:
 

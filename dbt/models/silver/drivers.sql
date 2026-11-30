@@ -137,7 +137,7 @@ SELECT
     -- cannot have driven for more years than (age - 16)
     CASE
         WHEN age_years IS NULL OR years_experience <= age_years - 16 THEN years_experience
-    END                                                             AS years_experience,
+    END::NUMERIC(4, 1)                                              AS years_experience,
     tenure_years,
     loaded_at,
     _ingested_at,

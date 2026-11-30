@@ -88,10 +88,10 @@ SELECT
     trailer_id,
     dispatch_date,
     actual_distance_miles,
-    actual_duration_hours,
-    fuel_gallons_used,
-    average_mpg,
-    idle_time_hours,
+    actual_duration_hours::NUMERIC(10, 4)                           AS actual_duration_hours,
+    fuel_gallons_used::NUMERIC(10, 4)                               AS fuel_gallons_used,
+    average_mpg::NUMERIC(10, 4)                                     AS average_mpg,
+    idle_time_hours::NUMERIC(10, 4)                                 AS idle_time_hours,
     -- distance divided by gallons burnt
     ROUND(actual_distance_miles / NULLIF(fuel_gallons_used, 0), 2) AS calculated_mpg,
     -- does the source MPG agree with distance over gallons (within 0.05)?

@@ -19,7 +19,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 ### Changed
 
 - Consolidated the gold layer from 13 models (7 dimensions, 6 facts) to 9 models (6 dimensions, 3 facts): `dim_equipment` replaces `dim_trucks`/`dim_trailers`, `fct_shipments` replaces `fct_loads`/`fct_trips`, and `fct_fleet_events` replaces the fuel, maintenance and safety facts. All marts and reconciliation checks read the consolidated models with unchanged mart contracts; asset keys, docs and test counts now reflect 28 models, 357 schema tests and 367 data tests.
-- All 28 dbt models now enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and all relationships tests are error severity; 3 unit tests and 3 snapshots were added without rewiring fact/mart grain.
+- `fct_shipments` now aggregates multiple trips per load: trip measures are summed, the latest trip supplies dimensions and status, `trip_id` is NULL for multi-trip loads, and non-additive rates are derived from totals. The contract, a new unit test, and the docs now describe this grain; the manifest has 402 nodes with 4 unit tests.
+- All 28 dbt models now enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and all relationships tests are error severity; 4 unit tests and 3 snapshots were added without rewiring mart grain.
 - CI now enforces `COV_MIN=80` in a dedicated `coverage` job with a throwaway Postgres service, checks committed dbt asset keys after `dbt-parse`, and builds dbt unit tests instead of excluding them.
 - Airflow dbt run tasks publish manifest-keyed assets; `fleet_batch_cleanup` fails stale batches only when `FLEET_STALE_CLEANUP_ENABLED=true` (default `false`, max age 6 hours). The weekly report DAG remains a skeleton.
 - Moved the Streamlit audit payload helper to `site/scripts/streamlit_state.py`; `app.py`, pytest, ruff, site fact collection and site checks now load it from there.
@@ -32,6 +33,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - The coverage gate moved out of `unit-tests` into a `coverage` job that runs `make py-cov COV_MIN=80` against a throwaway Postgres service with full git history, so the smoke reachability check and the site freshness check no longer fail it.
 - Regenerated `site/facts.json` after `scripts/publish_marts.py` changed and refreshed the CI job count to 10 in `index.html`, `README.md` and the docs.
 - Fixed the dashboard header crash from a non-numeric column spec and completed the shared KPI markup, styles and smoke coverage for the new data-as-of chips, trends, deltas and stale banner.
+- Fixed duplicate `shipment_key` failures in `fct_shipments` when a load has several trips (for example `LOAD00000001` in the fixtures).
+- Declared explicit precision and scale for every numeric dbt contract column across silver, gold, marts and snapshots, so runs no longer warn about unspecified numeric precision or report false schema drift against `on_schema_change: fail` models. The ingestion Databricks probe now closes its connection instead of leaving it for interpreter shutdown.
 
 ### Added
 

@@ -198,7 +198,7 @@ DAG file: `airflow/dags/fleet_dbt_daliy.py`. Schedule: `0 2 * * *` in `Asia/Kolk
 |---|---|---|
 | Source tables / collections | 12 (9 MySQL, 3 MongoDB) | `contracts/sources/*.yml` |
 | dbt models | 28 (12 silver, 9 gold, 7 marts) | `dbt/target/manifest.json` |
-| dbt tests | 357 schema tests, 367 data tests total (401 manifest nodes, 0 warn), including 3 unit tests | `dbt/target/manifest.json` |
+| dbt tests | 357 schema tests, 367 data tests total (402 manifest nodes, 0 warn), including 4 unit tests | `dbt/target/manifest.json` |
 | Published marts | 5 | `scripts/publish_marts.py` |
 | Python/Airflow tests | 230 collected (186 + 44) | pytest collection |
 | Dashboard tests | 26 (registry, guard, trust score, AppTest smoke) | `make dashboard-test` |
@@ -263,7 +263,7 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 ## Limitations and known gaps
 
 - Coverage is gated at `COV_MIN=80` with `make py-cov`; `make pipeline-stats ENV=dev` reports typical run time and largest loaded table read-only from `audit.*` and catalog metadata.
-- All 28 dbt models enforce contracts; 3 unit tests and 3 snapshots are committed.
+- All 28 dbt models enforce contracts; 4 unit tests and 3 snapshots are committed.
 - All dbt `relationships` tests are error severity; Airflow dbt run tasks publish manifest-keyed assets and `fleet_batch_cleanup` fails stale batches when enabled.
 - The dashboard implements Control > Batch state only; its Audit and Realtime sections are navigation placeholders.
 

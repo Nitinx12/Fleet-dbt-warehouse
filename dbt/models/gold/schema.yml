@@ -137,7 +137,7 @@ models:
           - not_in_future
       - name: contract_tenure_years
         description: "Years since contract_start_date, as of the last gold run."
-        data_type: numeric
+        data_type: numeric(6,2)
       - name: annual_revenue_potential
         description: "Estimated annual revenue potential."
         data_type: numeric(14,2)
@@ -235,7 +235,7 @@ models:
               values: ['<1 year', '1-4 years', '5-9 years', '10-19 years', '20+ years', 'Unknown']
       - name: tenure_years
         description: "Years with the current employer."
-        data_type: numeric
+        data_type: numeric(6,2)
         tests:
           - non_negative
       - name: tenure_band
@@ -478,7 +478,7 @@ models:
           - non_negative
       - name: base_lane_revenue
         description: "typical_distance_miles * base_rate_per_mile."
-        data_type: numeric
+        data_type: numeric(12,2)
         tests:
           - max_scale:
               max_digits: 2
@@ -491,7 +491,7 @@ models:
 
   # ================================================================ FACTS
   - name: fct_shipments
-    description: "Grain: one row per load, with the operational measures of its trip. A load with no trip keeps its row (trip measures NULL); a trip with no load gets its own row (load measures NULL). Replaces fct_loads + fct_trips; requires load -> trip to be 1:1."
+    description: "Grain: one row per load, with trip measures summed across its trips; a trip with no load gets its own row. The latest trip supplies dimensions and status. Replaces fct_loads + fct_trips."
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false}
     columns:
       - name: shipment_key
@@ -499,11 +499,11 @@ models:
         data_type: text
         tests: [unique, not_null]
       - name: load_id
-        description: "Degenerate dimension. NULL for a trip with no load. Unique test enforces load -> trip 1:1."
+        description: "Degenerate dimension. NULL for a trip with no load."
         data_type: text
         tests: [unique]
       - name: trip_id
-        description: "Degenerate dimension. NULL for a load with no trip. Unique test enforces load -> trip 1:1."
+        description: "Degenerate dimension for a single trip; NULL for a load with no trip or several trips."
         data_type: text
         tests: [unique]
       - name: customer_key
@@ -543,7 +543,7 @@ models:
           - not_null
           - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
       - name: dispatch_date_key
-        description: "FK into dim_date (dispatch date); -1 when the load has no trip yet."
+        description: "FK into dim_date (latest trip dispatch date); -1 when the load has no trip yet."
         data_type: integer
         tests:
           - not_null
@@ -567,7 +567,7 @@ models:
           - accepted_values:
               values: ['Dedicated', 'Contract', 'Spot', 'Unknown']
       - name: trip_status
-        description: "Trip lifecycle status; Unknown when the load has no trip."
+        description: "Status of the latest trip; Unknown when the load has no trip."
         data_type: text
         tests:
           - accepted_values:
@@ -576,7 +576,7 @@ models:
         description: "TRUE when load_status is Cancelled; NULL when unknown."
         data_type: boolean
       - name: has_trip
-        description: "TRUE when a trip exists for this row."
+        description: "TRUE when at least one trip exists, including multi-trip loads."
         data_type: boolean
       - name: weight_lbs
         description: "Load weight in pounds."
@@ -607,54 +607,54 @@ models:
           - non_negative
       - name: total_charges
         description: "revenue + fuel_surcharge + accessorial_charges; NULL when any component is unknown."
-        data_type: numeric
+        data_type: numeric(14,4)
         tests:
           - non_negative
           - max_scale:
               max_digits: 2
       - name: actual_distance_miles
-        description: "Actual distance driven in miles."
+        description: "Sum of actual miles across the load's trips."
         data_type: integer
         tests:
           - non_negative
       - name: actual_duration_hours
-        description: "Actual trip duration in hours."
+        description: "Sum of duration across the load's trips."
         data_type: numeric(10,4)
         tests:
           - non_negative
       - name: fuel_gallons_used
-        description: "Fuel used on the trip."
+        description: "Sum of fuel used across the load's trips."
         data_type: numeric(10,4)
         tests:
           - non_negative
       - name: idle_time_hours
-        description: "Engine idle time in hours."
+        description: "Sum of engine idle time across the load's trips."
         data_type: numeric(10,4)
         tests:
           - non_negative
       - name: average_mpg
-        description: "Average miles per gallon reported by the truck. Non-additive."
+        description: "Miles per gallon derived from summed trip distances and fuel. Non-additive."
         data_type: numeric(10,4)
         tests:
           - non_negative
       - name: calculated_mpg
-        description: "actual_distance_miles / fuel_gallons_used; NULL when fuel is unknown or zero. Non-additive."
-        data_type: numeric
+        description: "Aggregate distance / fuel; NULL when fuel is unknown or zero. Non-additive."
+        data_type: numeric(10,4)
       - name: is_mpg_consistent
         description: "TRUE when average_mpg and calculated_mpg agree within tolerance."
         data_type: boolean
         tests:
           - is_true
       - name: idle_share_of_duration
-        description: "idle_time_hours / actual_duration_hours, 0 to 1. Non-additive."
-        data_type: numeric
+        description: "Summed idle hours / summed duration, 0 to 1. Non-additive."
+        data_type: numeric(6,4)
         tests:
           - within_range:
               min_value: 0
               max_value: 1
       - name: average_speed_mph
-        description: "actual_distance_miles / actual_duration_hours. Non-additive."
-        data_type: numeric
+        description: "Summed miles / summed duration. Non-additive."
+        data_type: numeric(10,2)
       - name: silver_loaded_at
         description: "Latest silver load timestamp across the load and trip rows (UTC)."
         data_type: timestamp with time zone
@@ -749,7 +749,7 @@ models:
         data_type: boolean
       - name: delay_minutes
         description: "Minutes early (negative) or late relative to schedule."
-        data_type: numeric
+        data_type: numeric(10,2)
       - name: detention_minutes
         description: "Detention minutes at the facility."
         data_type: numeric(10,2)
@@ -757,7 +757,7 @@ models:
           - non_negative
       - name: detention_hours
         description: "Detention minutes / 60."
-        data_type: numeric
+        data_type: numeric(10,2)
         tests:
           - non_negative
       - name: silver_loaded_at
@@ -880,7 +880,7 @@ models:
           - non_negative
       - name: labour_cost_per_hour
         description: "labour_cost / labour_hours (maintenance only). Non-additive."
-        data_type: numeric
+        data_type: numeric(12,2)
         tests:
           - non_negative
           - max_scale:
@@ -908,13 +908,13 @@ models:
               max_digits: 2
       - name: event_cost
         description: "Cross-category cost. Fuel: total_cost. Maintenance: total_cost. Safety: total_damage_cost. Additive."
-        data_type: numeric
+        data_type: numeric(12,2)
         tests:
           - max_scale:
               max_digits: 2
       - name: calculated_total_cost
         description: "Recomputed cost (fuel: gallons * price; maintenance: labour + parts). NULL for safety."
-        data_type: numeric
+        data_type: numeric(12,2)
         tests:
           - max_scale:
               max_digits: 2
@@ -1127,3 +1127,88 @@ unit_tests:
             'Unknown'::text, NULL::text, 'Unknown'::text, NULL::boolean, NULL::integer,
             'Unknown'::text, NULL::numeric(10,4), NULL::numeric(10,4), NULL::integer,
             NULL::numeric(12,2), NULL::timestamptz, '2026-01-01 00:00:00+00'::timestamptz
+
+  - name: test_fct_shipments_aggregates_multiple_trips_per_load
+    description: "Multi-trip loads roll into one shipment; trips with no load keep their own row."
+    model: fct_shipments
+    overrides:
+      macros:
+        gold_build_timestamp: "'2026-01-07 00:00:00+00'::timestamptz"
+        is_incremental: false
+    given:
+      - input: ref('loads')
+        format: sql
+        rows: |
+          select
+              'L1'::text as load_id,
+              'C1'::text as customer_id,
+              'R1'::text as route_id,
+              '2026-01-01'::date as load_date,
+              'Dry Van'::text as load_type,
+              'Completed'::text as load_status,
+              'Contract'::text as booking_type,
+              1000::integer as weight_lbs,
+              10::integer as pieces,
+              1000.00::numeric(12,2) as revenue,
+              100.0000::numeric(10,4) as fuel_surcharge,
+              50.00::numeric(12,2) as accessorial_charges,
+              1150.00::numeric(12,2) as total_charges,
+              '2026-01-05 00:00:00+00'::timestamptz as silver_loaded_at
+      - input: ref('trips')
+        format: sql
+        rows: |
+          select
+              'T1'::text as trip_id, 'L1'::text as load_id, 'D1'::text as driver_id,
+              'K1'::text as truck_id, 'TR1'::text as trailer_id,
+              '2026-01-02'::date as dispatch_date, 'Completed'::text as trip_status,
+              100::integer as actual_distance_miles, 2.0000::numeric(10,4) as actual_duration_hours,
+              10.0000::numeric(10,4) as fuel_gallons_used, 0.2000::numeric(10,4) as idle_time_hours,
+              10.0000::numeric(10,4) as average_mpg, 10.0000::numeric(10,4) as calculated_mpg,
+              true::boolean as is_mpg_consistent, 0.1000::numeric(10,4) as idle_share_of_duration,
+              '2026-01-06 00:00:00+00'::timestamptz as silver_loaded_at
+          union all
+          select
+              'T2'::text, 'L1'::text, 'D2'::text, 'K2'::text, 'TR2'::text,
+              '2026-01-03'::date, 'Planned'::text, 200::integer, 4.0000::numeric(10,4),
+              20.0000::numeric(10,4), 0.4000::numeric(10,4), 10.0000::numeric(10,4),
+              10.0000::numeric(10,4), true::boolean, 0.1000::numeric(10,4),
+              '2026-01-06 00:00:00+00'::timestamptz
+          union all
+          select
+              'T9'::text, NULL::text, 'D9'::text, 'K9'::text, 'TR9'::text,
+              '2026-01-04'::date, 'Completed'::text, 50::integer, 1.0000::numeric(10,4),
+              5.0000::numeric(10,4), 0.1000::numeric(10,4), 10.0000::numeric(10,4),
+              10.0000::numeric(10,4), true::boolean, 0.1000::numeric(10,4),
+              '2026-01-06 00:00:00+00'::timestamptz
+    expect:
+      format: sql
+      rows: |
+        select
+            md5('L1')::text as shipment_key, 'L1'::text as load_id, NULL::text as trip_id,
+            md5('C1')::text as customer_key, md5('R1')::text as route_key,
+            md5('D2')::text as driver_key, md5('K2')::text as truck_key,
+            md5('TR2')::text as trailer_key, 20260101::integer as load_date_key,
+            20260103::integer as dispatch_date_key, 'Dry Van'::text as load_type,
+            'Completed'::text as load_status, 'Contract'::text as booking_type,
+            'Planned'::text as trip_status, false::boolean as is_cancelled,
+            true::boolean as has_trip, 1000::integer as weight_lbs, 10::integer as pieces,
+            1000.00::numeric(12,2) as revenue, 100.0000::numeric(10,4) as fuel_surcharge,
+            50.00::numeric(12,2) as accessorial_charges, 1150.00::numeric(12,2) as total_charges,
+            300::integer as actual_distance_miles, 6.0000::numeric(10,4) as actual_duration_hours,
+            30.0000::numeric(10,4) as fuel_gallons_used, 0.6000::numeric(10,4) as idle_time_hours,
+            10.0000::numeric(10,4) as average_mpg, 10.0000::numeric as calculated_mpg,
+            true::boolean as is_mpg_consistent, 0.1000::numeric as idle_share_of_duration,
+            50.00::numeric as average_speed_mph,
+            '2026-01-06 00:00:00+00'::timestamptz as silver_loaded_at,
+            '2026-01-07 00:00:00+00'::timestamptz as gold_loaded_at
+        union all
+        select
+            md5('T9')::text, NULL::text, 'T9'::text, md5('-1')::text, md5('-1')::text,
+            md5('D9')::text, md5('K9')::text, md5('TR9')::text, -1::integer, 20260104::integer,
+            'Unknown'::text, 'Unknown'::text, 'Unknown'::text, 'Completed'::text,
+            NULL::boolean, true::boolean, NULL::integer, NULL::integer, NULL::numeric(12,2),
+            NULL::numeric(10,4), NULL::numeric(12,2), NULL::numeric, 50::integer,
+            1.0000::numeric(10,4), 5.0000::numeric(10,4), 0.1000::numeric(10,4),
+            10.0000::numeric(10,4), 10.0000::numeric, true::boolean, 0.1000::numeric,
+            50.00::numeric, '2026-01-06 00:00:00+00'::timestamptz,
+            '2026-01-07 00:00:00+00'::timestamptz

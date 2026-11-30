@@ -7,6 +7,7 @@ import logging
 import re
 import sys
 from collections.abc import Sequence
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -21,10 +22,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # direct script ru
 
 from utils import audit
 from utils.connection import (
-    get_databricks_connection,
     get_mongo_db,
     get_mysql_engine,
     get_postgres_engine,
+    open_databricks_connection,
 )
 from utils.logger import get_logger
 
@@ -623,8 +624,10 @@ def _ingest_one(
 def _databricks_status() -> str:
     """Read-only ping; reported but never able to fail the batch."""
     try:
-        connection = get_databricks_connection()
-        with connection.cursor() as cursor:
+        with (
+            closing(open_databricks_connection()) as connection,
+            connection.cursor() as cursor,
+        ):
             cursor.execute("SELECT 1")
             cursor.fetchone()
     except Exception as error:  # noqa: BLE001 - diagnostic only

@@ -16,57 +16,84 @@
 ) }}
 
 -- Replaces fct_loads + fct_trips.
--- Grain: one row per load, carrying the commercial measures (revenue, charges) and the
--- operational measures of its trip (distance, fuel, idle). A load that has no trip yet
--- (booked / cancelled) keeps its row with trip measures NULL. A trip that has no load
--- (e.g. repositioning) gets its own row with load measures NULL.
---
--- This only works because load -> trip is 1:1. The unique tests on load_id and trip_id
--- guard that; if a load ever gets several trips, split this back into two facts.
---
--- Dimensions: dim_customers, dim_routes, dim_drivers, dim_equipment (truck AND trailer roles),
---             dim_date (load date and dispatch date).
--- Additive: weight, pieces, revenue, surcharges, total_charges, distance, duration, fuel, idle hours.
--- Non-additive: MPG, speed, idle share (use ratios of sums, never an average of ratios).
--- NULL measures stay NULL (unknown), never 0.
+-- Grain: one row per load, with trip measures summed; a trip with no load gets its own row.
+-- The latest trip supplies dimensions and status; non-additive rates are derived from totals.
 
-WITH shipments AS (
+WITH trips_ranked AS (
     SELECT
-        COALESCE(l.load_id, t.load_id, t.trip_id)                   AS shipment_id,
-        COALESCE(l.load_id, t.load_id)                              AS load_id,
-        t.trip_id,
+        t.*,
+        COALESCE(t.load_id, t.trip_id) AS trip_group_id,
+        ROW_NUMBER() OVER (
+            PARTITION BY COALESCE(t.load_id, t.trip_id)
+            ORDER BY t.dispatch_date DESC NULLS LAST, t.trip_id DESC
+        ) AS trip_rank
+    FROM {{ ref('trips') }} AS t
+),
+trip_rollup AS (
+    SELECT
+        MAX(load_id)                            AS load_id,
+        MIN(trip_group_id)                      AS trip_group_id,
+        CASE WHEN COUNT(*) = 1 THEN MIN(trip_id) END AS trip_id,
+        MAX(CASE WHEN trip_rank = 1 THEN driver_id END) AS driver_id,
+        MAX(CASE WHEN trip_rank = 1 THEN truck_id END) AS truck_id,
+        MAX(CASE WHEN trip_rank = 1 THEN trailer_id END) AS trailer_id,
+        MAX(CASE WHEN trip_rank = 1 THEN dispatch_date END) AS dispatch_date,
+        MAX(CASE WHEN trip_rank = 1 THEN trip_status END) AS trip_status,
+        SUM(actual_distance_miles)::INTEGER     AS actual_distance_miles,
+        SUM(actual_duration_hours)              AS actual_duration_hours,
+        SUM(fuel_gallons_used)                  AS fuel_gallons_used,
+        SUM(idle_time_hours)                    AS idle_time_hours,
+        ROUND(
+            SUM(actual_distance_miles)::NUMERIC / NULLIF(SUM(fuel_gallons_used), 0), 4
+        )::NUMERIC(10,4)                        AS average_mpg,
+        ROUND(
+            SUM(actual_distance_miles)::NUMERIC / NULLIF(SUM(fuel_gallons_used), 0), 4
+        )                                       AS calculated_mpg,
+        BOOL_AND(is_mpg_consistent)             AS is_mpg_consistent,
+        ROUND(
+            SUM(idle_time_hours) / NULLIF(SUM(actual_duration_hours), 0), 4
+        )                                       AS idle_share_of_duration,
+        MAX(silver_loaded_at)                   AS silver_loaded_at
+    FROM trips_ranked
+    GROUP BY trip_group_id
+),
+shipments AS (
+    SELECT
+        COALESCE(l.load_id, tr.load_id, tr.trip_id)                 AS shipment_id,
+        COALESCE(l.load_id, tr.load_id)                             AS load_id,
+        tr.trip_id,
         l.customer_id,
         l.route_id,
-        t.driver_id,
-        t.truck_id,
-        t.trailer_id,
+        tr.driver_id,
+        tr.truck_id,
+        tr.trailer_id,
         l.load_date,
-        t.dispatch_date,
+        tr.dispatch_date,
         l.load_type,
         l.load_status,
         l.booking_type,
-        t.trip_status,
+        tr.trip_status,
+        tr.trip_group_id IS NOT NULL          AS has_trip,
         l.weight_lbs,
         l.pieces,
         l.revenue,
         l.fuel_surcharge,
         l.accessorial_charges,
         l.total_charges,
-        t.actual_distance_miles,
-        t.actual_duration_hours,
-        t.fuel_gallons_used,
-        t.idle_time_hours,
-        t.average_mpg,
-        t.calculated_mpg,
-        t.is_mpg_consistent,
-        t.idle_share_of_duration,
-        GREATEST(l.silver_loaded_at, t.silver_loaded_at)            AS source_loaded_at
+        tr.actual_distance_miles,
+        tr.actual_duration_hours,
+        tr.fuel_gallons_used,
+        tr.idle_time_hours,
+        tr.average_mpg,
+        tr.calculated_mpg,
+        tr.is_mpg_consistent,
+        tr.idle_share_of_duration,
+        GREATEST(l.silver_loaded_at, tr.silver_loaded_at)           AS source_loaded_at
     FROM {{ ref('loads') }} AS l
-    FULL OUTER JOIN {{ ref('trips') }} AS t
-        ON t.load_id = l.load_id
+    FULL OUTER JOIN trip_rollup AS tr
+        ON tr.load_id = l.load_id
     {% if is_incremental() %}
-    WHERE l.silver_loaded_at > {{ gold_watermark() }}
-       OR t.silver_loaded_at > {{ gold_watermark() }}
+    WHERE GREATEST(l.silver_loaded_at, tr.silver_loaded_at) > {{ gold_watermark() }}
     {% endif %}
 )
 SELECT
@@ -87,20 +114,20 @@ SELECT
     COALESCE(booking_type, 'Unknown')                               AS booking_type,
     COALESCE(trip_status, 'Unknown')                                AS trip_status,
     (load_status = 'Cancelled')                                     AS is_cancelled,
-    (trip_id IS NOT NULL)                                           AS has_trip,
+    has_trip,
 
     weight_lbs,
     pieces,
-    revenue,
-    fuel_surcharge,
-    accessorial_charges,
+    revenue::NUMERIC(12, 2)                                         AS revenue,
+    fuel_surcharge::NUMERIC(10, 4)                                  AS fuel_surcharge,
+    accessorial_charges::NUMERIC(12, 2)                             AS accessorial_charges,
     total_charges,
 
     actual_distance_miles,
-    actual_duration_hours,
-    fuel_gallons_used,
-    idle_time_hours,
-    average_mpg,
+    actual_duration_hours::NUMERIC(10, 4)                           AS actual_duration_hours,
+    fuel_gallons_used::NUMERIC(10, 4)                               AS fuel_gallons_used,
+    idle_time_hours::NUMERIC(10, 4)                                 AS idle_time_hours,
+    average_mpg::NUMERIC(10, 4)                                     AS average_mpg,
     calculated_mpg,
     is_mpg_consistent,
     idle_share_of_duration,

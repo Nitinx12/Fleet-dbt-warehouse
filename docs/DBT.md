@@ -27,7 +27,7 @@ publish job.
 | `dbt/tests/generic/silver/` | 11 project-specific generic tests. |
 | `dbt/target/` | Generated manifest, compiled SQL and run artifacts; not committed. |
 
-Three dbt unit tests are declared in `dbt/models/gold/schema.yml` and
+Four dbt unit tests are declared in `dbt/models/gold/schema.yml` and
 `dbt/models/marts/schema_marts.yml`. Snapshots capture history, but no fact or
 mart was rewired to an SCD2 grain.
 
@@ -72,7 +72,9 @@ Every model and column should have a description and `meta` with `owner`,
 `tier`, `serve` and `contains_pii`. Primary keys carry `unique` and `not_null`;
 logical foreign keys carry `relationships` tests at error severity. All 28
 models enforce contracts; mart columns declare `data_type` explicitly and
-incremental models use `on_schema_change: fail`.
+incremental models use `on_schema_change: fail`. Numeric contract columns declare
+precision and scale (for example `numeric(12,2)`) so dbt never warns about
+unspecified numeric precision.
 
 ## Macros
 
@@ -145,8 +147,8 @@ Production commands additionally require `ENV=prod CONFIRM=yes`.
 
 ## Current state and gotchas
 
-- The parsed manifest has 12 sources, 28 models and 401 manifest nodes with 0 warn.
-  It includes 357 schema tests (138 silver, 168 gold, 51 marts), 367 data tests and 3 unit tests.
+- The parsed manifest has 12 sources, 28 models and 402 manifest nodes with 0 warn.
+  It includes 357 schema tests (138 silver, 168 gold, 51 marts), 367 data tests and 4 unit tests.
 - All 28 models enforce contracts, mart columns declare `data_type` explicitly,
   incremental models use `on_schema_change: fail`, and all relationships tests
   are error severity.

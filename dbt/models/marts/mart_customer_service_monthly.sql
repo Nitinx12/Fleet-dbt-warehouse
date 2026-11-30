@@ -151,7 +151,7 @@ SELECT
     COALESCE(c.primary_freight_type, 'Unknown')                     AS primary_freight_type,
     COALESCE(c.account_status, 'Unknown')                           AS account_status,
     c.is_active                                                     AS customer_is_active,
-    c.annual_revenue_potential,
+    c.annual_revenue_potential::NUMERIC                              AS annual_revenue_potential,
 
     -- loads / revenue
     COALESCE(ld.loads_count, 0)                                     AS loads_count,

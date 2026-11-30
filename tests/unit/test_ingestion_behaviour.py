@@ -464,17 +464,23 @@ def test_databricks_status_never_fails_the_batch(
         def fetchone(self) -> tuple[int]:
             return (1,)
 
+    closed: list[bool] = []
+
     class Connection:
         def cursor(self) -> Cursor:
             return Cursor()
 
-    monkeypatch.setattr(ingestion, "get_databricks_connection", lambda: Connection())
+        def close(self) -> None:
+            closed.append(True)
+
+    monkeypatch.setattr(ingestion, "open_databricks_connection", lambda: Connection())
     assert ingestion._databricks_status() == "ok"
+    assert closed == [True]
 
     def fail() -> None:
         raise PyMongoError("no endpoint")
 
-    monkeypatch.setattr(ingestion, "get_databricks_connection", fail)
+    monkeypatch.setattr(ingestion, "open_databricks_connection", fail)
     assert ingestion._databricks_status() == "failed (PyMongoError)"
 
 

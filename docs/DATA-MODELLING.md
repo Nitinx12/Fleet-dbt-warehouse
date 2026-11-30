@@ -179,7 +179,7 @@ erDiagram
 | `dim_equipment` | Dimension | one truck **or** trailer (+ Unknown) | `equipment_key` | What moves the freight: type, make, age, status |
 | `dim_facilities` | Dimension | one facility (+ Unknown) | `facility_key` | Where stops happen: terminals, warehouses, cross-docks, DCs |
 | `dim_routes` | Dimension | one lane, origin to destination (+ Unknown) | `route_key` | Lane, haul type (short / medium / long), rate card |
-| `fct_shipments` | Fact | one **load**, with the measures of its trip | `shipment_key` | Revenue, charges, miles, fuel, idle time, MPG, speed |
+| `fct_shipments` | Fact | one **load**, with trip measures summed across its trips | `shipment_key` | Revenue, charges, miles, fuel, idle time, MPG, speed |
 | `fct_delivery_events` | Fact | one **pickup / delivery stop** | `event_key` | On-time performance, delay, detention |
 | `fct_fleet_events` | Fact | one **fuel purchase, maintenance work order or safety incident** | `event_key` | Fuel spend, maintenance cost, downtime, incidents, claims |
 
@@ -193,7 +193,7 @@ erDiagram
 |---|---|---|---|
 | `fct_shipments` | `customer_key` | `dim_customers` | Who booked the load |
 | | `route_key` | `dim_routes` | The lane the load travels |
-| | `driver_key` | `dim_drivers` | Driver on the trip (`-1` if the load has no trip yet) |
+| | `driver_key` | `dim_drivers` | Driver on the latest trip (`-1` if the load has no trip yet) |
 | | `truck_key` | `dim_equipment` | **Role: truck** |
 | | `trailer_key` | `dim_equipment` | **Role: trailer** (same table, second role) |
 | | `load_date_key` | `dim_date` | **Role: load date** |
@@ -221,7 +221,7 @@ Every relationship is **many-to-one** (many fact rows to one dimension row).
 
 ### 3.3 Why facts do not join to each other
 
-`fct_shipments` has one row per load, `fct_delivery_events` has several rows per load, and `fct_fleet_events` has several rows per truck. If you join two facts directly you repeat rows of the first one and **inflate its sums** (revenue counted once per stop, for example).
+`fct_shipments` has one row per load even when that load has several trips, `fct_delivery_events` has several rows per load, and `fct_fleet_events` has several rows per truck. If you join two facts directly you repeat rows of the first one and **inflate its sums** (revenue counted once per stop, for example).
 
 The safe pattern is **aggregate each fact on its own, then join the results on shared dimension keys**:
 
@@ -316,7 +316,7 @@ flowchart LR
 | New table | Replaces | Why it is safe to merge | Trade-off | Revisit when |
 |---|---|---|---|---|
 | **`dim_equipment`** | `dim_trucks` + `dim_trailers` | Both are fleet assets with the same core attributes (VIN, model year, acquisition date, status, age). Facts that need both now use **one** dimension twice (`truck_key`, `trailer_key`). One place to browse the fleet. | Some columns only apply to one type (`fuel_type` on a trailer). They are filled with `'N/A'`, and `equipment_type` tells you which rows to use. | Trucks and trailers grow many type-specific attributes. |
-| **`fct_shipments`** | `fct_loads` + `fct_trips` | A load and its trip are the **same shipment** seen two ways: commercially (revenue) and operationally (miles, fuel). With one row you can compute revenue per mile with no fact-to-fact join, and the revenue-doubling risk disappears. | **Only valid while each load has at most one trip.** A load with no trip keeps a row (trip measures NULL); a trip with no load gets its own row (load measures NULL). Tests guard the 1:1 rule. | A load can be split into several trips (relay, team driving). Then split it back into two facts. |
+| **`fct_shipments`** | `fct_loads` + `fct_trips` | A load and its trips are the **same shipment** seen two ways: commercially (revenue) and operationally (miles, fuel). With one row you can compute revenue per mile with no fact-to-fact join, and the revenue-doubling risk disappears. | Trip measures are summed; the latest trip supplies dimensions and status; `trip_id` is NULL for a multi-trip load. A load with no trip keeps a row (trip measures NULL); a trip with no load gets its own row (load measures NULL). Tests guard one row per load. | A trip needs its own dimensional attributes or fact grain (for example per-leg costing). Then split it back into a load fact and a trip fact. |
 | **`fct_fleet_events`** | `fct_fuel_purchases` + `fct_maintenance` + `fct_safety_incidents` | All three are **events on a truck at a point in time**, with the same dimensions (truck, date, usually driver) and a cost. One table gives one place to analyse cost and risk per truck. | Wide table: measures that do not apply to a category are NULL (`gallons` on a safety incident). **Always filter by `event_category`** before using category-specific measures. `event_cost` is spend for Fuel and Maintenance but damage cost for Safety. | More event categories appear, or one category needs many extra columns. |
 
 ### 4.3 What was deliberately **not** merged
@@ -367,7 +367,7 @@ flowchart LR
 | `trucks` + `trailers` | `dim_equipment` |
 | `facilities` | `dim_facilities` |
 | `routes` | `dim_routes` |
-| `loads` + `trips` (full outer join on `load_id`) | `fct_shipments` |
+| `loads` + `trips` (rolled up per `load_id`, then full outer join) | `fct_shipments` |
 | `delivery_events` (+ `trips` and `loads` to inherit driver, truck, customer) | `fct_delivery_events` |
 | `fuel_purchases` + `maintenance_records` + `safety_incidents` | `fct_fleet_events` |
 
@@ -602,9 +602,15 @@ WITH checks AS (
 
     UNION ALL
 
-    -- 6. DESIGN ASSUMPTIONS the model relies on
-    SELECT 'every load has at most 1 trip', 0, COUNT(*)
-    FROM (SELECT load_id FROM silver.trips WHERE load_id IS NOT NULL GROUP BY load_id HAVING COUNT(*) > 1) x
+     -- 6. DESIGN ASSUMPTIONS the model relies on
+     SELECT 'multi-trip loads have one shipment row', 0, COUNT(*)
+     FROM (
+         SELECT x.load_id
+         FROM (SELECT load_id FROM silver.trips WHERE load_id IS NOT NULL GROUP BY load_id HAVING COUNT(*) > 1) x
+         JOIN gold.fct_shipments f ON f.load_id = x.load_id
+         GROUP BY x.load_id
+         HAVING COUNT(*) <> 1
+     ) y
     UNION ALL
     SELECT 'truck_id and trailer_id never collide', 0, COUNT(*)
     FROM silver.trucks tr JOIN silver.trailers tl ON tl.trailer_id = tr.truck_id
@@ -638,7 +644,7 @@ ORDER BY (expected = actual), check_name;   -- FAIL rows sort first
 | Failing check | What it means | What to do |
 |---|---|---|
 | Row count of a dimension | Dimension not rebuilt, or silver changed after the build | Re-run that dimension. |
-| `fct_shipments` row count, revenue, or `shipment_key` unique | A load has more than one trip, so the 1:1 assumption is broken | Check "every load has at most 1 trip". If it fails, split `fct_shipments` back into a load fact and a trip fact. |
+| `fct_shipments` row count, revenue, or `shipment_key` unique | The trip rollup produced more than one row for a load, or duplicated a `load_id` | Check "multi-trip loads have one shipment row" and the `unique` tests on `load_id`, `trip_id` and `shipment_key`. |
 | Fleet cost reconciliation (Fuel / Maintenance / Safety) | Incremental watermark skipped rows, or a silver table was reloaded | `dbt run --full-refresh --select fct_fleet_events`. |
 | Orphan FK | A fact references an id missing from its dimension (silver data issue) | Run the details query below to see which key, then check the silver dimension load. |
 | Unknown row is not exactly 1 | Dimension build is wrong or incomplete | Re-run the dimension; check the `UNION ALL` Unknown row. |

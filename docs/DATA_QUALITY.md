@@ -8,7 +8,7 @@
 
 | Gate | Verified state | Command |
 |---|---|---|
-| dbt tests | 357 schema tests (silver 138, gold 168, marts 51); 367 data tests total, manifest has 401 nodes with 0 warn, including 3 unit tests | `make dbt-build ENV=ci`, `make dbt-unit ENV=dev` |
+| dbt tests | 357 schema tests (silver 138, gold 168, marts 51); 367 data tests total, manifest has 402 nodes with 0 warn, including 4 unit tests | `make dbt-build ENV=ci`, `make dbt-unit ENV=dev` |
 | dbt contracts | All 28 models enforce contracts; mart columns have explicit `data_type`; incremental models use `on_schema_change: fail`; all relationships are error severity | `make dbt-parse ENV=ci` |
 | dbt snapshots | 3 snapshots: `snap_customers`, `snap_drivers`, `snap_trucks`; facts and marts remain current-state SCD1 | `make dbt-snapshots ENV=dev` |
 | Python tests | 186 collected, coverage TOTAL 84.36% on `scripts` and `utils` with `COV_MIN=80` | `make py-test`, `make py-cov` |

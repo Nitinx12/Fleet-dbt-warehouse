@@ -52,7 +52,7 @@ flowchart TD
 make demo
 ```
 
-`make demo` is the zero-credential path: it checks placeholders, validates contracts, bootstraps `audit`/`control`, lands the 12 sample payloads, and builds 28 models plus the dbt test suite (401 manifest nodes, 0 warn, including 3 unit tests) in `ci_demo_*` schemas on local `fleet_dev`. Docker is not required.
+`make demo` is the zero-credential path: it checks placeholders, validates contracts, bootstraps `audit`/`control`, lands the 12 sample payloads, and builds 28 models plus the dbt test suite (402 manifest nodes, 0 warn, including 4 unit tests) in `ci_demo_*` schemas on local `fleet_dev`. Docker is not required.
 
 For a full local installation, use `make help`, `make install`, `make env-check`, `make lint-fast`, `make py-test`, `make py-cov`, and `make contracts-check`. `make pipeline-stats ENV=dev` reports typical run time and the largest loaded table read-only. Start the optional Airflow UI with `make airflow-up` after supplying a real local config; never commit or modify `.env`.
 

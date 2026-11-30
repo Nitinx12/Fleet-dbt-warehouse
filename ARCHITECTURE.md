@@ -521,8 +521,8 @@ flowchart LR
 | Contract alignment | `make contracts-check` | Index ↔ contract file ↔ dbt source ↔ bronze table name alignment. |
 | dbt parse | `make dbt-parse ENV=dev` / `ENV=ci` | Project YAML, refs and macro resolution without querying the warehouse. |
 | dbt asset keys | `make dbt-asset-keys-check` after parse | Committed Airflow asset keys match the parsed dbt manifest. |
-| dbt unit tests | `make dbt-unit ENV=dev` | Three dbt unit tests run without warehouse data. |
-| dbt build | `make dbt-build ENV=ci` after fixtures | All 28 models and the parsed test suite (401 nodes, 0 warn) in CI schema prefixes. |
+| dbt unit tests | `make dbt-unit ENV=dev` | Four dbt unit tests run without warehouse data. |
+| dbt build | `make dbt-build ENV=ci` after fixtures | All 28 models and the parsed test suite (402 nodes, 0 warn) in CI schema prefixes. |
 | Airflow structure | `make airflow-test` | DAG graph, tiers, retries, pools, callbacks, redaction and command builders. |
 | Secret scan | `gitleaks git --redact -v --config .gitleaks.toml .` | Committed credentials and tokens. |
 | Database rules | SQL bootstrap triggers/constraints | Append-only audit tables, one RUNNING batch, valid statuses and watermark monotonicity. |
