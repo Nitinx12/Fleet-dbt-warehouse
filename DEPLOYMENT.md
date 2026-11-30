@@ -26,12 +26,12 @@ Every commit to `main` goes through GitHub Actions (lint, tests, contracts, dbt 
 |---|---|---|---|---|---|
 | Local dev | Developer machine, `make airflow-up` | `PG_DBNAME` from `.env` (default `fleet_dev`) | `dev`; custom schemas resolve verbatim (`silver`, `gold`, `marts`) | Manual `make` targets | `CONFIRM=yes` for destructive/prod actions |
 | CI | `ubuntu-latest` GitHub runner + service `postgres:16` | `fleet_dev` | `ci`; `DBT_SCHEMA_PREFIX=ci_pr_<PR-or-run>_` | PR and push to `main` | Automatic; guarded by fixture and DB-name checks |
-| Staging | Remote host, Compose project `fleet-airflow` | **TODO:** database name | **TODO:** `DBT_TARGET` value (e.g. `prod`) and schema prefix | CI success on `main` via `workflow_run` | Automatic, then smoke |
-| Production | Separate remote host, same Compose project | **TODO:** database name | **TODO:** `DBT_TARGET` value (e.g. `prod`) and schema prefix | Manual `workflow_dispatch` with `release_sha` | `production` GitHub environment reviewers + smoke |
+| Staging | Remote host, Compose project `fleet-airflow` | Host `.env` (`PG_DBNAME`; repo default `fleet_warehouse`) | `prod` target; no prefix (`silver`, `gold`, `marts`, `snapshots`) | CI success on `main` via `workflow_run` | Automatic, then smoke |
+| Production | Separate remote host, same Compose project | Host `.env` (`PG_DBNAME`; repo default `fleet_warehouse`) | `prod` target; no prefix (`silver`, `gold`, `marts`, `snapshots`) | Manual `workflow_dispatch` with `release_sha` | `production` GitHub environment reviewers + smoke |
 
 `ENV` in the Makefile means *dbt target* (`dev|ci|prod`), not a deployment environment. Production script commands need `ENV=prod CONFIRM=yes`. Deploy targets need `CONFIRM=yes` locally; the workflow supplies it.
 
-Staging and production are configured only by the `.env` on each host and the GitHub environment secrets (section 8). The image is identical in both.
+Staging and production are configured only by the `.env` on each host and the GitHub environment secrets (section 8). The image is identical in both. Repo defaults for the `prod` profile are `PG_DBNAME=fleet_warehouse`, `DBT_TARGET=prod`, no `DBT_SCHEMA_PREFIX`, and custom schemas are used verbatim by `generate_schema_name`; each host `.env` remains authoritative.
 
 ---
 
@@ -64,7 +64,7 @@ Staging and production are configured only by the `.env` on each host and the Gi
 | Environment | How |
 |---|---|
 | Production | `workflow_dispatch` on `deploy.yml` with `release_sha=<previous known-good sha>`, then approve. |
-| Staging | **TODO:** `deploy-staging` only runs from `workflow_run`, so there is no dispatch path. Interim: run `make deploy CONFIRM=yes` locally with the `SSH_PRIVATE_KEY`, `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` and `IMAGE_REF=ghcr.io/<owner>/<repo>@sha256:<old digest>` variables set. Proper fix: allow `workflow_dispatch` on `deploy-staging`. |
+| Staging | **TODO:** `deploy-staging` only runs from `workflow_run`, so there is no dispatch path. Interim: run `make deploy CONFIRM=yes` locally with the `SSH_PRIVATE_KEY`, `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` and `IMAGE_REF=ghcr.io/nitinx12/fleet-dbt-warehouse@sha256:<old digest>` variables set. Proper fix: allow `workflow_dispatch` on `deploy-staging`. |
 
 Prerequisites: the old image must still exist in GHCR. **TODO:** define a retention policy that keeps at least the last N production digests, and keep a short release log (date, `release_sha`, digest, who approved).
 
@@ -113,11 +113,11 @@ PGPASSWORD="$PG_PASSWORD" pg_dump -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" \
   -d "$PG_DBNAME" -Fc -f "fleet_warehouse_$(date -u +%Y%m%dT%H%M%SZ).dump"
 ```
 
-Metadata dump (on the host, from `DEPLOY_PATH`; use the metadata DB user and name from your compose `.env`):
+Metadata dump (on the host, from `DEPLOY_PATH`; the compose service hard-codes database `airflow` and user `airflow`):
 
 ```bash
 docker compose --env-file .env -f airflow/compose.yml exec -T airflow-metadata \
-  pg_dump -U <metadata_user> -Fc <metadata_db> > airflow_metadata_$(date -u +%Y%m%dT%H%M%SZ).dump
+  pg_dump -U airflow -Fc airflow > airflow_metadata_$(date -u +%Y%m%dT%H%M%SZ).dump
 ```
 
 Restore into a **scratch database first** and verify before touching production:
@@ -262,7 +262,7 @@ Fixture loading is double-guarded: `FIXTURE_LOAD=1` and `PG_DBNAME` must be `fle
 | `deploy-production` | `workflow_dispatch` only | `production` | `PRODUCTION_*` secrets | `make deploy CONFIRM=yes` |
 | `smoke-production` | after production deploy | `production` | same `PRODUCTION_*` secrets | `make deploy-smoke` |
 
-Deployments use `IMAGE_REF` as `ghcr.io/<owner>/<repo>@sha256:<digest>` and `STREAM_IMAGE_REF` as `ghcr.io/<owner>/<repo>@sha256:<stream-digest>`; the `latest` tag is never used or assumed.
+Deployments use `IMAGE_REF` as `ghcr.io/nitinx12/fleet-dbt-warehouse@sha256:<digest>` and `STREAM_IMAGE_REF` as `ghcr.io/nitinx12/fleet-dbt-warehouse@sha256:<stream-digest>`; the `latest` tag is never used or assumed.
 
 ### 5.3 `leaks.yml`
 
@@ -432,8 +432,8 @@ To decide and document (**TODO**):
 
 - **UI exposure.** The compose port mapping `${AIRFLOW_PORT:-8080}:8080` has no host IP, so Docker binds it on all interfaces. Bind to `127.0.0.1` and put a reverse proxy with TLS in front, or restrict access to a VPN or an allowed IP range.
 - **Admin credentials.** Rotate the Airflow admin password after first setup, and state who holds production access.
-- **Redis and metadata Postgres.** Confirm neither publishes a host port.
-- **SSH host verification.** Confirm `deploy.sh` verifies the host key (pinned `known_hosts`) instead of disabling strict checking.
+- **Redis and metadata Postgres.** Verified: Redis uses `expose: 6379` only and `airflow-metadata` has no `ports` entry.
+- **SSH host verification.** `deploy.sh` uses `StrictHostKeyChecking=accept-new` with `UserKnownHostsFile=/dev/null`; it does not pin host keys. Replace this with a pinned `known_hosts` file.
 - **Secret rotation.** Define how and when `PRODUCTION_SSH_KEY`, database passwords, `DATABRICKS_TOKEN` and the Fernet key are rotated. Rotating the Fernet key needs its own procedure.
 
 ---
@@ -481,7 +481,6 @@ Fix these in the repo, then delete the entry and its TODO marker above. Ordered 
 | 9 | `.dockerignore` does not exclude `.vscode`. | Add `.vscode/`. |
 | 10 | `.devcontainer/devcontainer.json` references a missing root compose file, a non-existent `airflow-webserver` service and a non-existent `airflow/requirements.txt`. | Fix or delete it. Until then use `make airflow-up`. |
 | 11 | The airflow requirements file is misspelled in the repo (`requirments-airflow.txt`). | Rename it and update `airflow/Dockerfile` and any references. |
-| 12 | Staging/production `DBT_TARGET`, database names and schema prefixes are undocumented (section 2). | Fill in the environments table. |
-| 13 | `make ci` is only a local alias for `verify` (lint + pytest); GitHub Actions is the real pipeline. | Rename the alias or document it in `make help`. |
-| 14 | Snapshots exist for customers, drivers and trucks, but facts and marts still use current-state SCD1 dimensions; the weekly report DAG remains a skeleton. | Approve payload policy and implement `fleet_report_weekly`; wire SCD2 only as a separate dimension change. |
-| 15 | Scheduling is still cron and task dependencies; manifest-keyed asset outlets publish lineage but do not trigger downstream DAGs. | Keep asset keys in sync with `make dbt-asset-keys-check`; treat event-driven scheduling as roadmap, not a deployment blocker. |
+| 12 | `make ci` is only a local alias for `verify` (lint + pytest + browser smoke); GitHub Actions is the real pipeline. | Rename the alias or document it in `make help`. |
+| 13 | Snapshots exist for customers, drivers and trucks, but facts and marts still use current-state SCD1 dimensions; the weekly report DAG remains a skeleton. | Approve payload policy and implement `fleet_report_weekly`; wire SCD2 only as a separate dimension change. |
+| 14 | Scheduling is still cron and task dependencies; manifest-keyed asset outlets publish lineage but do not trigger downstream DAGs. | Keep asset keys in sync with `make dbt-asset-keys-check`; treat event-driven scheduling as roadmap, not a deployment blocker. |

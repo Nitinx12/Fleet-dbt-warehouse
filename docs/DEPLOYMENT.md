@@ -15,8 +15,8 @@ This guide is a short companion to the root deployment document. If they disagre
 | Demo | `fleet_dev`, `ci_demo_*` schemas | `ci` | `make demo` | None; uses fixture samples and placeholder credentials |
 | Local dev | `PG_DBNAME` from local config | `dev` | Manual `make` targets | `CONFIRM=yes` for destructive actions |
 | CI | `fleet_dev`, `ci_pr_<n>_*` schemas | `ci` | PR and push to `main` | Automatic; guarded by DB-name checks |
-| Staging | Host `.env` | Runtime `DBT_TARGET` | Successful CI on `main` | Automatic, then smoke checks |
-| Production | Host `.env` | Runtime `DBT_TARGET` | Manual `workflow_dispatch` | GitHub `production` environment reviewers |
+| Staging | Host `.env` (`PG_DBNAME`; repo default `fleet_warehouse`) | `prod`; no prefix (`silver`, `gold`, `marts`, `snapshots`) | Successful CI on `main` | Automatic, then smoke checks |
+| Production | Host `.env` (`PG_DBNAME`; repo default `fleet_warehouse`) | `prod`; no prefix (`silver`, `gold`, `marts`, `snapshots`) | Manual `workflow_dispatch` | GitHub `production` environment reviewers |
 
 `ENV` in Make means the dbt target (`dev|ci|prod`), not the deployment environment. Production commands require `ENV=prod CONFIRM=yes` and explicit approval.
 
@@ -91,8 +91,8 @@ The workflow maps `STAGING_SSH_KEY`/`PRODUCTION_SSH_KEY` into the `SSH_PRIVATE_K
 
 ## Current gaps
 
-- Only `ci.yml`, `deploy.yml`, and `leaks.yml` exist; release, cleanup, nightly, and GitHub Pages workflows are not tracked.
-- `make ci` is a local alias for `verify`; GitHub Actions is the real pipeline.
+- `ci.yml`, `deploy.yml`, `leaks.yml` and `dashboard-ci.yml` are tracked; release, cleanup, nightly, and GitHub Pages workflows are not.
+- `make ci` is a local alias for `verify` (lint + pytest + browser smoke); GitHub Actions is the real pipeline.
 - `fleet_report_weekly` is still a skeleton; watchdog and opt-in stale-batch cleanup are implemented.
 - There is no production data rollback beyond code redeploy and no scheduled backup/restore with a tested restore.
 - CI uses Python 3.12 while the image uses Python 3.13.

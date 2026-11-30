@@ -27,6 +27,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - Moved site-only scripts under `site/scripts/`: `render_site.py`, `site_facts.py`, `check_site_numbers.py`, `site_numbers_allowlist.yml` and `site_lib/`; Makefile, tests and docs now call the new paths.
 - `requirements.txt` now installs Plotly for the read-only dashboard alongside Streamlit; the root project site is unchanged.
 - Root README and `dashboard/README.md` now describe the implemented dashboard, its Make targets and the read-only role rather than the scaffold.
+- Deployment docs now use the repo's actual GHCR path, dbt profile defaults, Compose metadata credentials, tracked workflows and `make verify` contents instead of stale placeholders.
 
 ### Fixed
 
