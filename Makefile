@@ -499,6 +499,15 @@ deploy: check-tools ## Deploy IMAGE_REF by digest; requires CONFIRM=yes.
 deploy-smoke: check-tools ## Run read-only post-deploy smoke checks.
 	$(Q)bash scripts/deploy.sh smoke
 
+## Pipeline
+.PHONY: pipeline-run
+PIPELINE_ARGS ?=
+pipeline-run: check-tools ## Run ingest, silver, gold, marts (with tests) and publish via run_pipeline.sh.
+	$(Q)$(call require_environment)
+	$(Q)$(call confirm_production)
+	$(Q)test -f run_pipeline.sh || { printf '%s\n' "make: *** run_pipeline.sh not found." >&2; exit 1; }
+	$(Q)ENV="$(ENV)" CONFIRM="$(CONFIRM)" SELECT="$(SELECT)" V="$(V)" bash run_pipeline.sh $(PIPELINE_ARGS)
+
 ## Reports
 .PHONY: report report-clean pipeline-stats
 PIPELINE ?= fleet_daily

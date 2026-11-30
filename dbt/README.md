@@ -25,14 +25,14 @@ dbt owns all transformations: Postgres `bronze` (read-only) → `silver` → `go
 
 Generated and not committed: `target/`, `logs/`, `dbt_packages/`.
 
-Three dbt unit tests are declared in the gold and mart YAML; three snapshots
+Four dbt unit tests are declared in the gold and mart YAML; three snapshots
 record history but are not wired into fact or mart joins.
 
 ## Rules
 
 - Always use `{{ source() }}` and `{{ ref() }}`; never write to `bronze`.
 - Every model and column has a description and `meta` (`owner`, `tier`, `serve`, `contains_pii`); keys have `unique`/`not_null` and FKs have error-severity `relationships` tests.
-- All 32 models enforce contracts; mart columns have explicit `data_type` and incremental models use `on_schema_change: fail`.
+- All 28 models enforce contracts; mart columns have explicit `data_type` and incremental models use `on_schema_change: fail`.
 - PII is hashed/masked in `gold`; `mart_driver_scorecard_monthly` stays in Postgres.
 - Thresholds are vars, not literals; money is `decimal`; timestamps are UTC.
 - `silver` and facts are incremental; use the lookback vars and watermark macros.
@@ -58,4 +58,4 @@ make dbt-docs ENV=dev
 
 `ci` prefixes schemas with `DBT_SCHEMA_PREFIX` in `fleet_dev`. Outside CI, custom schemas resolve verbatim (`silver`, `gold`, `marts`); `DBT_DEV_SCHEMA` only applies to nodes without a custom schema, so use a throwaway `PG_DBNAME` for local experiments. `prod` requires `ENV=prod CONFIRM=yes` and explicit approval. Full refresh/backfills require `CONFIRM=yes`.
 
-The parsed manifest has 32 models, 401 test nodes with 0 warn (391 schema tests split 138 silver / 202 gold / 51 marts, plus 3 unit tests), and 3 snapshots. See the [dbt guide](../docs/DBT.md) for macros, variables, gotchas and the CI fixture flow.
+The parsed manifest has 28 models, 402 nodes with 0 warn (357 schema tests split 138 silver / 168 gold / 51 marts, 367 data tests and 4 unit tests), and 3 snapshots. See the [dbt guide](../docs/DBT.md) for macros, variables, gotchas and the CI fixture flow.

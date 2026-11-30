@@ -64,7 +64,7 @@ SELECT
     CASE WHEN contract_start_date <= CURRENT_DATE
          THEN contract_start_date END                       AS contract_start_date,
     CASE WHEN annual_revenue_potential >= 0
-         THEN annual_revenue_potential END                  AS annual_revenue_potential,
+         THEN annual_revenue_potential END::NUMERIC(14, 2)  AS annual_revenue_potential,
     _ingested_at,
     CURRENT_TIMESTAMP                                       AS silver_loaded_at
 FROM cleaned

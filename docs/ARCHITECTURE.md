@@ -26,7 +26,7 @@ flowchart LR
     ING["Python extractor<br/>contract + watermark"]:::bronze
     BR[("bronze<br/>immutable landing")]:::bronze
     SI[("silver<br/>12 typed models")]:::silver
-    GD[("gold<br/>7 dims + 6 facts")]:::gold
+    GD[("gold<br/>6 dims + 3 facts")]:::gold
     MA[("marts<br/>6 BI + reconcile")]:::marts
     DBX[("Databricks<br/>5 approved marts")]:::serving
     BI["BI consumers"]:::serving
@@ -95,7 +95,7 @@ flowchart LR
 
 ## Current state and gaps
 
-All 32 dbt models enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and every relationships test is error severity. The manifest has 401 test nodes with 0 warn, including 391 schema tests (138 silver, 202 gold, 51 marts) and 3 unit tests. Watchdog and opt-in stale-batch cleanup are implemented; dbt run tasks publish manifest-keyed assets.
+All 28 dbt models enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and every relationships test is error severity. The manifest has 402 nodes with 0 warn, including 357 schema tests (138 silver, 168 gold, 51 marts), 367 data tests and 4 unit tests. Watchdog and opt-in stale-batch cleanup are implemented; dbt run tasks publish manifest-keyed assets.
 
 Remaining gaps:
 

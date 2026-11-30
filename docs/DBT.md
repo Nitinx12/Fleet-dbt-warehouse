@@ -4,7 +4,7 @@
 
 **Audience:** Analytics engineers and reviewers changing models, tests, or contracts.
 
-[Back to README](../README.md) · [Architecture](ARCHITECTURE.md)
+[Back to README](../README.md) · [Architecture](ARCHITECTURE.md) · [Data modelling](DATA-MODELLING.md)
 
 dbt owns every transformation in this warehouse. Python and dlt-style ingestion
 only land data in Postgres `bronze`; dbt reads `bronze` and writes `silver`,
@@ -20,14 +20,14 @@ publish job.
 | `dbt/packages.yml` | `dbt_utils` dependency; lockfile is `dbt/package-lock.yml`. |
 | `dbt/models/bronze/sources.yml` | The only dbt source: `bronze` with 12 landed tables. |
 | `dbt/models/silver/` | 12 staging models and `schema.yml`. |
-| `dbt/models/gold/` | 7 SCD1 dimensions (including `dim_date`), 6 incremental facts and `schema.yml`. |
+| `dbt/models/gold/` | 6 dimensions (including `dim_date`), 3 incremental facts and `schema.yml`; guide in `docs/DATA-MODELLING.md`. |
 | `dbt/models/marts/` | 6 BI marts, one reconciliation table model and `schema_marts.yml`. |
 | `dbt/snapshots/` | `snap_customers`, `snap_drivers`, `snap_trucks` plus `schema.yml`. |
 | `dbt/macros/` | Cleaning, schema, incremental, gold and mart helper macros. |
 | `dbt/tests/generic/silver/` | 11 project-specific generic tests. |
 | `dbt/target/` | Generated manifest, compiled SQL and run artifacts; not committed. |
 
-Three dbt unit tests are declared in `dbt/models/gold/schema.yml` and
+Four dbt unit tests are declared in `dbt/models/gold/schema.yml` and
 `dbt/models/marts/schema_marts.yml`. Snapshots capture history, but no fact or
 mart was rewired to an SCD2 grain.
 
@@ -70,9 +70,11 @@ check.
 
 Every model and column should have a description and `meta` with `owner`,
 `tier`, `serve` and `contains_pii`. Primary keys carry `unique` and `not_null`;
-logical foreign keys carry `relationships` tests at error severity. All 32
+logical foreign keys carry `relationships` tests at error severity. All 28
 models enforce contracts; mart columns declare `data_type` explicitly and
-incremental models use `on_schema_change: fail`.
+incremental models use `on_schema_change: fail`. Numeric contract columns declare
+precision and scale (for example `numeric(12,2)`) so dbt never warns about
+unspecified numeric precision.
 
 ## Macros
 
@@ -145,9 +147,9 @@ Production commands additionally require `ENV=prod CONFIRM=yes`.
 
 ## Current state and gotchas
 
-- The parsed manifest has 12 sources, 32 models and 401 test nodes with 0 warn.
-  It includes 391 schema tests (138 silver, 202 gold, 51 marts) and 3 unit tests.
-- All 32 models enforce contracts, mart columns declare `data_type` explicitly,
+- The parsed manifest has 12 sources, 28 models and 402 manifest nodes with 0 warn.
+  It includes 357 schema tests (138 silver, 168 gold, 51 marts), 367 data tests and 4 unit tests.
+- All 28 models enforce contracts, mart columns declare `data_type` explicitly,
   incremental models use `on_schema_change: fail`, and all relationships tests
   are error severity.
 - Three snapshots capture customers, drivers and trucks; facts and marts still

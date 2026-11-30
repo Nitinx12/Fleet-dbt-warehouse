@@ -14,7 +14,7 @@
 ) }}
 
 -- Grain: one row per delivery event (pickup / delivery stop).
--- Dimensions: dim_facilities, dim_drivers, dim_trucks, dim_customers, dim_date (scheduled and actual).
+-- Dimensions: dim_facilities, dim_drivers, dim_equipment (truck role), dim_customers, dim_date (scheduled and actual).
 -- driver_key / truck_key come from the parent trip and customer_key from the parent load.
 -- scheduled_date_key and actual_date_key are role-playing keys into dim_date.
 -- Additive: detention_minutes, detention_hours. Non-additive: delay_minutes (average it).
@@ -55,10 +55,8 @@ WITH events AS (
 SELECT
     {{ gold_key('event_id') }}                                      AS event_key,
     event_id,
-    trip_id,                                                        -- degenerate dimensions
+    trip_id,                                                        -- degenerate dimensions (no FK to other facts)
     resolved_load_id                                                AS load_id,
-    {{ gold_key('trip_id') }}                                       AS trip_key,
-    {{ gold_key('resolved_load_id') }}                              AS load_key,
 
     {{ gold_key('facility_id') }}                                   AS facility_key,
     {{ gold_key('trip_driver_id') }}                                AS driver_key,
@@ -80,5 +78,5 @@ SELECT
     detention_hours,
 
     source_loaded_at                                                AS silver_loaded_at,
-    CURRENT_TIMESTAMP                                               AS gold_loaded_at
+    {{ gold_build_timestamp() }}                                    AS gold_loaded_at
 FROM events

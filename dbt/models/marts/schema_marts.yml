@@ -5,7 +5,7 @@ version: 2
 models:
   - name: mart_sales_daily
     description: >
-      Revenue mart. Grain: load date x customer x route (lane). Source: fct_loads.
+      Revenue mart. Grain: load date x customer x route (lane). Source: fct_shipments (load rows).
       Use for revenue, volume, lane and customer-mix dashboards.
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: sales}
     columns:
@@ -142,37 +142,37 @@ models:
         data_type: bigint
       - name: revenue
         description: "Sum of load revenue, including cancelled loads."
-        data_type: numeric
+        data_type: numeric(18,2)
         tests: [non_negative]
       - name: fuel_surcharge
         description: "Sum of fuel surcharges across loads."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: accessorial_charges
         description: "Sum of accessorial charges across loads."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: total_charges
         description: "Sum of total charges where every component is known."
-        data_type: numeric
+        data_type: numeric(18,4)
       - name: revenue_excl_cancelled
         description: "Sum of revenue on loads that are not cancelled."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: total_charges_excl_cancelled
         description: "Sum of total charges on loads that are not cancelled."
-        data_type: numeric
+        data_type: numeric(18,4)
       - name: total_typical_miles
         description: "loads_count x the lane's typical distance; denominator for revenue_per_typical_mile."
         data_type: bigint
       - name: avg_revenue_per_load
         description: "Non-additive. SUM(revenue) / SUM(loads_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,2)
       - name: cancellation_rate
         description: "Non-additive. SUM(cancelled_loads) / SUM(loads_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(6,4)
       - name: revenue_per_typical_mile
         description: "Non-additive. SUM(revenue) / SUM(total_typical_miles) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,4)
       - name: source_gold_loaded_at
-        description: "Latest fct_loads.gold_loaded_at in the group. Incremental watermark."
+        description: "Latest fct_shipments.gold_loaded_at in the group. Incremental watermark."
         data_type: timestamp with time zone
       - name: dim_hash
         description: "Fingerprint of the denormalised customer and lane attributes."
@@ -183,7 +183,7 @@ models:
 
   - name: mart_equipment_utilization_daily
     description: >
-      Fleet utilisation mart. Grain: dispatch date x truck x trailer. Source: fct_trips.
+      Fleet utilisation mart. Grain: dispatch date x truck x trailer. Source: fct_shipments (trip rows).
       Use for miles, hours, MPG, speed and idle dashboards by equipment.
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: fleet}
     columns:
@@ -198,17 +198,17 @@ models:
           - not_null
           - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
       - name: truck_key
-        description: "FK to dim_trucks for the truck on the trip."
+        description: "FK to dim_equipment (truck role) for the truck on the trip."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_trucks')", field: truck_key, config: {severity: error}}
+          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
       - name: trailer_key
-        description: "FK to dim_trailers for the trailer on the trip."
+        description: "FK to dim_equipment (trailer role) for the trailer on the trip."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_trailers')", field: trailer_key, config: {severity: error}}
+          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
       - name: dispatch_date
         description: "Calendar date of trip dispatch."
         data_type: date
@@ -300,45 +300,45 @@ models:
         tests: [non_negative]
       - name: duration_hours
         description: "Sum of actual trip duration in hours."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: fuel_gallons_used
         description: "Sum of fuel gallons used across trips."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: idle_hours
         description: "Sum of engine idle hours across trips."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: mpg_miles
         description: "Miles on trips where fuel and distance are both known; numerator for fleet_mpg."
         data_type: bigint
       - name: mpg_gallons
         description: "Gallons on the same trips as mpg_miles; denominator for fleet_mpg."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: speed_miles
         description: "Miles on trips with known distance and positive duration; numerator for avg_speed_mph."
         data_type: bigint
       - name: speed_hours
         description: "Hours on the same trips as speed_miles; denominator for avg_speed_mph."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: mpg_inconsistent_trips
         description: "Trips whose reported and calculated MPG disagree."
         data_type: bigint
       - name: fleet_mpg
         description: "Non-additive. SUM(mpg_miles) / SUM(mpg_gallons) when rolling up."
-        data_type: numeric
+        data_type: numeric(10,2)
       - name: avg_speed_mph
         description: "Non-additive. SUM(speed_miles) / SUM(speed_hours) when rolling up."
-        data_type: numeric
+        data_type: numeric(10,2)
       - name: idle_share
         description: "Non-additive. SUM(idle_hours) / SUM(duration_hours) when rolling up."
-        data_type: numeric
+        data_type: numeric(6,4)
       - name: avg_trip_miles
         description: "Non-additive. SUM(distance_miles) / SUM(trips_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,2)
       - name: avg_trip_hours
         description: "Non-additive. SUM(duration_hours) / SUM(trips_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,2)
       - name: source_gold_loaded_at
-        description: "Latest fct_trips.gold_loaded_at in the group. Incremental watermark."
+        description: "Latest fct_shipments.gold_loaded_at in the group. Incremental watermark."
         data_type: timestamp with time zone
       - name: dim_hash
         description: "Fingerprint of the denormalised truck and trailer attributes."
@@ -428,10 +428,10 @@ models:
         data_type: text
       - name: facility_latitude
         description: "Facility latitude in decimal degrees."
-        data_type: numeric
+        data_type: numeric(10,4)
       - name: facility_longitude
         description: "Facility longitude in decimal degrees."
-        data_type: numeric
+        data_type: numeric(10,4)
       - name: facility_dock_doors
         description: "Number of dock doors at the facility."
         data_type: integer
@@ -459,35 +459,35 @@ models:
         data_type: bigint
       - name: delay_minutes_sum
         description: "Sum of signed delay minutes; numerator for avg_delay_minutes."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: delay_minutes_count
         description: "Number of known delay values; denominator for avg_delay_minutes."
         data_type: bigint
       - name: max_delay_minutes
         description: "Largest signed delay minute value in the group."
-        data_type: numeric
+        data_type: numeric(10,2)
       - name: detention_events
         description: "Events that recorded detention."
         data_type: bigint
       - name: detention_minutes
         description: "Sum of detention minutes."
-        data_type: numeric
+        data_type: numeric(18,2)
         tests: [non_negative]
       - name: detention_hours
         description: "Sum of detention hours."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: on_time_rate
         description: "Non-additive. SUM(on_time_events) / SUM(on_time_known_events) when rolling up."
-        data_type: numeric
+        data_type: numeric(6,4)
       - name: avg_delay_minutes
         description: "Non-additive. SUM(delay_minutes_sum) / SUM(delay_minutes_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,2)
       - name: detention_rate
         description: "Non-additive. SUM(detention_events) / SUM(events_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(6,4)
       - name: avg_detention_minutes
         description: "Non-additive. SUM(detention_minutes) / SUM(detention_events) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,2)
       - name: source_gold_loaded_at
         description: "Latest fct_delivery_events.gold_loaded_at in the group. Incremental watermark."
         data_type: timestamp with time zone
@@ -500,8 +500,8 @@ models:
 
   - name: mart_driver_scorecard_monthly
     description: >
-      Driver scorecard. Grain: month x driver. Sources: fct_trips, fct_delivery_events,
-      fct_fuel_purchases and fct_safety_incidents. Carries a PII display name, so it is not served.
+      Driver scorecard. Grain: month x driver. Sources: fct_shipments, fct_delivery_events
+      and fct_fleet_events. Carries a PII display name, so it is not served.
     meta: {owner: data-engineering, tier: gold, serve: false, contains_pii: true, bi_domain: drivers}
     columns:
       - name: mart_key
@@ -576,19 +576,19 @@ models:
         data_type: bigint
       - name: duration_hours
         description: "Sum of trip duration in hours."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: trip_fuel_gallons
         description: "Sum of fuel used on trips."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: idle_hours
         description: "Sum of engine idle hours on trips."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: mpg_miles
         description: "Miles on trips with known positive fuel use; numerator for fleet_mpg."
         data_type: bigint
       - name: mpg_gallons
         description: "Gallons on the same trips as mpg_miles; denominator for fleet_mpg."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: delivery_events_count
         description: "Number of delivery events scheduled in the month."
         data_type: bigint
@@ -603,7 +603,7 @@ models:
         data_type: bigint
       - name: delay_minutes_sum
         description: "Sum of signed delay minutes; numerator for avg_delay_minutes."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: delay_minutes_count
         description: "Number of known delay values; denominator for avg_delay_minutes."
         data_type: bigint
@@ -612,19 +612,19 @@ models:
         data_type: bigint
       - name: detention_minutes
         description: "Sum of detention minutes."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: detention_hours
         description: "Sum of detention hours."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: fuel_purchases_count
         description: "Number of fuel purchases in the month."
         data_type: bigint
       - name: fuel_gallons_purchased
         description: "Sum of gallons purchased."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: fuel_cost
         description: "Sum of fuel purchase cost."
-        data_type: numeric
+        data_type: numeric(18,2)
         tests: [non_negative]
       - name: fuel_cost_inconsistent_purchases
         description: "Purchases whose reported and calculated totals disagree."
@@ -647,25 +647,25 @@ models:
         data_type: bigint
       - name: damage_cost
         description: "Sum of incident damage cost."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: claim_amount
         description: "Sum of insurance claim amounts."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: fleet_mpg
         description: "Non-additive. SUM(mpg_miles) / SUM(mpg_gallons) when rolling up."
-        data_type: numeric
+        data_type: numeric(10,2)
       - name: on_time_rate
         description: "Non-additive. SUM(on_time_events) / SUM(on_time_known_events) when rolling up."
-        data_type: numeric
+        data_type: numeric(6,4)
       - name: avg_delay_minutes
         description: "Non-additive. SUM(delay_minutes_sum) / SUM(delay_minutes_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,2)
       - name: avg_fuel_price_per_gallon
         description: "Non-additive. SUM(fuel_cost) / SUM(fuel_gallons_purchased) when rolling up."
-        data_type: numeric
+        data_type: numeric(12,4)
       - name: incidents_per_million_miles
         description: "Non-additive. SUM(incidents_count) * 1000000 / SUM(distance_miles) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,4)
       - name: source_gold_loaded_at
         description: "Latest gold_loaded_at across the four source facts for the row. Incremental watermark."
         data_type: timestamp with time zone
@@ -678,7 +678,7 @@ models:
 
   - name: mart_customer_service_monthly
     description: >
-      Customer 360. Grain: month x customer. Sources: fct_loads, fct_trips and fct_delivery_events.
+      Customer 360. Grain: month x customer. Sources: fct_shipments and fct_delivery_events.
       Each fact is bucketed by its own date. Use for account health, revenue and service dashboards.
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: customers}
     columns:
@@ -737,7 +737,7 @@ models:
         data_type: boolean
       - name: annual_revenue_potential
         description: "Estimated annual revenue potential from dim_customers."
-        data_type: numeric
+        data_type: numeric(14,2)
       - name: loads_count
         description: "Number of loads bucketed in the month."
         data_type: bigint
@@ -756,20 +756,20 @@ models:
         data_type: bigint
       - name: revenue
         description: "Sum of load revenue bucketed by load month."
-        data_type: numeric
+        data_type: numeric(18,2)
         tests: [non_negative]
       - name: fuel_surcharge
         description: "Sum of fuel surcharges across loads."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: accessorial_charges
         description: "Sum of accessorial charges across loads."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: total_charges
         description: "Sum of total charges where every component is known."
-        data_type: numeric
+        data_type: numeric(18,4)
       - name: revenue_excl_cancelled
         description: "Sum of revenue on loads that are not cancelled."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: trips_count
         description: "Number of trips dispatched in the month."
         data_type: bigint
@@ -778,10 +778,10 @@ models:
         data_type: bigint
       - name: duration_hours
         description: "Sum of actual trip duration in hours."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: idle_hours
         description: "Sum of engine idle hours across trips."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: delivery_events_count
         description: "Number of delivery events scheduled in the month."
         data_type: bigint
@@ -796,7 +796,7 @@ models:
         data_type: bigint
       - name: delay_minutes_sum
         description: "Sum of signed delay minutes; numerator for avg_delay_minutes."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: delay_minutes_count
         description: "Number of known delay values; denominator for avg_delay_minutes."
         data_type: bigint
@@ -805,28 +805,28 @@ models:
         data_type: bigint
       - name: detention_minutes
         description: "Sum of detention minutes."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: detention_hours
         description: "Sum of detention hours."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: on_time_rate
         description: "Non-additive. SUM(on_time_events) / SUM(on_time_known_events) when rolling up."
-        data_type: numeric
+        data_type: numeric(6,4)
       - name: cancellation_rate
         description: "Non-additive. SUM(cancelled_loads) / SUM(loads_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(6,4)
       - name: detention_rate
         description: "Non-additive. SUM(detention_events) / SUM(delivery_events_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(6,4)
       - name: avg_revenue_per_load
         description: "Non-additive. SUM(revenue) / SUM(loads_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,2)
       - name: avg_delay_minutes
         description: "Non-additive. SUM(delay_minutes_sum) / SUM(delay_minutes_count) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,2)
       - name: revenue_per_trip_mile
         description: "Non-additive monthly indicator; revenue is bucketed by load month and miles by dispatch month."
-        data_type: numeric
+        data_type: numeric(14,4)
       - name: source_gold_loaded_at
         description: "Latest gold_loaded_at across the three source facts for the row. Incremental watermark."
         data_type: timestamp with time zone
@@ -839,8 +839,8 @@ models:
 
   - name: mart_truck_cost_monthly
     description: >
-      Truck operating-cost mart. Grain: month x truck. Sources: fct_fuel_purchases, fct_maintenance,
-      fct_safety_incidents and fct_trips. Use for cost per mile and maintenance dashboards.
+      Truck operating-cost mart. Grain: month x truck. Sources: fct_fleet_events and fct_shipments.
+      Use for cost per mile and maintenance dashboards.
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: fleet}
     columns:
       - name: mart_key
@@ -852,11 +852,11 @@ models:
         data_type: integer
         tests: [not_null]
       - name: truck_key
-        description: "FK to dim_trucks for the truck."
+        description: "FK to dim_equipment (truck role) for the truck."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_trucks')", field: truck_key, config: {severity: error}}
+          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
       - name: month_start_date
         description: "First day of the month represented by month_key."
         data_type: date
@@ -913,73 +913,73 @@ models:
         data_type: bigint
       - name: duration_hours
         description: "Sum of actual trip duration in hours."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: mpg_miles
         description: "Miles on trips with known positive fuel use; numerator for fleet_mpg."
         data_type: bigint
       - name: mpg_gallons
         description: "Gallons on the same trips as mpg_miles; denominator for fleet_mpg."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: fuel_purchases_count
         description: "Number of fuel purchases in the month."
         data_type: bigint
       - name: fuel_gallons
         description: "Sum of gallons purchased."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: fuel_cost
         description: "Sum of fuel purchase cost."
-        data_type: numeric
+        data_type: numeric(18,2)
         tests: [non_negative]
       - name: maintenance_orders
         description: "Number of maintenance work orders in the month."
         data_type: bigint
       - name: labour_hours
         description: "Sum of maintenance labour hours."
-        data_type: numeric
+        data_type: numeric(16,4)
       - name: labour_cost
         description: "Sum of maintenance labour cost."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: parts_cost
         description: "Sum of maintenance parts cost."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: maintenance_cost
         description: "Sum of maintenance work-order cost."
-        data_type: numeric
+        data_type: numeric(18,2)
         tests: [non_negative]
       - name: downtime_hours
         description: "Sum of maintenance downtime hours."
-        data_type: numeric
+        data_type: numeric(16,4)
         tests: [non_negative]
       - name: max_odometer_reading
         description: "Highest odometer reading recorded at maintenance."
-        data_type: numeric
+        data_type: numeric(12,1)
       - name: incidents_count
         description: "Number of safety incidents in the month."
         data_type: bigint
       - name: damage_cost
         description: "Sum of incident damage cost."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: claim_amount
         description: "Sum of insurance claim amounts."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: total_operating_cost
         description: "fuel_cost + maintenance_cost + damage_cost, with unknown components treated as 0."
-        data_type: numeric
+        data_type: numeric(18,2)
       - name: operating_cost_per_mile
         description: "Non-additive. SUM(total_operating_cost) / SUM(distance_miles) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,4)
       - name: fuel_cost_per_mile
         description: "Non-additive. SUM(fuel_cost) / SUM(distance_miles) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,4)
       - name: maintenance_cost_per_mile
         description: "Non-additive. SUM(maintenance_cost) / SUM(distance_miles) when rolling up."
-        data_type: numeric
+        data_type: numeric(14,4)
       - name: fleet_mpg
         description: "Non-additive. SUM(mpg_miles) / SUM(mpg_gallons) when rolling up."
-        data_type: numeric
+        data_type: numeric(10,2)
       - name: avg_fuel_price_per_gallon
         description: "Non-additive. SUM(fuel_cost) / SUM(fuel_gallons) when rolling up."
-        data_type: numeric
+        data_type: numeric(12,4)
       - name: source_gold_loaded_at
         description: "Latest gold_loaded_at across the four source facts for the row. Incremental watermark."
         data_type: timestamp with time zone
@@ -1001,22 +1001,23 @@ models:
         data_type: text
       - name: fact_value
         description: "Additive measure computed from the source fact model."
-        data_type: numeric
+        data_type: numeric(20,2)
       - name: mart_value
         description: "Additive measure computed from the mart model."
-        data_type: numeric
+        data_type: numeric(20,2)
       - name: difference
         description: "fact_value minus mart_value; non-zero rows are the failures."
-        data_type: numeric
+        data_type: numeric(20,2)
 
 unit_tests:
   - name: test_assert_marts_reconcile_to_facts_flags_revenue_drift
     model: assert_marts_reconcile_to_facts
     given:
-      - input: ref('fct_loads')
+      - input: ref('fct_shipments')
         format: sql
         rows: |
-          select 100::numeric as revenue
+          select 'L1'::text as load_id, 'T1'::text as trip_id,
+                 100::numeric as revenue, 250::integer as actual_distance_miles
       - input: ref('mart_sales_daily')
         format: sql
         rows: |
@@ -1025,10 +1026,6 @@ unit_tests:
         format: sql
         rows: |
           select 1::bigint as loads_count, 100::numeric as revenue
-      - input: ref('fct_trips')
-        format: sql
-        rows: |
-          select 250::integer as actual_distance_miles
       - input: ref('mart_equipment_utilization_daily')
         format: sql
         rows: |
@@ -1045,18 +1042,18 @@ unit_tests:
         format: sql
         rows: |
           select 1::bigint as events_count, 15::numeric as detention_minutes
-      - input: ref('fct_safety_incidents')
+      - input: ref('fct_fleet_events')
         format: sql
         rows: |
-          select 'INC1'::text as incident_id
-      - input: ref('fct_fuel_purchases')
+          select 'Safety'::text as event_category, null::numeric as event_cost
+          union all
+          select 'Fuel'::text, 40::numeric
+          union all
+          select 'Maintenance'::text, 60::numeric
+      - input: ref('mart_truck_cost_monthly')
         format: sql
         rows: |
-          select 40::numeric as total_cost
-      - input: ref('fct_maintenance')
-        format: sql
-        rows: |
-          select 60::numeric as total_cost
+          select 40::numeric as fuel_cost, 60::numeric as maintenance_cost
       - input: ref('mart_truck_cost_monthly')
         format: sql
         rows: |

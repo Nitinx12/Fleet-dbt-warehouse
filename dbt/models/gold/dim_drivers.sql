@@ -106,7 +106,7 @@ modelled AS (
             ELSE '10+ years'
         END                                                         AS tenure_band,
         silver_loaded_at,
-        CURRENT_TIMESTAMP                                           AS gold_loaded_at
+        {{ gold_build_timestamp() }}                                           AS gold_loaded_at
     FROM derived
 )
 SELECT
@@ -137,4 +137,4 @@ UNION ALL
 SELECT
     {{ gold_unknown_key() }}, '-1', 'Unknown', NULL, NULL, NULL, NULL, NULL, 'Unknown',
     'Unknown', 'Unknown', NULL, NULL, 'Unknown', NULL, 'Unknown', NULL, 'Unknown',
-    NULL, CURRENT_TIMESTAMP
+    NULL, {{ gold_build_timestamp() }}

@@ -3,18 +3,14 @@
     "model.fleet_dbt.dim_customers",
     "model.fleet_dbt.dim_date",
     "model.fleet_dbt.dim_drivers",
+    "model.fleet_dbt.dim_equipment",
     "model.fleet_dbt.dim_facilities",
-    "model.fleet_dbt.dim_routes",
-    "model.fleet_dbt.dim_trailers",
-    "model.fleet_dbt.dim_trucks"
+    "model.fleet_dbt.dim_routes"
   ],
   "gold_fact": [
     "model.fleet_dbt.fct_delivery_events",
-    "model.fleet_dbt.fct_fuel_purchases",
-    "model.fleet_dbt.fct_loads",
-    "model.fleet_dbt.fct_maintenance",
-    "model.fleet_dbt.fct_safety_incidents",
-    "model.fleet_dbt.fct_trips"
+    "model.fleet_dbt.fct_fleet_events",
+    "model.fleet_dbt.fct_shipments"
   ],
   "mart": [
     "model.fleet_dbt.mart_customer_service_monthly",

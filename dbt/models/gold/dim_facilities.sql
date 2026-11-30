@@ -40,7 +40,7 @@ modelled AS (
         dock_doors,
         operating_hours,
         silver_loaded_at,
-        CURRENT_TIMESTAMP                                           AS gold_loaded_at
+        {{ gold_build_timestamp() }}                                           AS gold_loaded_at
     FROM facilities
 )
 SELECT
@@ -63,4 +63,4 @@ UNION ALL
 
 SELECT
     {{ gold_unknown_key() }}, '-1', 'Unknown', 'Unknown', 'Unknown', NULL, 'Unknown',
-    NULL, NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP
+    NULL, NULL, NULL, NULL, NULL, {{ gold_build_timestamp() }}

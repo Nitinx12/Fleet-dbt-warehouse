@@ -96,7 +96,7 @@ snapshots:
         data_type: boolean
       - name: tenure_years
         description: "Years with the current employer."
-        data_type: numeric
+        data_type: numeric(6,2)
       - name: age_band
         description: "Coarse age band derived in silver; raw date of birth is excluded."
         data_type: text

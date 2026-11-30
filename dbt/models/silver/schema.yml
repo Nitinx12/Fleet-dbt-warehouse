@@ -105,7 +105,7 @@ models:
               tolerance_days: 1
       - name: delay_minutes
         description: "Actual minus scheduled, in minutes."
-        data_type: numeric
+        data_type: numeric(10,2)
       - name: detention_minutes
         description: "Detention minutes."
         data_type: numeric(10,2)
@@ -113,7 +113,7 @@ models:
           - non_negative
       - name: detention_hours
         description: "Detention hours."
-        data_type: numeric
+        data_type: numeric(10,2)
         tests:
           - non_negative
       - name: on_time_flag
@@ -225,7 +225,7 @@ models:
           - non_negative
       - name: tenure_years
         description: "Tenure in years."
-        data_type: numeric
+        data_type: numeric(6,2)
         tests:
           - non_negative
       - name: loaded_at
@@ -373,7 +373,7 @@ models:
               max_digits: 2
       - name: calculated_total_cost
         description: "Gallons times price per gallon."
-        data_type: numeric
+        data_type: numeric(12,2)
         tests:
           - max_scale:
               max_digits: 2
@@ -463,7 +463,7 @@ models:
           - non_negative
       - name: total_charges
         description: "Revenue plus fuel surcharge plus accessorials."
-        data_type: numeric
+        data_type: numeric(14,4)
       - name: load_status
         description: "Load status."
         data_type: text
@@ -547,7 +547,7 @@ models:
               max_digits: 2
       - name: calculated_total_cost
         description: "Labour plus parts."
-        data_type: numeric
+        data_type: numeric(12,2)
         tests:
           - max_scale:
               max_digits: 2
@@ -558,7 +558,7 @@ models:
           - is_true
       - name: labour_cost_per_hour
         description: "Labour cost per hour."
-        data_type: numeric
+        data_type: numeric(12,2)
         tests:
           - non_negative
           - max_scale:
@@ -640,7 +640,7 @@ models:
           - non_negative
       - name: base_lane_revenue
         description: "Typical distance at the base rate per mile."
-        data_type: numeric
+        data_type: numeric(12,2)
         tests:
           - max_scale:
               max_digits: 2
@@ -720,7 +720,7 @@ models:
               max_digits: 2
       - name: total_damage_cost
         description: "Vehicle plus cargo damage."
-        data_type: numeric
+        data_type: numeric(12,2)
         tests:
           - max_scale:
               max_digits: 2
@@ -888,7 +888,7 @@ models:
           - non_negative
       - name: calculated_mpg
         description: "Distance divided by gallons used."
-        data_type: numeric
+        data_type: numeric(10,2)
       - name: is_mpg_consistent
         description: "Source MPG agrees with distance over gallons."
         data_type: boolean
@@ -896,7 +896,7 @@ models:
           - is_true
       - name: idle_share_of_duration
         description: "Idle hours as a share of trip duration; unknown when idle exceeds duration."
-        data_type: numeric
+        data_type: numeric(6,4)
         tests:
           - within_range:
               min_value: 0

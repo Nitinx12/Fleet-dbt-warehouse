@@ -95,9 +95,9 @@ SELECT
     load_type,
     weight_lbs,
     pieces,
-    revenue,
-    fuel_surcharge,
-    accessorial_charges,
+    revenue::NUMERIC(12, 2)                                         AS revenue,
+    fuel_surcharge::NUMERIC(10, 4)                                  AS fuel_surcharge,
+    accessorial_charges::NUMERIC(12, 2)                             AS accessorial_charges,
     -- base revenue plus surcharges, only when every component is known
     (revenue + fuel_surcharge + accessorial_charges)              AS total_charges,
     load_status,

@@ -14,7 +14,7 @@
 
 -- Customer 360 / service-level mart.
 -- Grain: one row per month x customer.
--- Sources: fct_loads (load month), fct_trips (dispatch month), fct_delivery_events (scheduled month).
+-- Sources: fct_shipments (load and dispatch months), fct_delivery_events (scheduled month).
 -- Dimensions denormalised: dim_customers (+ month attributes derived from dim_date).
 -- month_key is YYYYMM; -1 = facts whose date is the Unknown member.
 -- Each fact is bucketed by its own date, so revenue (load month) and miles (dispatch month) can fall in
@@ -36,8 +36,9 @@ WITH load_src AS NOT MATERIALIZED (
         f.is_cancelled, f.load_status, f.weight_lbs, f.pieces, f.revenue, f.fuel_surcharge,
         f.accessorial_charges, f.total_charges,
         f.gold_loaded_at
-    FROM {{ ref('fct_loads') }} AS f
+    FROM {{ ref('fct_shipments') }} AS f
     LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.load_date_key
+    WHERE f.load_id IS NOT NULL
 ),
 trip_src AS NOT MATERIALIZED (
     SELECT
@@ -45,8 +46,9 @@ trip_src AS NOT MATERIALIZED (
         f.customer_key,
         f.actual_distance_miles, f.actual_duration_hours, f.idle_time_hours,
         f.gold_loaded_at
-    FROM {{ ref('fct_trips') }} AS f
+    FROM {{ ref('fct_shipments') }} AS f
     LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.dispatch_date_key
+    WHERE f.trip_id IS NOT NULL
 ),
 event_src AS NOT MATERIALIZED (
     SELECT
@@ -149,7 +151,7 @@ SELECT
     COALESCE(c.primary_freight_type, 'Unknown')                     AS primary_freight_type,
     COALESCE(c.account_status, 'Unknown')                           AS account_status,
     c.is_active                                                     AS customer_is_active,
-    c.annual_revenue_potential,
+    c.annual_revenue_potential::NUMERIC                              AS annual_revenue_potential,
 
     -- loads / revenue
     COALESCE(ld.loads_count, 0)                                     AS loads_count,

@@ -14,9 +14,8 @@
 
 -- Truck cost-of-ownership / operating cost mart.
 -- Grain: one row per month x truck.
--- Sources: fct_fuel_purchases (purchase month), fct_maintenance (maintenance month),
---          fct_safety_incidents (incident month), fct_trips (dispatch month).
--- Dimensions denormalised: dim_trucks (+ month attributes derived from dim_date).
+-- Sources: fct_fleet_events (fuel, maintenance and incident months), fct_shipments (dispatch month).
+-- Dimensions denormalised: dim_equipment (truck role, + month attributes derived from dim_date).
 -- month_key is YYYYMM; -1 = facts whose date is the Unknown member.
 -- Counts are 0 when the truck had no activity of that kind; component sums are NULL in that case.
 -- total_operating_cost = fuel_cost + maintenance_cost + damage_cost, with unknown components treated as 0;
@@ -25,7 +24,7 @@
 --          avg_fuel_price_per_gallon, max_odometer_reading.
 
 {% set dim_attrs = [
-    't.unit_number', 't.make', 't.model_year', 't.fuel_type', 't.tank_capacity_gallons', 't.status',
+    't.equipment_number', 't.make', 't.model_year', 't.fuel_type', 't.tank_capacity_gallons', 't.status',
     't.is_available', 't.age_band', 't.home_terminal'
 ] %}
 {% set sources = ['fuel_src', 'maint_src', 'safety_src', 'trip_src'] %}
@@ -34,28 +33,32 @@ WITH fuel_src AS NOT MATERIALIZED (
     SELECT
         {{ mart_month_key('d') }}  AS month_key,
         f.truck_key,
-        f.gallons, f.total_cost,
+        f.gallons, f.event_cost AS total_cost,
         f.gold_loaded_at
-    FROM {{ ref('fct_fuel_purchases') }} AS f
-    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.purchase_date_key
+    FROM {{ ref('fct_fleet_events') }} AS f
+    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.event_date_key
+    WHERE f.event_category = 'Fuel'
 ),
 maint_src AS NOT MATERIALIZED (
     SELECT
         {{ mart_month_key('d') }}  AS month_key,
         f.truck_key,
-        f.odometer_reading, f.labour_hours, f.labour_cost, f.parts_cost, f.total_cost, f.downtime_hours,
-        f.gold_loaded_at
-    FROM {{ ref('fct_maintenance') }} AS f
-    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.maintenance_date_key
+        f.odometer_reading, f.labour_hours, f.labour_cost, f.parts_cost, f.event_cost AS total_cost,
+        f.downtime_hours, f.gold_loaded_at
+    FROM {{ ref('fct_fleet_events') }} AS f
+    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.event_date_key
+    WHERE f.event_category = 'Maintenance'
 ),
 safety_src AS NOT MATERIALIZED (
     SELECT
         {{ mart_month_key('d') }}  AS month_key,
         f.truck_key,
-        f.total_damage_cost, f.claim_amount,
+        COALESCE(f.vehicle_damage_cost, 0) + COALESCE(f.cargo_damage_cost, 0) AS total_damage_cost,
+        f.claim_amount,
         f.gold_loaded_at
-    FROM {{ ref('fct_safety_incidents') }} AS f
-    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.incident_date_key
+    FROM {{ ref('fct_fleet_events') }} AS f
+    LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.event_date_key
+    WHERE f.event_category = 'Safety'
 ),
 trip_src AS NOT MATERIALIZED (
     SELECT
@@ -63,8 +66,9 @@ trip_src AS NOT MATERIALIZED (
         f.truck_key,
         f.actual_distance_miles, f.actual_duration_hours, f.fuel_gallons_used,
         f.gold_loaded_at
-    FROM {{ ref('fct_trips') }} AS f
+    FROM {{ ref('fct_shipments') }} AS f
     LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.dispatch_date_key
+    WHERE f.trip_id IS NOT NULL
 ),
 months AS (
     SELECT DISTINCT
@@ -85,7 +89,7 @@ affected AS (
 
     SELECT m.month_key, m.truck_key
     FROM {{ this }} AS m
-    LEFT JOIN {{ ref('dim_trucks') }} AS t ON t.truck_key = m.truck_key
+    LEFT JOIN {{ ref('dim_equipment') }} AS t ON t.equipment_key = m.truck_key AND t.equipment_type = 'Truck'
     WHERE m.dim_hash <> {{ mart_hash(dim_attrs) }}
     {% endif %}
 ),
@@ -156,8 +160,8 @@ SELECT
     COALESCE(mo.year_month, 'Unknown')                              AS year_month,
 
     -- truck attributes
-    t.truck_id,
-    t.unit_number,
+    t.equipment_id                                                  AS truck_id,
+    t.equipment_number                                              AS unit_number,
     COALESCE(t.make, 'Unknown')                                     AS truck_make,
     t.model_year                                                    AS truck_model_year,
     COALESCE(t.fuel_type, 'Unknown')                                AS truck_fuel_type,
@@ -215,4 +219,4 @@ LEFT JOIN fuel_agg   AS fu ON fu.month_key = a.month_key AND fu.truck_key = a.tr
 LEFT JOIN maint_agg  AS mt ON mt.month_key = a.month_key AND mt.truck_key = a.truck_key
 LEFT JOIN safety_agg AS sa ON sa.month_key = a.month_key AND sa.truck_key = a.truck_key
 LEFT JOIN months     AS mo ON mo.month_key = a.month_key
-LEFT JOIN {{ ref('dim_trucks') }} AS t ON t.truck_key = a.truck_key
+LEFT JOIN {{ ref('dim_equipment') }} AS t ON t.equipment_key = a.truck_key AND t.equipment_type = 'Truck'

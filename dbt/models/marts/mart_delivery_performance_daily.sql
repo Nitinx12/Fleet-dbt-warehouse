@@ -99,8 +99,8 @@ SELECT
     COALESCE(fa.city, 'Unknown')                                    AS facility_city,
     fa.state                                                        AS facility_state,
     COALESCE(fa.city_state, 'Unknown')                              AS facility_city_state,
-    fa.latitude                                                     AS facility_latitude,
-    fa.longitude                                                    AS facility_longitude,
+    fa.latitude::NUMERIC                                            AS facility_latitude,
+    fa.longitude::NUMERIC                                           AS facility_longitude,
     fa.dock_doors                                                   AS facility_dock_doors,
     fa.operating_hours                                              AS facility_operating_hours,
 

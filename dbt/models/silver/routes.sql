@@ -78,8 +78,8 @@ SELECT
     destination_city,
     destination_state,
     typical_distance_miles,
-    base_rate_per_mile,
-    fuel_surcharge_rate,
+    base_rate_per_mile::NUMERIC(10, 4)                              AS base_rate_per_mile,
+    fuel_surcharge_rate::NUMERIC(10, 4)                             AS fuel_surcharge_rate,
     typical_transit_days,
     -- rate per mile applied to the typical lane distance
     ROUND(typical_distance_miles * base_rate_per_mile, 2)         AS base_lane_revenue,
