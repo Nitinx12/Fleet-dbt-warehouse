@@ -67,6 +67,7 @@ Never commit `target/`, `dbt_packages/`, `logs/`, `prod-state/` or `out/`.
 - If credentials or a profile are missing, stop and say so. Do not create or fill `.env`, and never print environment values
 - Do not run anything against `fleet`, `prod` or `prod-run`. Use `fleet_dev` with a prefixed schema
 - Check `make help` before using a target; do not assume one exists
+- Never write a placeholder or estimated number: derive every figure from a source command. `make docs-check` recomputes the README figures and `make docs-facts` rewrites them
 - When finished, report what changed and why, which checks you ran and their result, and anything you could not run
 
 ## Gotchas

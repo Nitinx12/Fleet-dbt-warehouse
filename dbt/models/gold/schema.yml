@@ -178,10 +178,10 @@ models:
         tests:
           - not_in_future
       - name: license_number_hash
-        description: "SHA-256 of the licence number, salted with GOLD_PII_SALT when set; the prod target refuses to run without the salt."
+        description: "SHA-256 of the license number, salted with GOLD_PII_SALT when set; the prod target refuses to run without the salt."
         data_type: text
       - name: license_state
-        description: "US state code of the licence; NULL when unknown."
+        description: "US state code of the license; NULL when unknown."
         data_type: text
         tests:
           - is_us_state_code
@@ -217,7 +217,7 @@ models:
         tests:
           - is_true
       - name: cdl_class
-        description: "Commercial licence class."
+        description: "Commercial license class."
         data_type: text
         tests:
           - accepted_values:

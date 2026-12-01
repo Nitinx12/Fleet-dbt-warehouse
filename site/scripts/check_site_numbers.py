@@ -169,6 +169,40 @@ def check_docs(
         (r"dbt tests\s*\|\s*(\d+)", ["dbt.tests.total"], []),
         (r"\((\d+) error, (\d+) warn\)", ["dbt.tests.error", "dbt.tests.warn"], []),
         (r"Published marts\s*\|\s*(\d+)", ["publish.marts.count"], []),
+        (r"Dashboard tests\s*\|\s*(\d+)", ["tests.collected.dashboard"], []),
+        (
+            r"dbt snapshots / unit tests\s*\|\s*(\d+) snapshots, (\d+) unit tests",
+            ["dbt.snapshots", "dbt.unit_tests"],
+            [],
+        ),
+        (
+            (
+                r"(\d+) schema tests \(the generic tests declared in YAML\) "
+                r"plus (\d+) singular SQL test make (\d+) data tests"
+            ),
+            ["dbt.tests.schema", "dbt.tests.singular", "dbt.tests.total"],
+            [],
+        ),
+        (
+            (
+                r"packed into (\d+) manifest entries \((\d+) manifest nodes "
+                r"plus (\d+) dbt unit tests"
+            ),
+            ["dbt.manifest.total", "dbt.nodes.total", "dbt.unit_tests"],
+            [],
+        ),
+        (
+            r"inside (\d+) manifest entries \((\d+) nodes \+ (\d+) unit tests\)",
+            ["dbt.manifest.total", "dbt.nodes.total", "dbt.unit_tests"],
+            [],
+        ),
+        (
+            r"plus (\d+) snapshot tests and (\d+) singular test",
+            ["dbt.tests.snapshots", "dbt.tests.singular"],
+            [],
+        ),
+        (r"COV_MIN=(\d+)", ["coverage.min"], []),
+        (r"(\d+) collected Python/Airflow tests", ["tests.collected.combined"], []),
         (
             r"(\d+) collected \((\d+) \+ (\d+)\)",
             [

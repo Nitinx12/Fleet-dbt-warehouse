@@ -1,4 +1,4 @@
-**Purpose:** Set the expected behaviour for everyone participating in this project and explain how to report a violation.
+**Purpose:** Set the expected behavior for everyone participating in this project and explain how to report a violation.
 
 **Audience:** Contributors, maintainers, reviewers and anyone using the project's communication channels.
 
@@ -14,7 +14,7 @@ We pledge to act and interact in ways that contribute to an open, welcoming, div
 
 ## Our standards
 
-Examples of behaviour that contributes to a positive environment:
+Examples of behavior that contributes to a positive environment:
 
 - Showing empathy and kindness toward other people.
 - Being respectful of differing opinions, viewpoints and experiences.
@@ -22,7 +22,7 @@ Examples of behaviour that contributes to a positive environment:
 - Focusing on what is best for the project and its users.
 - Assuming good faith and helping newcomers learn the pipeline's conventions.
 
-Examples of unacceptable behaviour:
+Examples of unacceptable behavior:
 
 - Sexualised language or imagery, and unwelcome sexual attention or advances.
 - Trolling, insulting or derogatory comments, and personal or political attacks.
@@ -33,7 +33,7 @@ Examples of unacceptable behaviour:
 
 ## Enforcement responsibilities
 
-Maintainers are responsible for clarifying and enforcing these standards and will take appropriate and fair corrective action in response to any behaviour they deem inappropriate, threatening, offensive or harmful. Maintainers have the right and responsibility to remove, edit or reject comments, commits, code, issues and other contributions that are not aligned with this Code of Conduct, and will communicate reasons for moderation decisions when appropriate.
+Maintainers are responsible for clarifying and enforcing these standards and will take appropriate and fair corrective action in response to any behavior they deem inappropriate, threatening, offensive or harmful. Maintainers have the right and responsibility to remove, edit or reject comments, commits, code, issues and other contributions that are not aligned with this Code of Conduct, and will communicate reasons for moderation decisions when appropriate.
 
 ## Scope
 
@@ -41,7 +41,7 @@ This Code of Conduct applies within all project spaces, including the repository
 
 ## Enforcement
 
-Report unacceptable behaviour privately to the maintainer listed in the [README](README.md#author-contact-license), Nitin ([GitHub @Nitinx12](https://github.com/Nitinx12), nitin321x@gmail.com). Do not open a public issue for a conduct report. All complaints will be reviewed and investigated promptly and fairly, and the reporter's privacy and security will be respected.
+Report unacceptable behavior privately to the maintainer listed in the [README](README.md#author-contact-license), Nitin ([GitHub @Nitinx12](https://github.com/Nitinx12), nitin321x@gmail.com). Do not open a public issue for a conduct report. All complaints will be reviewed and investigated promptly and fairly, and the reporter's privacy and security will be respected.
 
 Maintainers who do not follow or enforce this Code of Conduct in good faith may face temporary or permanent repercussions as determined by the project owner.
 
@@ -49,8 +49,8 @@ Maintainers who do not follow or enforce this Code of Conduct in good faith may 
 
 Maintainers will follow these impact-based guidelines when deciding on consequences:
 
-1. **Correction** — a private, written warning explaining the nature of the violation and why the behaviour was inappropriate. A public apology may be requested.
-2. **Warning** — a warning with consequences for continued behaviour, including a period of no interaction with the people involved. violating these terms may lead to a temporary or permanent ban.
+1. **Correction** — a private, written warning explaining the nature of the violation and why the behavior was inappropriate. A public apology may be requested.
+2. **Warning** — a warning with consequences for continued behavior, including a period of no interaction with the people involved. violating these terms may lead to a temporary or permanent ban.
 3. **Temporary ban** — a temporary ban from any sort of interaction or public communication with the project for a specified period. No public or private interaction with the people involved is allowed during this period.
 4. **Permanent ban** — a permanent ban from any sort of public interaction within the project.
 

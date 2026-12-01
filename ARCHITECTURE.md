@@ -157,7 +157,7 @@ flowchart TD
     REC --> ADV --> END
 ```
 
-| Aspect | Behaviour |
+| Aspect | Behavior |
 |---|---|
 | Extraction | MySQL `SELECT <contract columns>` with optional `cursor > lower AND cursor <= upper`; Mongo collection projection with `$gt`/`$lte` bounds and contract columns only. Upper bound is `MAX(cursor)` at read time. |
 | FULL load | `DELETE FROM bronze.<target>` then chunked inserts; watermarks are ignored. |
@@ -205,7 +205,7 @@ flowchart LR
 | `gold` | 9 | 6 dimension tables + 3 incremental facts | Conformed business keys via `gold_key()`/`gold_date_key()`, Unknown member `-1`, SCD1 overwrite, PII hash/mask, fact watermarks. No SCD2 joins. |
 | `marts` | 7 | 6 incremental marts + 1 reconciliation table | Denormalised grains keyed by `mart_key`, additive measures, `NULLIF`-guarded ratios, `mart_hash` change detection, `mart_loaded_at` for publishing. |
 
-All 28 models enforce contracts, mart columns declare `data_type` explicitly, and every incremental model uses `on_schema_change: fail`. The manifest contains 357 schema tests (138 silver / 168 gold / 51 marts), 367 data tests including 9 snapshot tests and 1 singular test, 401 manifest nodes at 0 warn severity, and 3 dbt unit tests. Three snapshots (`snap_customers`, `snap_drivers`, `snap_trucks`) capture customer, driver and truck history; facts and marts still read the current-state `dim_*` rows and their grain is unchanged.
+All 28 models enforce contracts, mart columns declare `data_type` explicitly, and every incremental model uses `on_schema_change: fail`. The manifest contains 366 schema tests (138 silver / 168 gold / 51 marts / 9 snapshots), 367 data tests including 1 singular test, 402 manifest entries (398 nodes + 4 unit tests) at 0 warn severity, and 4 dbt unit tests. Three snapshots (`snap_customers`, `snap_drivers`, `snap_trucks`) capture customer, driver and truck history; facts and marts still read the current-state `dim_*` rows and their grain is unchanged.
 
 `dim_date` is generated from `gold_date_start`/`gold_date_end` with an Unknown row. Facts join to the current SCD1 dimension row; there is no validity-date SCD2 join in the current implementation.
 
@@ -222,7 +222,7 @@ Macros and variables:
 | Variable | Default | Used by |
 |---|---:|---|
 | `silver_lookback_hours` | 24 | Bronze incremental filter in all 12 silver models. |
-| `gold_lookback_hours` | 3 | `gold_watermark()` in all six facts. |
+| `gold_lookback_hours` | 3 | `gold_watermark()` in all three facts. |
 | `gold_date_start` / `gold_date_end` | `2015-01-01` / `2035-12-31` | `dim_date` range. |
 
 Fact/mart reprocessing is deliberately wider than a single run: a late bronze arrival or a changed silver row is re-keyed and propagated forward through `silver_loaded_at` → `gold_loaded_at` → `source_gold_loaded_at` → `mart_loaded_at`.
@@ -516,13 +516,13 @@ flowchart LR
 | Gate | Tool / command | What it protects |
 |---|---|---|
 | Python lint/format | `make lint-fast` (ruff) | PEP 8, import and formatting consistency. |
-| Python tests | `make py-test`, `py-unit`, `py-integration`, `py-smoke` | 189 root tests plus 44 Airflow tests (233 combined) covering ingestion, fixture, publish, audit, connection and Makefile behaviour; integration tests use throwaway `fleet_it_*` databases built from `sql/scripts/01..07`. |
-| Python coverage | `make py-cov` (`COV_MIN=80`) and `make py-cov-report` | pytest-cov on `scripts` and `utils`; measured TOTAL is 84.21%. |
+| Python tests | `make py-test`, `py-unit`, `py-integration`, `py-smoke` | 203 root tests plus 44 Airflow tests (247 combined) covering ingestion, fixture, publish, audit, connection and Makefile behavior; integration tests use throwaway `fleet_it_*` databases built from `sql/scripts/01..07`. |
+| Python coverage | `make py-cov` (`COV_MIN=80`) and `make py-cov-report` | pytest-cov on `scripts` and `utils`; measured TOTAL is 84.96%. |
 | Contract alignment | `make contracts-check` | Index ↔ contract file ↔ dbt source ↔ bronze table name alignment. |
 | dbt parse | `make dbt-parse ENV=dev` / `ENV=ci` | Project YAML, refs and macro resolution without querying the warehouse. |
 | dbt asset keys | `make dbt-asset-keys-check` after parse | Committed Airflow asset keys match the parsed dbt manifest. |
 | dbt unit tests | `make dbt-unit ENV=dev` | Four dbt unit tests run without warehouse data. |
-| dbt build | `make dbt-build ENV=ci` after fixtures | All 28 models and the parsed test suite (402 nodes, 0 warn) in CI schema prefixes. |
+| dbt build | `make dbt-build ENV=ci` after fixtures | All 28 models and the parsed test suite (402 manifest entries, 0 warn) in CI schema prefixes. |
 | Airflow structure | `make airflow-test` | DAG graph, tiers, retries, pools, callbacks, redaction and command builders. |
 | Secret scan | `gitleaks git --redact -v --config .gitleaks.toml .` | Committed credentials and tokens. |
 | Database rules | SQL bootstrap triggers/constraints | Append-only audit tables, one RUNNING batch, valid statuses and watermark monotonicity. |

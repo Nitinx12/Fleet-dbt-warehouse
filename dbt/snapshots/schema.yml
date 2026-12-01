@@ -74,7 +74,7 @@ snapshots:
         description: "Driver termination date."
         data_type: date
       - name: license_state
-        description: "State that issued the commercial licence."
+        description: "State that issued the commercial license."
         data_type: text
       - name: home_terminal
         description: "Home terminal city."
@@ -83,7 +83,7 @@ snapshots:
         description: "Current employment status."
         data_type: text
       - name: cdl_class
-        description: "Commercial licence class."
+        description: "Commercial license class."
         data_type: text
       - name: years_experience
         description: "Years of driving experience."

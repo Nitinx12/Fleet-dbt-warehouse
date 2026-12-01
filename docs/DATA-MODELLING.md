@@ -160,10 +160,10 @@ erDiagram
     class fct_shipments,fct_delivery_events,fct_fleet_events fact
 ```
 
-**Colour legend:** 🟦 blue = dimension · 🟩 green = calendar dimension (`dim_date`) · 🟧 orange = fact.
+**Color legend:** 🟦 blue = dimension · 🟩 green = calendar dimension (`dim_date`) · 🟧 orange = fact.
 `PK` = primary key (surrogate), `UK` = unique natural key, `FK` = foreign key to a dimension. Only the most useful columns are drawn; the full column list is in `schema.yml`.
 
-> Colours need Mermaid 10.7 or newer (GitHub and GitLab are fine). On an older renderer the diagram still works, just without colour.
+> Colors need Mermaid 10.7 or newer (GitHub and GitLab are fine). On an older renderer the diagram still works, just without color.
 
 **How to read it:** every line is *one dimension row to many fact rows* (`||--o{`). Dimensions never point at each other, and facts never point at each other. That is what makes it a star: each fact sits in the middle with dimensions around it.
 
@@ -352,7 +352,7 @@ flowchart LR
 | **Schema changes** | `on_schema_change = 'fail'`: adding or removing a column needs `dbt run --full-refresh` for that model. |
 | **NULL measures** | NULL means unknown; it is never turned into 0. |
 | **Additivity** | Additive measures are summed. Ratios (`average_mpg`, `average_speed_mph`, `price_per_gallon`, `idle_share_of_duration`, `labour_cost_per_hour`) are computed as `SUM(numerator) / SUM(denominator)`. |
-| **PII** | Licence number is salted-hashed; date of birth and first/last name are dropped; fuel card is masked to its last 4 characters; incident free text is excluded. |
+| **PII** | License number is salted-hashed; date of birth and first/last name are dropped; fuel card is masked to its last 4 characters; incident free text is excluded. |
 | **Tags** | Every model is tagged `gold`, plus `dimension` or `fact`. |
 
 ---

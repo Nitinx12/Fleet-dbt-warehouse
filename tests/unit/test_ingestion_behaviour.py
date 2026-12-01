@@ -1,4 +1,4 @@
-"""Ingestion extraction, bronze writes and batch flow use contract-bound behaviour."""
+"""Ingestion extraction, bronze writes and batch flow use contract-bound behavior."""
 
 from __future__ import annotations
 

@@ -2,7 +2,7 @@
 
 **Purpose:** Record exploratory findings from the raw extracts that motivated the warehouse design.
 
-**Audience:** Analysts and engineers comparing raw data behaviour with implemented dbt models.
+**Audience:** Analysts and engineers comparing raw data behavior with implemented dbt models.
 
 [Root README](../README.md)
 

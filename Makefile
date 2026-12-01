@@ -182,7 +182,7 @@ py-smoke: check-version ## Run post-build liveness checks.
 
 test: py-test ## Alias for py-test.
 
-verify: lint-fast py-test site-browser-smoke ## Run all non-destructive local quality checks.
+verify: lint-fast py-test docs-check site-browser-smoke ## Run all non-destructive local quality checks.
 
 check: verify ## Alias for verify.
 
@@ -201,6 +201,14 @@ site-render: site-check ## Render the standalone site into site/build/site.html.
 
 site-browser-smoke: site-render ## Run the zero-dependency browser smoke check.
 	$(Q)node tests/browser/site_smoke.mjs
+
+## Docs
+.PHONY: docs-facts docs-check
+docs-facts: check-version ## Regenerate the generated number blocks in README.md.
+	$(Q)"$(UV)" run --no-sync python scripts/check_doc_facts.py --write
+
+docs-check: check-version ## Recompute doc facts and compare them with README.md.
+	$(Q)"$(UV)" run --no-sync python scripts/check_doc_facts.py
 
 ## Contracts
 .PHONY: contracts-check

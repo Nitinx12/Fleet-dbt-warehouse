@@ -50,7 +50,37 @@
     "how": "count manifest.json nodes by resource_type, fqn layer and severity"
   },
   "dbt.tests.total": {
+    "value": 367,
+    "source": "dbt/models/bronze/sources.yml",
+    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+  },
+  "dbt.tests.schema": {
+    "value": 366,
+    "source": "dbt/models/bronze/sources.yml",
+    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+  },
+  "dbt.tests.singular": {
+    "value": 1,
+    "source": "dbt/models/bronze/sources.yml",
+    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+  },
+  "dbt.tests.snapshots": {
+    "value": 9,
+    "source": "dbt/models/bronze/sources.yml",
+    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+  },
+  "dbt.tests.models": {
     "value": 357,
+    "source": "dbt/models/bronze/sources.yml",
+    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+  },
+  "dbt.unit_tests": {
+    "value": 4,
+    "source": "dbt/models/bronze/sources.yml",
+    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+  },
+  "dbt.snapshots": {
+    "value": 3,
     "source": "dbt/models/bronze/sources.yml",
     "how": "count manifest.json nodes by resource_type, fqn layer and severity"
   },
@@ -65,7 +95,12 @@
     "how": "count manifest.json nodes by resource_type, fqn layer and severity"
   },
   "dbt.nodes.total": {
-    "value": 385,
+    "value": 398,
+    "source": "dbt/models/bronze/sources.yml",
+    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+  },
+  "dbt.manifest.total": {
+    "value": 402,
     "source": "dbt/models/bronze/sources.yml",
     "how": "count manifest.json nodes by resource_type, fqn layer and severity"
   },
@@ -111,57 +146,57 @@
   },
   "airflow.schedule.cron": {
     "value": "0 2 * * *",
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "read DAG schedule keyword"
   },
   "airflow.schedule.timezone": {
     "value": "Asia/Kolkata",
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "read DAG start_date tz keyword"
   },
   "airflow.schedule.time": {
     "value": "02:00",
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "format cron hour and minute"
   },
   "airflow.schedule.utc_offset_ms": {
     "value": 19800000,
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "derive UTC offset from the DAG timezone"
   },
   "airflow.catchup": {
     "value": false,
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "read DAG catchup keyword"
   },
   "airflow.max_active_runs": {
     "value": 1,
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "read DAG max_active_runs keyword"
   },
   "airflow.retries.ingest": {
     "value": 2,
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "read @task retries"
   },
   "airflow.retries.dbt": {
     "value": 0,
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "read @task retries"
   },
   "airflow.retries.publish": {
     "value": 1,
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "read @task retries"
   },
   "airflow.retries.notify": {
     "value": 2,
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "read @task retries"
   },
   "airflow.tasks.ingest": {
     "value": 12,
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "count tables in INGEST_TIERS"
   },
   "airflow.tasks.ids": {
@@ -185,7 +220,7 @@
       "reconcile_stream",
       "start_batch"
     ],
-    "source": "airflow/dags/fleet_dbt_daliy.py",
+    "source": "airflow/dags/fleet_dbt_daily.py",
     "how": "parse @task ids, overrides and INGEST_TIERS"
   },
   "publish.marts.approved": {
@@ -217,12 +252,12 @@
     "how": "parse PUBLISHABLE_MARTS"
   },
   "tests.collected.total": {
-    "value": 189,
+    "value": 203,
     "source": "python -m pytest --collect-only -q",
     "how": "parse pytest collect-only totals"
   },
   "tests.collected.unit": {
-    "value": 160,
+    "value": 174,
     "source": "python -m pytest --collect-only -q",
     "how": "parse pytest collect-only totals"
   },
@@ -237,9 +272,14 @@
     "how": "parse pytest collect-only totals"
   },
   "tests.collected.combined": {
-    "value": 233,
+    "value": 247,
     "source": "python -m pytest --collect-only -q",
     "how": "add tests/ and airflow/tests collections"
+  },
+  "tests.collected.dashboard": {
+    "value": 71,
+    "source": "uv run --with-requirements requirements.txt pytest --collect-only -q dashboard/tests",
+    "how": "parse pytest collect-only totals"
   },
   "airflow.tests.total": {
     "value": 44,
@@ -251,10 +291,20 @@
     "source": ".github/workflows/ci.yml",
     "how": "count jobs keys in ci.yml"
   },
+  "ci.jobs.dashboard": {
+    "value": 1,
+    "source": ".github/workflows/dashboard-ci.yml",
+    "how": "count jobs keys in dashboard-ci.yml"
+  },
   "ci.jobs.secret_scan": {
     "value": 1,
     "source": ".github/workflows/leaks.yml",
     "how": "count gitleaks jobs in leaks.yml"
+  },
+  "coverage.min": {
+    "value": 80,
+    "source": "Makefile",
+    "how": "read the COV_MIN default from the Makefile"
   },
   "report.delivery.detention_cost_per_hour_usd": {
     "value": 75.0,
@@ -432,21 +482,23 @@
     "how": "parse SELECT aliases of the audit view"
   },
   "meta.inputs_digest": {
-    "value": "c4e737ba4e13dd6d29cf80d74ce58fc316a9c4340d7ee40d055ae75282bc268a",
+    "value": "b7f594d76511b17b890160fe805e5b156f86347b20c5f5eefb48d8358f370e0e",
     "source": "site/scripts/site_facts.py",
     "how": "hash tracked bytes of every declared input"
   },
   "meta.inputs": {
     "value": [
       ".github/workflows/ci.yml",
+      ".github/workflows/dashboard-ci.yml",
       ".github/workflows/leaks.yml",
       "airflow/compose.yml",
       "airflow/dags/fleet_batch_cleanup.py",
-      "airflow/dags/fleet_dbt_daliy.py",
+      "airflow/dags/fleet_dbt_daily.py",
       "airflow/dags/fleet_report_weekly.py",
       "airflow/dags/fleet_watchdog.py",
       "airflow/tests",
       "contracts/sources_index.json",
+      "dashboard/tests",
       "dbt/models/marts/*.sql",
       "dbt/target/manifest.json",
       "index.html",

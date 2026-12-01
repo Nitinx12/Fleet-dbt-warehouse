@@ -19,7 +19,13 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "site" / "facts.json"
-DAG_FILE = ROOT / "airflow" / "dags" / "fleet_dbt_daliy.py"
+INDEX = ROOT / "index.html"
+FALLBACK = re.compile(
+    r'(<script id="site-facts-fallback" type="application/json">\s*\n\s*)(.*?)'
+    r"(\n\s*</script>)",
+    re.DOTALL,
+)
+DAG_FILE = ROOT / "airflow" / "dags" / "fleet_dbt_daily.py"
 SQL_VIEWS = ROOT / "sql" / "scripts" / "06_audit_relationships.sql"
 
 
@@ -122,6 +128,17 @@ def _sql_model_counts() -> dict[str, int]:
     }
 
 
+def _yaml_test_count(path: Path) -> int:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    total = 0
+    for key in ("models", "snapshots"):
+        for entry in data.get(key, []):
+            total += len(entry.get("tests", entry.get("data_tests", [])))
+            for column in entry.get("columns", []):
+                total += len(column.get("tests", column.get("data_tests", [])))
+    return total
+
+
 def collect_dbt(facts: dict[str, Any], inputs: list[str]) -> None:
     manifest = ROOT / "dbt" / "target" / "manifest.json"
     project = ROOT / "dbt" / "dbt_project.yml"
@@ -130,6 +147,17 @@ def collect_dbt(facts: dict[str, Any], inputs: list[str]) -> None:
         nodes = data["nodes"]
         models = [node for node in nodes.values() if node["resource_type"] == "model"]
         tests = [node for node in nodes.values() if node["resource_type"] == "test"]
+        snapshots = [
+            node for node in nodes.values() if node["resource_type"] == "snapshot"
+        ]
+        unit_tests = data.get("unit_tests", {})
+        generic = [node for node in tests if node.get("test_metadata")]
+        singular = [node for node in tests if not node.get("test_metadata")]
+        snapshot_tests = [
+            node
+            for node in tests
+            if node["original_file_path"].replace("\\", "/").startswith("snapshots/")
+        ]
         layers = {layer: 0 for layer in ("silver", "gold", "marts")}
         model_ids: dict[str, str] = {}
         for node in models:
@@ -154,17 +182,59 @@ def collect_dbt(facts: dict[str, Any], inputs: list[str]) -> None:
         )
         inputs.append(_rel(manifest))
         how = "count manifest.json nodes by resource_type, fqn layer and severity"
+        counts = {
+            "schema": len(generic),
+            "singular": len(singular),
+            "data": len(tests),
+            "snapshots": len(snapshot_tests),
+            "models": sum(test_layers.values()),
+            "unit": len(unit_tests),
+            "snapshot_models": len(snapshots),
+            "nodes": len(nodes),
+            "entries": len(nodes) + len(unit_tests),
+        }
     else:
         model_counts = _sql_model_counts()
         test_counts = _schema_test_counts()
         layers = model_counts
         test_layers = test_counts
-        errors = sum(test_layers.values())
         warns = 0
         for path in (ROOT / "dbt" / "models").glob("*/schema*.yml"):
             text = path.read_text(encoding="utf-8")
             warns += len(re.findall(r"severity:\s*warn", text, re.IGNORECASE))
-        errors -= warns
+        snapshot_yaml = ROOT / "dbt" / "snapshots" / "schema.yml"
+        snapshot_tests_count = (
+            _yaml_test_count(snapshot_yaml) if snapshot_yaml.exists() else 0
+        )
+        singular_files = list((ROOT / "dbt" / "tests").glob("*.sql"))
+        snapshot_models = list((ROOT / "dbt" / "snapshots").glob("*.sql"))
+        unit_count = 0
+        for path in (ROOT / "dbt" / "models").rglob("*.yml"):
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            unit_count += len(data.get("unit_tests", []))
+        counts = {
+            "schema": sum(test_layers.values()) + snapshot_tests_count,
+            "singular": len(singular_files),
+            "data": sum(test_layers.values())
+            + snapshot_tests_count
+            + len(singular_files),
+            "snapshots": snapshot_tests_count,
+            "models": sum(test_layers.values()),
+            "unit": unit_count,
+            "snapshot_models": len(snapshot_models),
+            "nodes": sum(layers.values())
+            + sum(test_layers.values())
+            + snapshot_tests_count
+            + len(singular_files)
+            + len(snapshot_models),
+            "entries": sum(layers.values())
+            + sum(test_layers.values())
+            + snapshot_tests_count
+            + len(singular_files)
+            + len(snapshot_models)
+            + unit_count,
+        }
+        errors = counts["data"] - warns
         source = project
         sources = "dbt/models/bronze/sources.yml"
         inputs.extend(
@@ -173,6 +243,7 @@ def collect_dbt(facts: dict[str, Any], inputs: list[str]) -> None:
                 _rel(ROOT / "dbt" / "models" / "silver" / "schema.yml"),
                 _rel(ROOT / "dbt" / "models" / "gold" / "schema.yml"),
                 _rel(ROOT / "dbt" / "models" / "marts" / "schema_marts.yml"),
+                _rel(snapshot_yaml),
             ]
         )
         how = "count model SQL files and schema.yml test declarations by layer"
@@ -182,12 +253,17 @@ def collect_dbt(facts: dict[str, Any], inputs: list[str]) -> None:
     for layer, count in test_layers.items():
         facts[f"dbt.tests.{layer}"] = _fact(count, source_name, how)
     facts["dbt.models.total"] = _fact(sum(layers.values()), source_name, how)
-    facts["dbt.tests.total"] = _fact(sum(test_layers.values()), source_name, how)
+    facts["dbt.tests.total"] = _fact(counts["data"], source_name, how)
+    facts["dbt.tests.schema"] = _fact(counts["schema"], source_name, how)
+    facts["dbt.tests.singular"] = _fact(counts["singular"], source_name, how)
+    facts["dbt.tests.snapshots"] = _fact(counts["snapshots"], source_name, how)
+    facts["dbt.tests.models"] = _fact(counts["models"], source_name, how)
+    facts["dbt.unit_tests"] = _fact(counts["unit"], source_name, how)
+    facts["dbt.snapshots"] = _fact(counts["snapshot_models"], source_name, how)
     facts["dbt.tests.error"] = _fact(errors, source_name, how)
     facts["dbt.tests.warn"] = _fact(warns, source_name, how)
-    facts["dbt.nodes.total"] = _fact(
-        sum(layers.values()) + sum(test_layers.values()), source_name, how
-    )
+    facts["dbt.nodes.total"] = _fact(counts["nodes"], source_name, how)
+    facts["dbt.manifest.total"] = _fact(counts["entries"], source_name, how)
     facts["dbt.sources.total"] = _fact(
         len(
             yaml.safe_load(
@@ -405,6 +481,32 @@ def _collect_count(args: list[str], env: dict[str, str] | None = None) -> int:
     return int(match.group(1))
 
 
+def _collect_dashboard_count() -> int:
+    result = subprocess.run(
+        [
+            os.environ.get("UV", "uv"),
+            "run",
+            "--no-sync",
+            "--with-requirements",
+            "requirements.txt",
+            "pytest",
+            "--collect-only",
+            "-q",
+            "dashboard/tests",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(result.stdout[-2000:] + result.stderr[-2000:])
+    match = re.search(r"(\d+)(?:/\d+)? tests? collected", result.stdout)
+    if not match:
+        raise ValueError(f"could not parse pytest output: {result.stdout[-500:]}")
+    return int(match.group(1))
+
+
 def collect_tests(facts: dict[str, Any], inputs: list[str]) -> None:
     command = "python -m pytest --collect-only -q"
     counts = {
@@ -414,7 +516,8 @@ def collect_tests(facts: dict[str, Any], inputs: list[str]) -> None:
         "smoke": _collect_count(["tests", "-m", "smoke"]),
     }
     airflow_count = _collect_count(["airflow/tests"], {"PYTHONPATH": "airflow"})
-    inputs.extend(["tests", "airflow/tests", "pyproject.toml"])
+    dashboard_count = _collect_dashboard_count()
+    inputs.extend(["tests", "airflow/tests", "dashboard/tests", "pyproject.toml"])
     for name, count in counts.items():
         facts[f"tests.collected.{name}"] = _fact(
             count, command, "parse pytest collect-only totals"
@@ -423,6 +526,12 @@ def collect_tests(facts: dict[str, Any], inputs: list[str]) -> None:
         counts["total"] + airflow_count,
         command,
         "add tests/ and airflow/tests collections",
+    )
+    facts["tests.collected.dashboard"] = _fact(
+        dashboard_count,
+        "uv run --with-requirements requirements.txt pytest --collect-only -q "
+        "dashboard/tests",
+        "parse pytest collect-only totals",
     )
     facts["airflow.tests.total"] = _fact(
         airflow_count,
@@ -434,17 +543,33 @@ def collect_tests(facts: dict[str, Any], inputs: list[str]) -> None:
 def collect_ci(facts: dict[str, Any], inputs: list[str]) -> None:
     ci = ROOT / ".github" / "workflows" / "ci.yml"
     leaks = ROOT / ".github" / "workflows" / "leaks.yml"
+    dashboard_ci = ROOT / ".github" / "workflows" / "dashboard-ci.yml"
     ci_jobs = yaml.safe_load(ci.read_text(encoding="utf-8"))["jobs"]
     leaks_jobs = yaml.safe_load(leaks.read_text(encoding="utf-8"))["jobs"]
+    dashboard_jobs = yaml.safe_load(dashboard_ci.read_text(encoding="utf-8"))["jobs"]
     secret_jobs = [
         name
         for name, body in leaks_jobs.items()
         if "gitleaks" in json.dumps(body).lower()
     ]
-    inputs.extend([_rel(ci), _rel(leaks)])
+    inputs.extend([_rel(ci), _rel(leaks), _rel(dashboard_ci)])
     facts["ci.jobs.total"] = _fact(len(ci_jobs), _rel(ci), "count jobs keys in ci.yml")
+    facts["ci.jobs.dashboard"] = _fact(
+        len(dashboard_jobs),
+        _rel(dashboard_ci),
+        "count jobs keys in dashboard-ci.yml",
+    )
     facts["ci.jobs.secret_scan"] = _fact(
         len(secret_jobs), _rel(leaks), "count gitleaks jobs in leaks.yml"
+    )
+    makefile = ROOT / "Makefile"
+    coverage = re.search(
+        r"^COV_MIN\s*\?=\s*(\d+)", makefile.read_text(encoding="utf-8"), re.MULTILINE
+    )
+    facts["coverage.min"] = _fact(
+        int(coverage.group(1)) if coverage else 0,
+        _rel(makefile),
+        "read the COV_MIN default from the Makefile",
     )
 
 
@@ -569,10 +694,29 @@ def build_facts() -> dict[str, Any]:
     return facts
 
 
+def write_fallback(values: dict[str, Any]) -> None:
+    """Keep the inline index.html fallback equal to facts.json (smoke test)."""
+    html = INDEX.read_text(encoding="utf-8")
+    blob = json.dumps(values, separators=(",", ":"), ensure_ascii=False)
+    updated, count = FALLBACK.subn(
+        lambda m: m.group(1) + blob + m.group(3), html, count=1
+    )
+    if count != 1:
+        raise ValueError(f"expected one site-facts-fallback script in {_rel(INDEX)}")
+    INDEX.write_text(updated, encoding="utf-8")
+
+
 def write_facts() -> dict[str, Any]:
     facts = build_facts()
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(facts, indent=2) + "\n", encoding="utf-8")
+    write_fallback(
+        {
+            key: item["value"]
+            for key, item in facts.items()
+            if not key.startswith("meta.")
+        }
+    )
     return facts
 
 

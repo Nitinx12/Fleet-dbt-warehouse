@@ -239,8 +239,8 @@ flowchart TD
 | Permissions | Top level `contents: read`; `image-build` and `stream-image-build` add `packages: write`. |
 | Concurrency | `ci-<workflow>-<ref>`, cancels in-progress runs. |
 | Python | `setup-uv` with Python 3.12 and cache; `make install` runs `uv sync --frozen`. **TODO:** the image runs Python 3.13, so tests and production use different interpreters. Align both (see section 14). |
-| Jobs | `lint` (10m), `unit-tests` (10m), `coverage` (15m), `contracts` (10m), `dbt-parse` (10m), `airflow-test` (10m), `stream-tests` (15m), `integration` (25m), `image-build` (35m), `stream-image-build` (35m). |
-| Coverage | `coverage` runs `make py-cov COV_MIN=80` against a `postgres:16` service with full git history; measured TOTAL is 84.21% on `scripts` and `utils`. |
+| Jobs | `lint` (15m), `unit-tests` (10m), `coverage` (15m), `contracts` (10m), `dbt-parse` (10m), `airflow-test` (10m), `stream-tests` (15m), `integration` (25m), `image-build` (35m), `stream-image-build` (35m). |
+| Coverage | `coverage` runs `make py-cov COV_MIN=80` against a `postgres:16` service with full git history; measured TOTAL is 84.96% on `scripts` and `utils`. |
 | dbt assets | `dbt-parse` runs `make dbt-parse ENV=ci` followed by `make dbt-asset-keys-check` against `airflow/assets/dbt_asset_keys.json`. |
 | Integration | Service `postgres:16`, `make py-integration`, `make CONFIRM=yes db-init-audit`, `make dbt-deps`, `make load-fixtures ENV=ci`, `make dbt-build ENV=ci` (dbt unit tests are no longer excluded). |
 | Stream tests | `make install` then `make stream-test` in an isolated `uv` environment with the locked `kafka` and `spark` groups; no broker is started. |
@@ -401,7 +401,7 @@ GitHub secrets by environment:
 
 `make deploy CONFIRM=yes` → `bash scripts/deploy.sh deploy`; `make deploy-smoke` → `bash scripts/deploy.sh smoke`.
 
-| Step | Behaviour |
+| Step | Behavior |
 |---|---|
 | Validate | Mode must be `deploy` or `smoke`; require `SSH_PRIVATE_KEY`, `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` and, for deploy, `IMAGE_REF`. |
 | Key handling | `umask 077`, key written to a `mktemp` file, `chmod 600`, trap removes it; SSH uses `BatchMode=yes` and a 15s connect timeout. |

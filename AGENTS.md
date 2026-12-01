@@ -26,6 +26,7 @@ Never write to a layer you do not own. `bronze` is immutable: nothing is fixed b
 - Create or edit `ci.yml`, `cleanup-ci.yml`, `Makefile`, `.sh` scripts, Dockerfile and compose files
 - Add new variables to `.env.example` (placeholders only)
 - Run lint, `pytest`, `dbt parse` and `dbt compile`
+- Run `make docs-check`, `make docs-facts` and `make site-check`
 - Run dbt against `fleet_dev` (targets `dev` or `ci`) with `DBT_SCHEMA_PREFIX` set
 - Use the local Docker stack (`make up`)
 
@@ -53,6 +54,7 @@ Never write to a layer you do not own. `bronze` is immutable: nothing is fixed b
 - Turn off `contract.enforced`, `on_schema_change: fail` or dlt `freeze` in prod
 - Drop schemas that do not start with `ci_pr_`
 - Deploy by the `latest` image tag
+- Write a placeholder or estimated number in a doc, model or comment: every figure comes from a source command (`make docs-check` guards the README)
 
 ## Git
 
@@ -124,7 +126,7 @@ def schema_drift(
 - Large facts are `incremental` with `merge`, a `unique_key` and `on_schema_change: fail`. Use `incremental_lookback_days` (default 14) and support `backfill_start` and `backfill_end`
 - Guard every ratio against zero and every nullable input (MPG, revenue per mile, on-time rate)
 - Thresholds are dbt vars with documented defaults, never literals. All timestamps are UTC
-- Logic that can be wrong gets a dbt unit test named `test_<model>_<behaviour>`: tiny inputs, only the columns that matter
+- Logic that can be wrong gets a dbt unit test named `test_<model>_<behavior>`: tiny inputs, only the columns that matter
 - Facts join to the SCD2 dimension version valid at the event date (`snap_*` via `dim_driver`, `dim_truck`, `dim_customer`)
 - A new `serve: true` mart must not contain a PII-tagged column
 
@@ -183,4 +185,4 @@ def schema_drift(
 
 ## Done means
 
-`make lint-fast`, `make py-test` and `make contracts-check` pass locally, and CI is green (`lint`, `unit-tests`, `dbt-ci`, `smoke`, `image-build`). New behaviour has a test, new or changed models meet the definition of done in `ARCHITECTURE.md` §19.2, `CHANGELOG.md` and docs are updated, and the PR description says what changed and why.
+`make lint-fast`, `make py-test`, `make docs-check` and `make contracts-check` pass locally, and CI is green (`lint`, `unit-tests`, `dbt-ci`, `smoke`, `image-build`). New behavior has a test, new or changed models meet the definition of done in `ARCHITECTURE.md` §19.2, `CHANGELOG.md` and docs are updated, and the PR description says what changed and why.

@@ -42,7 +42,7 @@ flowchart LR
     MA -.-> CTRL
 ```
 
-| Colour | Layer | Writer |
+| Color | Layer | Writer |
 |---|---|---|
 | Blue (`#e3f2fd`) | Source | MySQL and MongoDB |
 | Orange (`#fff3e0`) | Bronze | `scripts/ingestion.py`, `scripts/load_fixtures.py` |
@@ -85,7 +85,7 @@ flowchart LR
 | `fuel_purchases.fuel_card_number` | Masked to the last four digits. |
 | `safety_incidents.description` | Excluded from gold and published marts. |
 
-## Replay and failure behaviour
+## Replay and failure behavior
 
 - Ingestion upserts on contract primary keys and advances watermarks only after a successful write and reconciliation.
 - Silver and facts reprocess a lookback window keyed on load timestamps; rerunning the same input is safe.
@@ -95,7 +95,7 @@ flowchart LR
 
 ## Current state and gaps
 
-All 28 dbt models enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and every relationships test is error severity. The manifest has 402 nodes with 0 warn, including 357 schema tests (138 silver, 168 gold, 51 marts), 367 data tests and 4 unit tests. Watchdog and opt-in stale-batch cleanup are implemented; dbt run tasks publish manifest-keyed assets.
+All 28 dbt models enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and every relationships test is error severity. The manifest has 402 entries (398 nodes + 4 unit tests) with 0 warn, including 366 schema tests (138 silver, 168 gold, 51 marts, 9 snapshots), 367 data tests and 4 unit tests. Watchdog and opt-in stale-batch cleanup are implemented; dbt run tasks publish manifest-keyed assets.
 
 Remaining gaps:
 

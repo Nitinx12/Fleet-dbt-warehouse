@@ -50,7 +50,7 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
@@ -61,6 +61,8 @@ jobs:
         run: make install
       - name: Run Ruff
         run: make lint-fast
+      - name: Check documentation numbers
+        run: make docs-check
       - name: Check site numbers
         run: make site-browser-smoke
 
