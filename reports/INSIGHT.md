@@ -111,7 +111,7 @@
 
 ## Methodology
 - **Tables:** `dim_date`, `dim_customers`, `dim_drivers`, `dim_trucks`, `dim_facilities`, `dim_routes`, `fct_loads`, `fct_trips`, `fct_delivery_events`, `fct_fuel_purchases`, `fct_maintenance`, `fct_safety_incidents` (gold schema); `audit.stream_health`, `realtime.delivery_events_raw`, `realtime.facility_service_window`, `realtime.detention_alert`, `control.stream` (speed layer).
-- **Date range (TODO):** no report script currently emits a date-range finding; load dates in the extracts are 2022-01-01 to 2024-12-31 (`fct_loads` joined to `dim_date`).
+- **Date range:** no report script emits a date-range finding; load dates in the extracts run 2022-01-01 to 2024-12-31 (`fct_loads` joined to `dim_date`, the same window recorded in the [finding notes](../docs/FINDING.md)).
 - **Aggregation:** all aggregations are SQL in Postgres; only the aggregated results are used in pandas for plotting and layout.
 - **Filters/caveats:** Unknown dimension members (`*-1`) excluded where they would distort labels. High-volume facility/state thresholds used in scripts (>=100 events/purchases). Detention cost estimated at $75/hour. Maintenance 3-5 year band has 1 truck / 32 events and should not be over-interpreted. No DB writes; scripts emit PNGs and findings JSON only.
 - **Streaming section:** reads append-only `audit.stream_health` (JOB + WATCHDOG) and current `realtime.*` state after a local Kafka replay; does not query Kafka directly and does not write to the stream tables.

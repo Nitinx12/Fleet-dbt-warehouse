@@ -18,8 +18,12 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Changed
 
-- Consolidated the gold layer from 13 models (7 dimensions, 6 facts) to 9 models (6 dimensions, 3 facts): `dim_equipment` replaces `dim_trucks`/`dim_trailers`, `fct_shipments` replaces `fct_loads`/`fct_trips`, and `fct_fleet_events` replaces the fuel, maintenance and safety facts. All marts and reconciliation checks read the consolidated models with unchanged mart contracts; asset keys, docs and test counts now reflect 28 models, 357 schema tests and 367 data tests.
-- `fct_shipments` now aggregates multiple trips per load: trip measures are summed, the latest trip supplies dimensions and status, `trip_id` is NULL for multi-trip loads, and non-additive rates are derived from totals. The contract, a new unit test, and the docs now describe this grain; the manifest has 402 nodes with 4 unit tests.
+- The root README now puts "Project at a glance" and "Data quality and testing" directly after "Highlights", so a reader sees what the project does and how it is guarded before the architecture walkthrough.
+- `airflow/dags/fleet_dbt_daliy.py` was renamed to `fleet_dbt_daily.py`; the DAG id `fleet_daily_load` and its schedule are unchanged, and the DAG-structure tests follow the new filename.
+- Documentation is unified on US English (`license`, `behavior`, `color`); test module filenames and the unit-test naming convention keep the spelling they were created with.
+- Stale figures were refreshed from the measured commands: 203 root tests, 247 Python/Airflow tests combined, 84.96% `make py-cov` coverage and 402 manifest entries.
+- Consolidated the gold layer from 13 models (7 dimensions, 6 facts) to 9 models (6 dimensions, 3 facts): `dim_equipment` replaces `dim_trucks`/`dim_trailers`, `fct_shipments` replaces `fct_loads`/`fct_trips`, and `fct_fleet_events` replaces the fuel, maintenance and safety facts. All marts and reconciliation checks read the consolidated models with unchanged mart contracts; asset keys, docs and test counts now reflect 28 models, 366 schema tests and 367 data tests.
+- `fct_shipments` now aggregates multiple trips per load: trip measures are summed, the latest trip supplies dimensions and status, `trip_id` is NULL for multi-trip loads, and non-additive rates are derived from totals. The contract, a new unit test, and the docs now describe this grain; the manifest has 402 manifest entries (398 nodes + 4 unit tests).
 - All 28 dbt models now enforce contracts, mart columns declare `data_type`, incremental models use `on_schema_change: fail`, and all relationships tests are error severity; 4 unit tests and 3 snapshots were added without rewiring mart grain.
 - CI now enforces `COV_MIN=80` in a dedicated `coverage` job with a throwaway Postgres service, checks committed dbt asset keys after `dbt-parse`, and builds dbt unit tests instead of excluding them.
 - Airflow dbt run tasks publish manifest-keyed assets; `fleet_batch_cleanup` fails stale batches only when `FLEET_STALE_CLEANUP_ENABLED=true` (default `false`, max age 6 hours). The weekly report DAG remains a skeleton.
@@ -42,6 +46,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Added
 
+- `make docs-check` and `make docs-facts`: `scripts/check_doc_facts.py` regenerates the README's `glance` and `quality` regions from `site/facts.json`, then fails on stale counts, placeholder values next to a TODO marker, or a broken relative Markdown link. It is guarded by `tests/unit/test_doc_facts.py`, runs in `make verify`, and runs in the CI `lint` job.
+- Negative-path streaming validation tests in `kafka/tests/unit/test_validate.py`: missing payload, malformed and non-object JSON, missing or wrong-typed required fields, unknown fields, the DLQ payload shape and deterministic fault injection; `make stream-test` collects 69 tests.
 - Read-only Streamlit/Plotly dashboard under `dashboard/`: allowlisted views in `contracts/views.yml`, fail-closed reader and contract guard, pure status/trust-score logic, a Control > Batch state page, demo fixtures and AppTest smoke coverage; `make dashboard` and `make dashboard-test` were added.
 - `sql/scripts/09_dashboard_views.sql`: `dashboard_ro` role, explicit grants on four aggregate views and `control.v_batch_current`; applied by `make db-init` and `make db-init-audit`.
 - `make py-cov`, `py-cov-report`, `dbt-asset-keys`, `dbt-asset-keys-check`, `dbt-unit` and `pipeline-stats`; pytest-cov reports 84.21% coverage on `scripts` and `utils`.

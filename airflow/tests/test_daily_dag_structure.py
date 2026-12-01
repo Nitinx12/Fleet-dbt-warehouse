@@ -10,7 +10,7 @@ import pytest
 from helpers.scripts.dbt_assets import load_asset_keys
 
 ROOT = Path(__file__).resolve().parents[1]
-DAG_FILE = ROOT / "dags" / "fleet_dbt_daliy.py"
+DAG_FILE = ROOT / "dags" / "fleet_dbt_daily.py"
 
 
 def _dag():

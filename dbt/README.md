@@ -58,4 +58,4 @@ make dbt-docs ENV=dev
 
 `ci` prefixes schemas with `DBT_SCHEMA_PREFIX` in `fleet_dev`. Outside CI, custom schemas resolve verbatim (`silver`, `gold`, `marts`); `DBT_DEV_SCHEMA` only applies to nodes without a custom schema, so use a throwaway `PG_DBNAME` for local experiments. `prod` requires `ENV=prod CONFIRM=yes` and explicit approval. Full refresh/backfills require `CONFIRM=yes`.
 
-The parsed manifest has 28 models, 402 nodes with 0 warn (357 schema tests split 138 silver / 168 gold / 51 marts, 367 data tests and 4 unit tests), and 3 snapshots. See the [dbt guide](../docs/DBT.md) for macros, variables, gotchas and the CI fixture flow.
+The parsed manifest has 28 models, 402 manifest entries (398 nodes + 4 unit tests) with 0 warn (366 schema tests split 138 silver / 168 gold / 51 marts / 9 snapshots, 367 data tests and 4 unit tests), and 3 snapshots. See the [dbt guide](../docs/DBT.md) for macros, variables, gotchas and the CI fixture flow.

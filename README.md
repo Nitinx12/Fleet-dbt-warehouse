@@ -6,7 +6,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 
 <p align="center">
   <a href="https://github.com/Nitinx12/Fleet-dbt-warehouse/actions/workflows/ci.yml"><img src="https://github.com/Nitinx12/Fleet-dbt-warehouse/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue.svg" alt="Licence: MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://github.com/Nitinx12/Fleet-dbt-warehouse/commits/main"><img src="https://img.shields.io/github/last-commit/Nitinx12/Fleet-dbt-warehouse.svg" alt="Last commit"></a>
   <a href="https://github.com/Nitinx12/Fleet-dbt-warehouse/issues"><img src="https://img.shields.io/github/issues/Nitinx12/Fleet-dbt-warehouse.svg" alt="Open issues"></a>
   <a href="https://github.com/Nitinx12/Fleet-dbt-warehouse"><img src="https://img.shields.io/github/repo-size/Nitinx12/Fleet-dbt-warehouse.svg" alt="Repo size"></a>
@@ -51,11 +51,32 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 
 - 12 source tables (9 MySQL, 3 MongoDB) feed 28 dbt models: 12 silver, 9 gold and 7 marts.
 - 5 approved marts publish to Databricks; `mart_driver_scorecard_monthly` is excluded because it carries a driver display name.
-- 357 dbt schema tests (367 data tests) and 233 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
+- 366 schema tests (the generic tests declared in YAML) plus 1 singular SQL test make 367 data tests (every dbt test in the manifest), all at 0 warn, packed into 402 manifest entries (398 manifest nodes plus 4 dbt unit tests, which run model SQL against tiny fixed inputs); 247 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
 - `fleet_daily_load` runs at `0 2 * * *` in `Asia/Kolkata`, with batches and watermarks in `control.*` and `audit.*`.
-- PII is reduced early: licence numbers hashed, dates of birth banded, fuel cards masked, one driver mart excluded.
+- PII is reduced early: license numbers hashed, dates of birth banded, fuel cards masked, one driver mart excluded.
 - The opt-in Kafka/Spark speed layer writes only `realtime.*` and `audit.stream_health`.
 - A read-only Streamlit/Plotly dashboard renders `control.v_batch_current` with freshness SLAs and trust scores; `DASHBOARD_DEMO=1 make dashboard` boots it from fixtures.
+
+## Project at a glance
+
+<!-- facts:start:glance -->
+| Metric | Value | Source |
+|---|---|---|
+| Source tables / collections | 12 (9 MySQL, 3 MongoDB) | `contracts/sources/*.yml` |
+| dbt models | 28 (12 silver, 9 gold, 7 marts) | `dbt/target/manifest.json` |
+| dbt tests | 367 data tests (366 schema + 1 singular), 402 manifest entries (398 nodes + 4 unit tests), 0 warn | `dbt/target/manifest.json` |
+| dbt snapshots / unit tests | 3 snapshots, 4 unit tests | `dbt/target/manifest.json` |
+| Published marts | 5 of 6 `mart_*` models | `scripts/publish_marts.py` |
+| Python/Airflow tests | 247 collected (203 + 44) | pytest collection |
+| Dashboard tests | 71 | `make dashboard-test` |
+| CI jobs | 10, plus 1 dashboard job and 1 secret-scan job | `.github/workflows/` |
+<!-- facts:end -->
+
+## Data quality and testing
+
+<!-- facts:start:quality -->
+Schema tests are the generic tests declared in YAML; data tests are every dbt test in the manifest, that is the schema tests plus the 1 singular SQL test. 367 dbt tests split 138 silver, 168 gold and 51 marts, plus 9 snapshot tests and 1 singular test, inside 402 manifest entries (398 nodes + 4 unit tests) at 0 warn severity; all contracts are enforced and all relationships are error severity. Python has 203 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 10 jobs plus Gitleaks. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
+<!-- facts:end -->
 
 ## Architecture
 
@@ -133,14 +154,14 @@ flowchart TD
 
 The batch path above is the governed warehouse. Two observers run alongside it: the opt-in Kafka/Spark speed layer writes only `realtime.*` plus append-only health rows, and the Streamlit site reads only three `audit` views. A separate [dashboard](dashboard/README.md) reads allowlisted `control` views through a read-only role. None of them gates the daily batch. See the [Kafka runbook](kafka/README.md) and [architecture section 8](ARCHITECTURE.md#8-streamlit-project-site).
 
-### Layer colours
+### Layer colors
 
-| Colour | Class | Used for |
+| Color | Class | Used for |
 |---|---|---|
 | blue | `src` | MySQL and MongoDB sources |
 | orange | `bronze` | Landed tables and ingestion |
 | purple | `silver` | Silver models |
-| green | `gold` | Seven dimensions, including `dim_date`, and six facts |
+| green | `gold` | Six dimensions, including `dim_date`, and three facts |
 | teal | `mart` | Six BI marts, one reconciliation model and the publisher |
 | amber | `bi` | Databricks Delta copy |
 | pink | `ctrl` | Control, audit and excluded PII paths |
@@ -190,23 +211,7 @@ flowchart TD
   ANY -.-> FAIL
 ```
 
-DAG file: `airflow/dags/fleet_dbt_daliy.py`. Schedule: `0 2 * * *` in `Asia/Kolkata`; `catchup=False`, `max_active_runs=1`, 6-hour timeout. Ingest: 2 retries, 5–30 minute backoff, 45-minute timeout, pools `mysql_pool`/`mongo_pool`; dbt: no retries; publish: 1 retry after 10 minutes, 90-minute timeout. `on_dag_failure` closes the batch as `FAILED` and sends one redacted alert; the database trigger emits `pg_notify`.
-
-## Project at a glance
-
-| Metric | Value | Source |
-|---|---|---|
-| Source tables / collections | 12 (9 MySQL, 3 MongoDB) | `contracts/sources/*.yml` |
-| dbt models | 28 (12 silver, 9 gold, 7 marts) | `dbt/target/manifest.json` |
-| dbt tests | 357 schema tests, 367 data tests total (402 manifest nodes, 0 warn), including 4 unit tests | `dbt/target/manifest.json` |
-| Published marts | 5 | `scripts/publish_marts.py` |
-| Python/Airflow tests | 233 collected (189 + 44) | pytest collection |
-| Dashboard tests | 26 (registry, guard, trust score, AppTest smoke) | `make dashboard-test` |
-| CI jobs | 10, plus 1 secret-scan job | `.github/workflows/` |
-
-## Data quality and testing
-
-357 dbt schema tests split 138 silver, 168 gold and 51 marts, expanded to 401 manifest nodes with 0 warn; 367 data tests, 3 dbt unit tests and 3 snapshots are committed, all contracts are enforced and all relationships are error severity. Python has 189 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 10 jobs plus Gitleaks. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
+DAG file: `airflow/dags/fleet_dbt_daily.py`. Schedule: `0 2 * * *` in `Asia/Kolkata`; `catchup=False`, `max_active_runs=1`, 6-hour timeout. Ingest: 2 retries, 5–30 minute backoff, 45-minute timeout, pools `mysql_pool`/`mongo_pool`; dbt: no retries; publish: 1 retry after 10 minutes, 90-minute timeout. `on_dag_failure` closes the batch as `FAILED` and sends one redacted alert; the database trigger emits `pg_notify`.
 
 ## Key design decisions
 
@@ -307,7 +312,7 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 ├── utils/                                  # shared plumbing: config, connections, audit, logger
 │
 ├── dbt/                                    # transformation layer
-│   ├── models/                             # bronze sources, silver (12), gold (13), marts (7)
+│   ├── models/                             # silver (12), gold (9), marts (7)
 │   ├── macros/                             # cleaning, incremental, gold and mart helpers
 │   └── tests/generic/silver/               # project-specific generic tests
 │
@@ -316,7 +321,7 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 │   └── metadata/                           # read-only inspection queries
 │
 ├── airflow/                                # orchestration stack (Dockerfile, compose, README)
-│   ├── dags/                               # fleet_dbt_daliy, fleet_report_weekly, fleet_watchdog
+│   ├── dags/                               # fleet_dbt_daily, fleet_report_weekly, fleet_watchdog
 │   ├── helpers/                            # preflight, callbacks, notify, templates
 │   └── tests/                              # DAG unit tests
 │
@@ -400,7 +405,7 @@ make clean                                                      # remove caches 
 
 </details>
 
-## Author, contact and licence
+## Author, contact and license
 
 Nitin — [GitHub @Nitinx12](https://github.com/Nitinx12) · nitin321x@gmail.com
 

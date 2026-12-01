@@ -55,7 +55,7 @@ tables.
 | Layer | Models | Materialisation | Responsibility |
 |---|---:|---|---|
 | `silver` | 12 | Incremental, `delete+insert` | Rename, cast, dedupe, validate and normalise one bronze table per model. Use `bronze_incremental_filter()` and `silver_lookback_hours`. |
-| `gold` | 13 | Dimensions are tables; facts are incremental `delete+insert` | Business keys, Unknown members, SCD1 dimensions, facts, PII hashing/masking and watermarks. Facts use `gold_watermark()` with `gold_lookback_hours`. |
+| `gold` | 9 | Dimensions are tables; facts are incremental `delete+insert` | Business keys, Unknown members, SCD1 dimensions, facts, PII hashing/masking and watermarks. Facts use `gold_watermark()` with `gold_lookback_hours`. |
 | `snapshots` | 3 | `check` strategy snapshots | Customer, driver and truck history for future SCD2 work; not referenced by facts or marts. |
 | `marts` | 7 | 6 incremental marts plus one table model | Denormalised BI grains with `mart_key`, additive measures, guarded ratios and `mart_watermark()`. Only approved non-PII marts are published to Databricks. |
 
@@ -147,8 +147,9 @@ Production commands additionally require `ENV=prod CONFIRM=yes`.
 
 ## Current state and gotchas
 
-- The parsed manifest has 12 sources, 28 models and 402 manifest nodes with 0 warn.
-  It includes 357 schema tests (138 silver, 168 gold, 51 marts), 367 data tests and 4 unit tests.
+- The parsed manifest has 12 sources, 28 models and 402 manifest entries (398 nodes +
+  4 unit tests) with 0 warn. It includes 366 schema tests (138 silver, 168 gold,
+  51 marts, 9 snapshots), 367 data tests and 4 unit tests.
 - All 28 models enforce contracts, mart columns declare `data_type` explicitly,
   incremental models use `on_schema_change: fail`, and all relationships tests
   are error severity.

@@ -7,12 +7,19 @@ formats:
   dbt.models.gold: count
   dbt.models.marts: count
   dbt.tests.total: count
+  dbt.tests.schema: count
+  dbt.tests.singular: count
+  dbt.tests.snapshots: count
+  dbt.tests.models: count
   dbt.tests.silver: count
   dbt.tests.gold: count
   dbt.tests.marts: count
   dbt.tests.error: count
   dbt.tests.warn: count
   dbt.nodes.total: count
+  dbt.manifest.total: count
+  dbt.unit_tests: count
+  dbt.snapshots: count
   dbt.sources.total: count
   dbt.gold.dims: count
   dbt.gold.facts: count
@@ -37,12 +44,15 @@ formats:
   publish.marts.total: count
   publish.marts.count: count
   ci.jobs.total: count
+  ci.jobs.dashboard: count
   ci.jobs.secret_scan: count
+  coverage.min: count
   tests.collected.total: count
   tests.collected.unit: count
   tests.collected.integration: count
   tests.collected.smoke: count
   tests.collected.combined: count
+  tests.collected.dashboard: count
   airflow.tests.total: count
   report.delivery.detention_cost_per_hour_usd: usd_int
   report.delivery.events: count

@@ -82,7 +82,7 @@ STATUS_LABELS = {
     "replay": "● REPLAY",
     "paused": "■ PAUSED",
 }
-# Colour is never the only signal: every status keeps its glyph and its word.
+# Color is never the only signal: every status keeps its glyph and its word.
 STATUS_GLYPHS = {
     "ok": "✔",
     "warn": "▲",

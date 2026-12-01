@@ -137,7 +137,7 @@ airflow/
 ├── assets/
 │   └── dbt_asset_keys.json         # committed manifest-keyed dbt asset outlets
 ├── dags/
-│   ├── fleet_dbt_daliy.py          # fleet_daily_load: ingest -> dbt -> publish
+│   ├── fleet_dbt_daily.py           # fleet_daily_load: ingest -> dbt -> publish
 │   ├── fleet_batch_cleanup.py      # opt-in stale-batch cleanup
 │   ├── fleet_report_weekly.py      # fleet_report_weekly (skeleton)
 │   └── fleet_watchdog.py           # fleet_watchdog (stream health probe)
@@ -441,7 +441,7 @@ PYTHONPATH=airflow uv run --no-sync pytest airflow/tests
 
 `PYTHONPATH=airflow` is required outside the image so `helpers.*` imports
 resolve; inside the containers the full path is set by the `Dockerfile`. The
-root suite collects 189 tests, so the combined Python/Airflow total is 233.
+root suite collects 203 tests, so the combined Python/Airflow total is 247.
 
 ---
 

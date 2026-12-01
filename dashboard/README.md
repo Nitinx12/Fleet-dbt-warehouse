@@ -26,9 +26,9 @@ A read-only Streamlit + Plotly dashboard for pipeline health. It reads only allo
 
 ## Design system
 
-- **Tokens**: `helpers/theme.py` is the only source of colour, type scale and spacing. Both dark and light sets are tested for contrast; pages use token names, never raw hex.
-- **Typography**: self-hosted Inter for UI and JetBrains Mono for numbers, under `assets/fonts/` with OFL licences. `helpers/style.py` injects one stylesheet with base64 font faces; `.streamlit/config.toml` sets the matching Streamlit theme.
-- **Status**: colour + text/icon label (`✔ OK`, `▲ WARN`, `✖ FAIL`, `– N/A`); never colour alone. A pulsing dot appears only for a real LIVE state and respects `prefers-reduced-motion`.
+- **Tokens**: `helpers/theme.py` is the only source of color, type scale and spacing. Both dark and light sets are tested for contrast; pages use token names, never raw hex.
+- **Typography**: self-hosted Inter for UI and JetBrains Mono for numbers, under `assets/fonts/` with OFL licenses. `helpers/style.py` injects one stylesheet with base64 font faces; `.streamlit/config.toml` sets the matching Streamlit theme.
+- **Status**: color + text/icon label (`✔ OK`, `▲ WARN`, `✖ FAIL`, `– N/A`); never color alone. A pulsing dot appears only for a real LIVE state and respects `prefers-reduced-motion`.
 - **Components**: `helpers/components.py` owns the header bar, status pill, section card, empty/error states, skeleton loader and activity feed; `components/kpi.py` owns the shared KPI grid, card, delta chip and inline trend. Every data-derived HTML value is escaped.
 - **Charts**: Plotly template `fleet` uses a transparent background, light gridlines, top legend, no mode bar, 320/240 primary/secondary heights, 56 px KPI sparklines with zero baselines, three-point trend gates, labelled threshold lines, rounded bars and latest-point markers. No pies, donuts or gauges.
 - **Filters**: sidebar filters in `helpers/filters.py`; applied to DataFrames after read. Only rendered when the column exists. State is mirrored to `st.query_params`; Reset filters clears page-prefixed keys.

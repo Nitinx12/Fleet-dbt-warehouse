@@ -553,10 +553,10 @@ models:
         description: "TRUE when the driver employment status is Active."
         data_type: boolean
       - name: cdl_class
-        description: "Driver commercial licence class, Unknown when missing."
+        description: "Driver commercial license class, Unknown when missing."
         data_type: text
       - name: license_state
-        description: "US state code of the driver's licence."
+        description: "US state code of the driver's license."
         data_type: text
       - name: age_band
         description: "Driver age band, Unknown when missing."

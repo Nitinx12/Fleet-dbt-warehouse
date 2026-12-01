@@ -42,11 +42,11 @@ Actions” below.
 
 ## Python suite — `tests/`
 
-`make py-test` runs pytest from the repo root. Current collection is 189 tests
+`make py-test` runs pytest from the repo root. Current collection is 203 tests
 across `unit`, `integration` and `smoke`. Markers are declared in
 `pyproject.toml` and applied automatically from the folder by `tests/conftest.py`.
 `make py-cov` uses pytest-cov on `scripts` and `utils` with `COV_MIN=80` and
-reports a measured TOTAL of 84.21%; `make py-cov-report` skips the gate.
+reports a measured TOTAL of 84.96%; `make py-cov-report` skips the gate.
 
 ```text
 tests/
@@ -73,7 +73,7 @@ database with `WITH (FORCE)`. Integration tests skip when Postgres is unreachabl
 | `unit/test_load_fixtures.py` | Fixture type mapping, fail-closed guard and source-spec construction. |
 | `unit/test_pipeline_stats.py` | Read-only stats queries, bound values, rendering and the production guard. |
 | `unit/test_publish_marts.py` | PII exclusion, Databricks type mapping, SQL escaping, batching, char budgets and handled HTTP errors. |
-| `unit/test_publish_marts_behaviour.py` | Publisher snapshot, MERGE, rollback, batch and audit behaviour with fakes. |
+| `unit/test_publish_marts_behaviour.py` | Publisher snapshot, MERGE, rollback, batch and audit behavior with fakes. |
 | `unit/test_run_notebooks.py` | Missing data directories before a kernel starts. |
 | `unit/test_site_numbers.py` | Fact formats, whole-value bindings, audit view parsing and injected drift. |
 | `unit/test_stream_scripts.py` | Stream launcher guards, UTC defaults and batch context forwarding. |
@@ -91,7 +91,7 @@ database with `WITH (FORCE)`. Integration tests skip when Postgres is unreachabl
 
 ## Dashboard suite — `dashboard/tests/`
 
-`make dashboard-test` overlays repo-root `requirements.txt` and runs 26 isolated
+`make dashboard-test` overlays repo-root `requirements.txt` and runs 71 isolated
 tests outside the root `testpaths`. The suite covers the view allowlist, fail-closed
 contract guard, pure status/trust-score rules and two AppTest boots of the
 navigation shell in demo mode (with and without a page selected). No database,
@@ -113,7 +113,7 @@ with the stream stack running.
 `make airflow-test` runs the DAG and orchestration files with
 `PYTHONPATH=airflow`. Some DAG tests require the Airflow Task SDK installed in
 the Airflow image, not in the local venv. Direct collection finds 44 tests;
-combined with the root suite this is 233 collected Python tests.
+combined with the root suite this is 247 collected Python tests.
 `airflow/tests/test_run_dbt.py` exists but is not in the Make target; running
 `PYTHONPATH=airflow pytest airflow/tests` collects all 44.
 
@@ -138,8 +138,8 @@ combined with the root suite this is 233 collected Python tests.
 ## dbt tests — `dbt/`
 
 The parsed manifest has 12 sources and 28 models. It contains 367 data tests
-(138 silver, 168 gold, 51 marts, 9 snapshots, 1 singular), 401 manifest nodes at 0 warn
-severity, and 3 dbt unit tests. All 28 models enforce contracts, mart columns declare `data_type`,
+(138 silver, 168 gold, 51 marts, 9 snapshots, 1 singular), 402 manifest entries
+(398 nodes + 4 unit tests) at 0 warn severity, and 4 dbt unit tests. All 28 models enforce contracts, mart columns declare `data_type`,
 incremental models use `on_schema_change: fail`, and every relationships test is
 error severity.
 
@@ -151,7 +151,7 @@ error severity.
 | `snapshots` | 9 | `unique` and `not_null` on snapshot surrogate keys. |
 | `singular` | 1 | `marts_reconcile_to_facts` mart/fact mismatch check. |
 
-Project-specific generic tests live in `dbt/tests/generic/silver/`. Three unit
+Project-specific generic tests live in `dbt/tests/generic/silver/`. Four unit
 tests and three snapshots (`snap_customers`, `snap_drivers`, `snap_trucks`) are
 committed; snapshots capture history but facts and marts still use current-state
 SCD1 dimensions. `assert_marts_reconcile_to_facts` is a table model that returns
@@ -220,7 +220,7 @@ plus a `-stream` suffix, run in-image smoke checks and push
 `leaks.yml` runs Gitleaks over the full history on pull requests, pushes to
 `main`, a weekly schedule and manual dispatch. It downloads a checksum-verified
 binary and uses `.gitleaks.toml`, which extends the default rules with narrow
-allowlists for documented placeholders. No Gitleaks licence secret is required.
+allowlists for documented placeholders. No Gitleaks license secret is required.
 
 `deploy.yml` runs on successful CI completion for `main` and deploys staging,
 then runs read-only smoke checks. Production uses `workflow_dispatch` with a
