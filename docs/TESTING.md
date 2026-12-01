@@ -89,6 +89,27 @@ database with `WITH (FORCE)`. Integration tests skip when Postgres is unreachabl
 | `smoke/test_imports.py` | Production modules import cleanly. |
 | `smoke/test_makefile.py` | `help`, `verify`, `contracts-check`, notebook and Airflow targets, plus destructive-target confirmation guards. |
 
+## Source generator suite — `generators/tests/`
+
+`make py-test` collects `generators/tests` (`testpaths` includes it). Markers
+`unit` / `integration`; folders add the marker (`generators/tests/conftest.py`).
+**unit** = no database, no network. **integration** = a throwaway MySQL/Mongo
+scratch database, **never** shared dev data; skipped unless `GEN_RUN_INTEGRATION=1`
+with a reachable throwaway DB. Run unit only with `uv run pytest generators/tests -m unit`.
+A new `.env` is not required for unit tests (placeholder env is injected).
+
+| Area | Coverage |
+|---|---|
+| `core` | seeded `random.Random`, next-id-from-MAX + format, watermark-safe dates (`MAX(cursor)+1 day`, only `late_arriving` backwards), fake names/values, change records. |
+| `config.settings` | all `GEN_*`, `SCALES`, `Missing required environment variables`, `must be one of`, `must be an integer`, `GEN_ALLOW_WRITE` default `0`. |
+| `config.guards` | `GEN_ALLOW_WRITE=1`, host allow-list (mysql/mongo/postgres incl. Mongo multi-host + credential-free), `GEN_MAX_DELETE_PCT`, `bulk_delete` flag, exact messages. |
+| `scenarios` | `daily` plan without a DB (volumes, ids, references, `MAX(cursor)+1`, no cursor move on status update, delete-limit, determinism); `late_arriving`/`bad_data`/`bulk_delete`. |
+| `manifest` | models + writer, JSON, applied-so-far on partial failure, no secrets. |
+| `connections`/`sources` | parameterized; `unit` no DB; `integration` throwaway. |
+
+Generator integration tests are separate from root `tests/integration` (which use
+throwaway `fleet_it_*` Postgres). No real PII; sensitive values are obviously fake.
+
 ## Dashboard suite — `dashboard/tests/`
 
 `make dashboard-test` overlays repo-root `requirements.txt` and runs 71 isolated

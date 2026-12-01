@@ -46,6 +46,9 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Added
 
+- **Source generator** (`generators/`): a guarded, seeded generator that inserts/updates/deletes rows in the MySQL and MongoDB source databases (local/dev only), then the normal `make ingest` + `make dbt-build ENV=dev` pipeline runs; each run writes a manifest of exactly what changed; a separate read-only `verify` tool reports PASS/FAIL per check plus separated **pipeline findings**. Adds `make sim-cycle`, `make sim-generate`, `make sim-verify` (never `publish-marts`). Renamed misspelled `generators/secenarios/` to `generators/scenarios/`. Requires `GEN_ALLOW_WRITE=1` + `GEN_ALLOWED_HOSTS` + `GEN_MAX_DELETE_PCT`; `GEN_ALLOW_WRITE` ships `0`. No new dependencies.
+- Pytest `testpaths` now also collects `generators/tests` (`unit`/`integration` markers; integration needs a throwaway DB).
+
 - `make docs-check` and `make docs-facts`: `scripts/check_doc_facts.py` regenerates the README's `glance` and `quality` regions from `site/facts.json`, then fails on stale counts, placeholder values next to a TODO marker, or a broken relative Markdown link. It is guarded by `tests/unit/test_doc_facts.py`, runs in `make verify`, and runs in the CI `lint` job.
 - Negative-path streaming validation tests in `kafka/tests/unit/test_validate.py`: missing payload, malformed and non-object JSON, missing or wrong-typed required fields, unknown fields, the DLQ payload shape and deterministic fault injection; `make stream-test` collects 69 tests.
 - Read-only Streamlit/Plotly dashboard under `dashboard/`: allowlisted views in `contracts/views.yml`, fail-closed reader and contract guard, pure status/trust-score logic, a Control > Batch state page, demo fixtures and AppTest smoke coverage; `make dashboard` and `make dashboard-test` were added.
