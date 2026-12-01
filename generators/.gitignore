@@ -1,0 +1,10 @@
+# Only generated output is ignored; the backup/ package and out/ sources stay tracked.
+/out/
+/output/
+backup/*.sql
+backup/*.bson
+backup/*.json
+backup/*.tar
+backup/*.tgz
+backup/*.gz
+__pycache__/
