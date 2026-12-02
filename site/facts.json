@@ -482,7 +482,7 @@
     "how": "parse SELECT aliases of the audit view"
   },
   "meta.inputs_digest": {
-    "value": "b7f594d76511b17b890160fe805e5b156f86347b20c5f5eefb48d8358f370e0e",
+    "value": "0bad9a91fa2502c6ae8ab276d7b71aac434ac5cdc75bd28db6129c1fcd0c4a61",
     "source": "site/scripts/site_facts.py",
     "how": "hash tracked bytes of every declared input"
   },
