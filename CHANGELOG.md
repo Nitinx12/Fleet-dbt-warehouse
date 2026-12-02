@@ -35,6 +35,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Fixed
 
+- The source generator now floors every new incremental cursor at the control watermark (`max(MAX(cursor), watermark)+1 day`), so a source that was restored behind an advanced watermark no longer strands rows that the strict `>` extraction bound skips; `execute()` applies inserts in foreign-key order so a partial failure cannot orphan a source row, and `bulk_delete` refuses tables that other rows reference.
 - The coverage gate moved out of `unit-tests` into a `coverage` job that runs `make py-cov COV_MIN=80` against a throwaway Postgres service with full git history, so the smoke reachability check and the site freshness check no longer fail it.
 - Regenerated `site/facts.json` after `scripts/publish_marts.py` changed and refreshed the CI job count to 10 in `index.html`, `README.md` and the docs.
 - Fixed the dashboard header crash from a non-numeric column spec and completed the shared KPI markup, styles and smoke coverage for the new data-as-of chips, trends, deltas and stale banner.
@@ -45,6 +46,9 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - Made the KPI change-marker test independent of `DASHBOARD_DEMO`, which is intentionally enabled in the dashboard CI workflow.
 
 ### Added
+
+- **Source generator** (`generators/`): a guarded, seeded generator that inserts/updates/deletes rows in the MySQL and MongoDB source databases (local/dev only), then the normal `make ingest` + `make dbt-build ENV=dev` pipeline runs; each run writes a manifest of exactly what changed; a separate read-only `verify` tool reports PASS/FAIL per check plus separated **pipeline findings**. Adds `make sim-cycle`, `make sim-generate`, `make sim-verify` (never `publish-marts`). Renamed misspelled `generators/secenarios/` to `generators/scenarios/`. Requires `GEN_ALLOW_WRITE=1` + `GEN_ALLOWED_HOSTS` + `GEN_MAX_DELETE_PCT`; `GEN_ALLOW_WRITE` ships `0`. No new dependencies.
+- Pytest `testpaths` now also collects `generators/tests` (`unit`/`integration` markers; integration needs a throwaway DB).
 
 - `make docs-check` and `make docs-facts`: `scripts/check_doc_facts.py` regenerates the README's `glance` and `quality` regions from `site/facts.json`, then fails on stale counts, placeholder values next to a TODO marker, or a broken relative Markdown link. It is guarded by `tests/unit/test_doc_facts.py`, runs in `make verify`, and runs in the CI `lint` job.
 - Negative-path streaming validation tests in `kafka/tests/unit/test_validate.py`: missing payload, malformed and non-object JSON, missing or wrong-typed required fields, unknown fields, the DLQ payload shape and deterministic fault injection; `make stream-test` collects 69 tests.

@@ -91,6 +91,11 @@ Site:
   site-facts           Regenerate site/facts.json from repository sources.
   site-render          Render the standalone site into site/build/site.html.
 
+Source generator:
+  sim-cycle            Generate -> make ingest -> make dbt-build ENV=dev -> verify (dev only; no publish-marts).
+  sim-generate         Run only the source generator (writes source; guards enforced).
+  sim-verify           Run read-only verify against the latest (or MANIFEST=...) manifest.
+
 Streaming:
   stream-build         Build the local stream image.
   stream-demo          Build a zero-credential fixture batch and drive the streaming speed layer.

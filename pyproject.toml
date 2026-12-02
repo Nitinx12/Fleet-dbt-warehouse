@@ -60,7 +60,7 @@ known-first-party = ["streamlit_state"]
 
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib"
-testpaths = ["tests"]
+testpaths = ["tests", "generators/tests"]
 pythonpath = [".", "site/scripts"]
 markers = [
     "unit: fast, isolated, no I/O",

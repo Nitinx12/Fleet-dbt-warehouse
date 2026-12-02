@@ -516,6 +516,35 @@ pipeline-run: check-tools ## Run ingest, silver, gold, marts (with tests) and pu
 	$(Q)test -f run_pipeline.sh || { printf '%s\n' "make: *** run_pipeline.sh not found." >&2; exit 1; }
 	$(Q)ENV="$(ENV)" CONFIRM="$(CONFIRM)" SELECT="$(SELECT)" V="$(V)" bash run_pipeline.sh $(PIPELINE_ARGS)
 
+## Source generator (writes to source DBs; local/dev only; never publish-marts)
+.PHONY: sim-cycle sim-generate sim-verify
+SCENARIO ?= daily
+SEED ?=
+SCALE ?=
+MANIFEST ?=
+SIM_GEN_ARGS ?=
+
+sim-cycle: check-version ## Generate -> make ingest -> make dbt-build ENV=dev -> verify (dev only; no publish-marts).
+	$(Q)$(call require_environment)
+	$(Q)$(call confirm_production)
+	$(Q)printf '%s\n' "==> sim-cycle: generate + ingest + dbt-build + verify (ENV=$(ENV); no publish-marts)"
+	$(Q)"$(UV)" run --no-sync python -m generators.gen \
+		--scenario "$(SCENARIO)" $(if $(strip $(SEED)),--seed "$(SEED)",) $(if $(strip $(SCALE)),--scale "$(SCALE)",) $(SIM_GEN_ARGS)
+	$(Q)$(MAKE) ingest ENV="$(ENV)"
+	$(Q)$(MAKE) dbt-build ENV="$(ENV)"
+	$(Q)$(MAKE) sim-verify
+
+sim-generate: check-version ## Run only the source generator (writes source; guards enforced).
+	$(Q)$(call require_environment)
+	$(Q)$(call confirm_production)
+	$(Q)"$(UV)" run --no-sync python -m generators.gen \
+		--scenario "$(SCENARIO)" $(if $(strip $(SEED)),--seed "$(SEED)",) $(if $(strip $(SCALE)),--scale "$(SCALE)",) $(SIM_GEN_ARGS)
+
+sim-verify: check-version ## Run read-only verify against the latest (or MANIFEST=...) manifest.
+	$(Q)$(call require_environment)
+	$(Q)$(call confirm_production)
+	$(Q)"$(UV)" run --no-sync python -m generators.verify.run $(if $(strip $(MANIFEST)),--manifest "$(MANIFEST)",)
+
 ## Reports
 .PHONY: report report-clean pipeline-stats
 PIPELINE ?= fleet_daily
