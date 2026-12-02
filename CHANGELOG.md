@@ -35,6 +35,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Fixed
 
+- The source generator now floors every new incremental cursor at the control watermark (`max(MAX(cursor), watermark)+1 day`), so a source that was restored behind an advanced watermark no longer strands rows that the strict `>` extraction bound skips; `execute()` applies inserts in foreign-key order so a partial failure cannot orphan a source row, and `bulk_delete` refuses tables that other rows reference.
 - The coverage gate moved out of `unit-tests` into a `coverage` job that runs `make py-cov COV_MIN=80` against a throwaway Postgres service with full git history, so the smoke reachability check and the site freshness check no longer fail it.
 - Regenerated `site/facts.json` after `scripts/publish_marts.py` changed and refreshed the CI job count to 10 in `index.html`, `README.md` and the docs.
 - Fixed the dashboard header crash from a non-numeric column spec and completed the shared KPI markup, styles and smoke coverage for the new data-as-of chips, trends, deltas and stale banner.

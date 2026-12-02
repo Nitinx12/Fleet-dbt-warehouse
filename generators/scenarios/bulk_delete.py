@@ -33,6 +33,7 @@ def build_plan(
     seed = settings.default_seed if seed is None else seed
     scale = settings.check_scale(scale or settings.default_scale)
     plan = ScenarioPlan(scenario=SCENARIO, seed=seed, scale=scale)
+    key_col = _key_col(table)
     keys = sorted(snapshot.state(table).keys)
     total = snapshot.state(table).count
     n = max(0, min(len(keys), int(len(keys) * fraction)))
@@ -44,7 +45,6 @@ def build_plan(
         allow_bulk_delete=allow_bulk_delete,
     )
     for key in keys[:n]:
-        key_col = _key_col(table)
         plan.actions.append(
             PlannedAction(kind="delete", table=table, key={key_col: key})
         )
@@ -56,13 +56,18 @@ def build_plan(
 
 
 def _key_col(table: str) -> str:
-    """Primary key column for supported bulk tables."""
-    return {
+    """Primary key column; leaf tables only (referenced rows would orphan)."""
+    keys = {
         "maintenance_records": "maintenance_id",
-        "customers": "customer_id",
         "safety_incidents": "incident_id",
         "delivery_events": "event_id",
-    }.get(table, "id")
+    }
+    if table not in keys:
+        raise ValueError(
+            f"bulk_delete supports only {', '.join(sorted(keys))}; "
+            f"got {table!r} (orphans belong to bad_data)"
+        )
+    return keys[table]
 
 
 def run(

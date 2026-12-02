@@ -64,14 +64,17 @@ def watermark_safe_date(
     late_arriving: bool = False,
     backwards_days: int = 1,
     anchor: date | None = None,
+    floor: str | date | datetime | None = None,
 ) -> date:
-    """MAX(cursor)+1 day; only late_arriving goes backwards; fallback anchor."""
+    """max(MAX(cursor), floor)+1 day; only late_arriving goes backwards."""
     if max_cursor is None or (isinstance(max_cursor, str) and not max_cursor.strip()):
         base = anchor or date(2020, 1, 1)
     else:
         base = parse_date(max_cursor)
     if late_arriving:
         return base - timedelta(days=backwards_days)
+    if floor is not None and not (isinstance(floor, str) and not floor.strip()):
+        base = max(base, parse_date(floor))
     return base + timedelta(days=1)
 
 
@@ -81,12 +84,15 @@ def watermark_safe_datetime(
     late_arriving: bool = False,
     backwards_days: int = 1,
     anchor: datetime | None = None,
+    floor: str | date | datetime | None = None,
 ) -> datetime:
-    """MAX(cursor)+1 day as UTC; only late_arriving goes backwards."""
+    """max(MAX(cursor), floor)+1 day as UTC; only late_arriving goes backwards."""
     if max_cursor is None or (isinstance(max_cursor, str) and not max_cursor.strip()):
         base = anchor or datetime(2020, 1, 1, tzinfo=UTC)
     else:
         base = parse_datetime(max_cursor)
     if late_arriving:
         return base - timedelta(days=backwards_days)
+    if floor is not None and not (isinstance(floor, str) and not floor.strip()):
+        base = max(base, parse_datetime(floor))
     return base + timedelta(days=1)

@@ -72,7 +72,7 @@ class SourceSnapshot:
     load_ids: list[str] = field(default_factory=list)
     trip_ids: list[str] = field(default_factory=list)
     maintenance_truck_ids: list[str] = field(default_factory=list)
-    watermarks: dict[str, str] = field(default_factory=dict)
+    watermarks: dict[str, str | None] = field(default_factory=dict)
 
     def state(self, table: str) -> TableState:
         """State for a table (empty default)."""
@@ -81,6 +81,11 @@ class SourceSnapshot:
     def max_cursor(self, table: str) -> str | None:
         """Current max cursor string for an incremental table."""
         return self.state(table).max_cursor
+
+    def watermark_for(self, table: str) -> str | None:
+        """Control watermark for a source table (None when unknown)."""
+        prefix = "mongo" if table in MONGO_TABLES else "mysql"
+        return self.watermarks.get(f"{prefix}__{table}")
 
 
 @dataclass(frozen=True)
@@ -123,6 +128,31 @@ class ScenarioPlan:
 def empty_snapshot() -> SourceSnapshot:
     """A blank snapshot for testing plan construction without a database."""
     return SourceSnapshot()
+
+
+# Parents before children, so a partial failure never leaves source orphans.
+INSERT_ORDER = {
+    "customers": 0,
+    "drivers": 1,
+    "trucks": 2,
+    "trailers": 3,
+    "routes": 4,
+    "facilities": 5,
+    "loads": 6,
+    "trips": 7,
+    "fuel_purchases": 8,
+    "delivery_events": 9,
+    "maintenance_records": 10,
+    "safety_incidents": 11,
+}
+_KIND_ORDER = {"insert": 0, "update": 1, "delete": 2}
+
+
+def action_sort_key(action: PlannedAction) -> tuple[int, int, str]:
+    """Sort inserts in FK order; updates before deletes; tables alphabetically."""
+    if action.kind == "insert":
+        return (0, INSERT_ORDER.get(action.table, 99), action.table)
+    return (_KIND_ORDER[action.kind], 99, action.table)
 
 
 def gather_snapshot(mysql_conn: Connection, mongo_db: Database) -> SourceSnapshot:
@@ -307,9 +337,8 @@ def execute(
     On failure, roll back the failing action, keep prior committed actions,
     append applied-so-far to `applied`, and re-raise.
     """
-    order = {"insert": 0, "update": 1, "delete": 2}
     out = applied if applied is not None else []
-    for action in sorted(plan.actions, key=lambda a: (order[a.kind], a.table)):
+    for action in sorted(plan.actions, key=action_sort_key):
         try:
             change = _apply(action, mysql_conn, mongo_db)
         except Exception:

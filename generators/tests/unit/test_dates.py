@@ -54,6 +54,31 @@ def test_watermark_safe_datetime() -> None:
     )
 
 
+def test_floor_raises_date_past_watermark() -> None:
+    # source restored below the watermark: max(cursor) alone would go backwards
+    assert watermark_safe_date("2024-12-31", floor="2025-01-03") == date(2025, 1, 4)
+    assert watermark_safe_date("2025-01-05", floor="2025-01-03") == date(2025, 1, 6)
+    assert watermark_safe_date(
+        None, anchor=date(2024, 1, 1), floor="2025-01-03"
+    ) == date(2025, 1, 4)
+    assert watermark_safe_date("2024-12-31", floor=None) == date(2025, 1, 1)
+
+
+def test_floor_raises_datetime_past_watermark() -> None:
+    assert watermark_safe_datetime(
+        "2024-12-31 10:00:00", floor="2025-01-06 10:30:00"
+    ) == datetime(2025, 1, 7, 10, 30, 0, tzinfo=UTC)
+    assert watermark_safe_datetime(
+        "2025-01-07 10:30:00", floor="2025-01-06 10:30:00"
+    ) == datetime(2025, 1, 8, 10, 30, 0, tzinfo=UTC)
+
+
+def test_floor_ignored_when_late_arriving() -> None:
+    assert watermark_safe_date(
+        "2025-01-02", late_arriving=True, backwards_days=3, floor="2025-01-05"
+    ) == date(2024, 12, 30)
+
+
 def test_format_helpers() -> None:
     assert format_date(date(2025, 1, 3)) == "2025-01-03"
     out = format_datetime_utc(datetime(2025, 1, 3, 4, 5, 6, 7, tzinfo=UTC))

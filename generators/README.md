@@ -14,9 +14,9 @@ Acts like a live source system: it inserts, updates and deletes rows in the **My
 | `config/settings.py` | all `GEN_*` + reused `MYSQL_*`/`MONGO_*`/`PG_*`; `SCALES={small,normal,large}`; validation `Missing required environment variables` / `must be one of` / `must be an integer`; `.env` loaded no-override. |
 | `config/guards.py` | `GEN_ALLOW_WRITE=1`, host allow-list every system, `GEN_MAX_DELETE_PCT`, `bulk_delete` flag; **guards before any write connection**; exact messages below. |
 | `connections/` | `mysql.py`/`mongo.py` write, **guarded**; `pg.py` **read-only** (verify only); parameterized only; no credentials logged. |
-| `core/` | `rng` (seeded `random.Random`), `ids` (next-from-MAX, real format), `dates` (`MAX(cursor)+1 day`, only `late_arriving` backwards), `names`, `fake_values`, `changes`; **no DB**. |
+| `core/` | `rng` (seeded `random.Random`), `ids` (next-from-MAX, real format), `dates` (`max(MAX(cursor), watermark)+1 day`, only `late_arriving` backwards), `names`, `fake_values`, `changes`; **no DB**. |
 | `sources/mysql/*`, `sources/mongo/*` | one module per table; `insert`/`update`/`delete`→change records; contract-valid; real references; `Decimal` money; **Mongo strings**; fake PII; `loaded_at`. |
-| `scenarios/` | `base` + `daily` + `late_arriving` + `bad_data` + `bulk_delete`; volumes from `--scale` + `GEN_*`; returns a **plan** (testable w/o DB) then executes through `sources/`; never writes SQL itself. |
+| `scenarios/` | `base` + `daily` + `late_arriving` + `bad_data` + `bulk_delete`; volumes from `--scale` + `GEN_*`; returns a **plan** (testable w/o DB) then executes through `sources/` (inserts in FK order, so a partial failure never orphans a source row); never writes SQL itself. |
 | `manifest/` | `models.py`+`writer.py` `out/manifests/<run_id>.json`; every key inserted/updated/deleted per table; run metadata (id,scenario,seed,scale,timestamps,hosts w/o credentials,watermarks+`MAX(id)` before); **written even on partial failure**. |
 | `backup/` | `dump.py`/`restore.py`; MySQL+Mongo→`out/backups/`; **no new deps**; **restore guarded like writes**; prints targets. |
 | `verify/` | read-only `run.py bronze.py silver.py gold.py audit.py control.py report.py`; `connections/pg.py`; `PASS`/`FAIL`+`FINDING`; `--manifest` default latest; **never writes except own `out/reports/`**; non-zero on FAIL; **encodes real pipeline behavior** + two categories. |
@@ -41,7 +41,7 @@ Verified from `scripts/ingestion.py`, `contracts/sources/*.yml`, `control.*`, `u
 | Delete | Removed from bronze; **silver + gold keep the row** | **Never detected** |
 
 - **Watermark**: `control.get_watermark` lower bound **strict `>`**, **`<= MAX(cursor)`** upper; moved **only after bronze write + reconciliation**; forward-only; regressions rejected. 
-- **`lookback_days: 14` in contracts is NOT read** by `scripts/ingestion.py`; rows dated **on** the watermark day are skipped. The generator's `MAX(cursor)+1 day` rule keeps new rows ahead of the watermark.
+- **`lookback_days: 14` in contracts is NOT read** by `scripts/ingestion.py`; rows dated **on** the watermark day are skipped. The generator floors each new cursor at the control watermark (`max(MAX(cursor), watermark)+1 day`), so new rows stay strictly after the watermark even when the source was restored below it.
 - **FULL** = `DELETE`+re-insert, watermarks ignored; **INCREMENTAL** = `ON CONFLICT (pk) DO UPDATE`.
 - Silver incremental `delete+insert`, reprocess `_ingested_at` window; invalid values become NULL/`Unknown`, `not_null`/`accepted_values` tests can fail; **deleted keys not removed from silver**.
 - Gold dims SCD1 `materialized table`, Unknown `-1`, `dim_customers`/`dim_drivers`/`dim_equipment`/`dim_facilities`/`dim_routes`/`dim_date`; facts `fct_delivery_events`/`fct_fleet_events`/`fct_shipments` incremental; **deleted keys not removed from facts**.
@@ -54,9 +54,9 @@ Verified from `scripts/ingestion.py`, `contracts/sources/*.yml`, `control.*`, `u
 | `daily` | Normal day: new loads (+trip+delivery events+fuel), new/updated/deleted customers, new/updated/deleted maintenance, `GEN_LOAD_STATUS_CHANGE_PCT` load-status updates (cursor NOT moved ⇒ pipeline finding); volumes `GEN_*`. Deletes only unreferenced rows; delete limit. |
 | `late_arriving` | Incremental rows dated at/before current watermark ⇒ not re-extracted. |
 | `bad_data` | Nulls, bad enums, orphan keys, duplicate keys ⇒ pipeline findings (not "fixed" in generator). |
-| `bulk_delete` | Delete many at once; **explicit `--allow-bulk-delete`** to pass `GEN_MAX_DELETE_PCT`. |
+| `bulk_delete` | Delete many at once; **explicit `--allow-bulk-delete`** to pass `GEN_MAX_DELETE_PCT`; leaf tables only (`maintenance_records`, `safety_incidents`, `delivery_events`) — referenced rows would orphan, that is `bad_data`'s job. |
 
-IDs continue from `MAX(id)`, keep real format (`CUST00001`,`DRV00001`,`TRK00001`,`TRL00001`,`RTE00001`,`FAC00001`,`LOAD00000001`,`TRIP00000001`,`FUEL00000001`,`EVT00000001`,`MAINT00000001`,`INC00000001`). Incremental dates `MAX(cursor)+1 day`. References point to existing rows; orphans only in `bad_data`. Mongo values strings. `random.Random(seed)`, same seed same data.
+IDs continue from `MAX(id)`, keep real format (`CUST00001`,`DRV00001`,`TRK00001`,`TRL00001`,`RTE00001`,`FAC00001`,`LOAD00000001`,`TRIP00000001`,`FUEL00000001`,`EVT00000001`,`MAINT00000001`,`INC00000001`). Incremental dates `max(MAX(cursor), watermark)+1 day`. References point to existing rows; orphans only in `bad_data`. Mongo values strings. `random.Random(seed)`, same seed same data.
 
 ## Running a cycle
 ```bash

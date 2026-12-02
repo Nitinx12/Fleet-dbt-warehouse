@@ -126,6 +126,7 @@ def _execute_scenario(
 ) -> base.ScenarioPlan:
     """Gather snapshot, build plan, execute; returns the plan used."""
     snapshot = base.gather_snapshot(mysql, mongo_db)
+    snapshot.watermarks = _gather_watermarks(settings)
     plan = _scenario_plan(scenario, settings, snapshot, seed, scale, allow_bulk_delete)
     base.execute(plan, mysql, mongo_db, applied=applied)
     return plan
@@ -277,6 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         mysql = mysql_conn.connect_write(settings)
         mongo = mongo_conn.connect_write(settings)
         snapshot = base.gather_snapshot(mysql, mongo)
+        snapshot.watermarks = _gather_watermarks(settings)
         manifest.run.max_id_before = {
             name: st.max_id for name, st in snapshot.tables.items()
         }
@@ -319,7 +321,9 @@ def _dry_run_snapshot(settings: Settings) -> base.SourceSnapshot:
     mysql = _read_only_mysql(settings)
     mongo = MongoClient(settings.mongo_uri)
     try:
-        return base.gather_snapshot(mysql, mongo[settings.mongo_db_name])
+        snap = base.gather_snapshot(mysql, mongo[settings.mongo_db_name])
+        snap.watermarks = _gather_watermarks(settings)
+        return snap
     finally:
         mysql.close()
         mongo.close()

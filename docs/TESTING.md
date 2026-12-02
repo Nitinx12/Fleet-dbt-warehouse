@@ -100,10 +100,10 @@ A new `.env` is not required for unit tests (placeholder env is injected).
 
 | Area | Coverage |
 |---|---|
-| `core` | seeded `random.Random`, next-id-from-MAX + format, watermark-safe dates (`MAX(cursor)+1 day`, only `late_arriving` backwards), fake names/values, change records. |
+| `core` | seeded `random.Random`, next-id-from-MAX + format, watermark-safe dates (`max(MAX(cursor), watermark)+1 day`, only `late_arriving` backwards), fake names/values, change records. |
 | `config.settings` | all `GEN_*`, `SCALES`, `Missing required environment variables`, `must be one of`, `must be an integer`, `GEN_ALLOW_WRITE` default `0`. |
 | `config.guards` | `GEN_ALLOW_WRITE=1`, host allow-list (mysql/mongo/postgres incl. Mongo multi-host + credential-free), `GEN_MAX_DELETE_PCT`, `bulk_delete` flag, exact messages. |
-| `scenarios` | `daily` plan without a DB (volumes, ids, references, `MAX(cursor)+1`, no cursor move on status update, delete-limit, determinism); `late_arriving`/`bad_data`/`bulk_delete`. |
+| `scenarios` | `daily` plan without a DB (volumes, ids, references, `max(MAX(cursor), watermark)+1`, no cursor move on status update, delete-limit, determinism); insert order FK-first; `late_arriving`/`bad_data`/`bulk_delete` (leaf tables only). |
 | `manifest` | models + writer, JSON, applied-so-far on partial failure, no secrets. |
 | `connections`/`sources` | parameterized; `unit` no DB; `integration` throwaway. |
 

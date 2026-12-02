@@ -147,6 +147,40 @@ def test_daily_incremental_cursor_after_watermark() -> None:
     assert ev.row["scheduled_datetime"].startswith("2025-01-03")
 
 
+def test_daily_cursor_floored_at_watermark_when_source_restored() -> None:
+    """Restored source: MAX(cursor) sits ON the watermark; new rows must pass it."""
+    s = _settings(
+        GEN_LOADS_SMALL="1",
+        GEN_CUSTOMERS_NEW="0",
+        GEN_CUSTOMERS_UPDATED="0",
+        GEN_CUSTOMERS_DELETED="0",
+        GEN_MAINTENANCE_NEW="0",
+        GEN_MAINTENANCE_UPDATED="0",
+        GEN_MAINTENANCE_DELETED="0",
+        GEN_LOAD_STATUS_CHANGE_PCT="0",
+    )
+    snap = _snapshot()
+    snap.watermarks = {
+        "mysql__loads": "2025-01-03",
+        "mysql__trips": "2025-01-03",
+        "mysql__fuel_purchases": "2025-01-06 10:30:00",
+        "mongo__delivery_events": "2025-01-05 23:48:42.629833",
+    }
+    plan = daily.build_plan(s, snap, seed=1, scale="small")
+    load = next(a for a in plan.actions if a.table == "loads" and a.kind == "insert")
+    assert load.row["load_date"] == "2025-01-04"  # watermark + 1 day, not MAX + 1
+    trip = next(a for a in plan.actions if a.table == "trips" and a.kind == "insert")
+    assert trip.row["dispatch_date"] == "2025-01-04"
+    fuel = next(
+        a for a in plan.actions if a.table == "fuel_purchases" and a.kind == "insert"
+    )
+    assert fuel.row["purchase_date"] > "2025-01-06 10:30:00"
+    ev = next(
+        a for a in plan.actions if a.table == "delivery_events" and a.kind == "insert"
+    )
+    assert ev.row["scheduled_datetime"] > "2025-01-05 23:48:42.629833"
+
+
 def test_daily_ids_continue_from_max_keeping_format() -> None:
     s = _settings(
         GEN_LOADS_SMALL="1",

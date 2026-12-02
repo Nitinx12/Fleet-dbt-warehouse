@@ -125,16 +125,24 @@ def build_plan(
     fuel_max = snapshot.state("fuel_purchases").max_id
     event_max = snapshot.state("delivery_events").max_id
     load_date = dates.watermark_safe_date(
-        snapshot.max_cursor("loads"), late_arriving=late_arriving
+        snapshot.max_cursor("loads"),
+        late_arriving=late_arriving,
+        floor=snapshot.watermark_for("loads"),
     )
     dispatch_date = dates.watermark_safe_date(
-        snapshot.max_cursor("trips"), late_arriving=late_arriving
+        snapshot.max_cursor("trips"),
+        late_arriving=late_arriving,
+        floor=snapshot.watermark_for("trips"),
     )
     purchase_dt = dates.watermark_safe_datetime(
-        snapshot.max_cursor("fuel_purchases"), late_arriving=late_arriving
+        snapshot.max_cursor("fuel_purchases"),
+        late_arriving=late_arriving,
+        floor=snapshot.watermark_for("fuel_purchases"),
     )
     scheduled_dt = dates.watermark_safe_datetime(
-        snapshot.max_cursor("delivery_events"), late_arriving=late_arriving
+        snapshot.max_cursor("delivery_events"),
+        late_arriving=late_arriving,
+        floor=snapshot.watermark_for("delivery_events"),
     )
     purchase_str = dates.format_datetime_utc(purchase_dt)
     scheduled_str = dates.format_datetime_utc(scheduled_dt)

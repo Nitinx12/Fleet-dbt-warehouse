@@ -7,7 +7,12 @@ import pytest
 from generators.config.guards import GuardError
 from generators.config.settings import load_settings
 from generators.scenarios import bad_data, bulk_delete, late_arriving
-from generators.scenarios.base import SourceSnapshot, TableState
+from generators.scenarios.base import (
+    PlannedAction,
+    SourceSnapshot,
+    TableState,
+    action_sort_key,
+)
 
 BASE_ENV = {
     "MYSQL_HOST": "localhost",
@@ -99,3 +104,34 @@ def test_late_arriving_marks_note() -> None:
     )
     assert plan.scenario == "late_arriving"
     assert any("watermark" in n for n in plan.notes)
+
+
+def test_execute_sorts_inserts_in_fk_order() -> None:
+    """A partial failure must never leave source orphans (parents first)."""
+    rows = [
+        PlannedAction(kind="insert", table="fuel_purchases", key={}, row={}),
+        PlannedAction(kind="insert", table="trips", key={}, row={}),
+        PlannedAction(kind="insert", table="loads", key={}, row={}),
+        PlannedAction(kind="insert", table="delivery_events", key={}, row={}),
+        PlannedAction(kind="insert", table="customers", key={}, row={}),
+        PlannedAction(kind="update", table="loads", key={}, fields={}),
+        PlannedAction(kind="delete", table="customers", key={}),
+    ]
+    ordered = [a.table for a in sorted(rows, key=action_sort_key)]
+    assert ordered == [
+        "customers",
+        "loads",
+        "trips",
+        "fuel_purchases",
+        "delivery_events",
+        "loads",  # update after every insert
+        "customers",  # delete last
+    ]
+
+
+def test_bulk_delete_refuses_referenced_tables() -> None:
+    snap = SourceSnapshot(tables={"customers": TableState("customers", "CUST00210")})
+    with pytest.raises(ValueError, match="orphans belong to bad_data"):
+        bulk_delete.build_plan(
+            _settings(), snap, seed=1, allow_bulk_delete=True, table="customers"
+        )
