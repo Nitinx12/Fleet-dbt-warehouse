@@ -270,7 +270,7 @@ Triggers on every PR, push to `main`, Mondays 03:00 UTC and manual dispatch. One
 
 ### 5.4 `docs.yml`
 
-Builds dbt docs with `--empty-catalog` (dummy profile env, no warehouse) on PRs and pushes to `main`, and deploys the static site to GitHub Pages from `main` only. Actions are SHA-pinned; output is `dbt-site/`. Requires Pages with the GitHub Actions source.
+Builds dbt docs with `dbt parse` (writes the manifest, no connection) then `dbt docs generate --empty-catalog --no-compile` (dummy profile env, no warehouse) on PRs and pushes to `main`, and deploys the static site to GitHub Pages from `main` only. Actions are SHA-pinned; output is `dbt-site/`. Requires Pages with the GitHub Actions source.
 
 ---
 
