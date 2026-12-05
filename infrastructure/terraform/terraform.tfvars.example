@@ -2,9 +2,12 @@
 # adjust the names for that environment. Auth is never set here: the provider
 # reads DATABRICKS_HOST and DATABRICKS_TOKEN from the environment.
 environment   = "dev"
-catalog_name  = "fleet_marts_dev"
-bi_group_name = "fleet_bi"
+catalog_name  = "fleet_marts"
+
+# Optional BI readers. Unset (or commented out) creates no grant. If set, it must
+# name an already-existing Databricks group or service principal in the account.
+# bi_group_name = "<existing Databricks group>"
 
 marts_schema_name        = "marts"
-warehouse_cluster_size   = "Small"
+warehouse_cluster_size   = "2X-Small"
 warehouse_auto_stop_mins = 10

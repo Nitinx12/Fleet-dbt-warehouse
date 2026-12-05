@@ -24,11 +24,11 @@ output "warehouse_name" {
 }
 
 output "bi_group_name" {
-  description = "Group holding USE_SCHEMA and SELECT on the marts schema."
+  description = "Group holding USE_SCHEMA and SELECT on the marts schema; null when no grant is created."
   value       = var.bi_group_name
 }
 
 output "bi_grant" {
-  description = "Principal and privileges granted on the marts schema."
-  value       = one(databricks_grants.marts_bi.grant)
+  description = "Principal and privileges granted on the marts schema; null when no grant is created."
+  value       = try(one(databricks_grants.marts_bi[0].grant), null)
 }

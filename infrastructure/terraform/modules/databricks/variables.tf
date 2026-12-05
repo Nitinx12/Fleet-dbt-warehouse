@@ -16,7 +16,8 @@ variable "schema_name" {
 
 variable "bi_group_name" {
   type        = string
-  description = "Existing Databricks group granted USE_SCHEMA and SELECT on the schema."
+  description = "Existing Databricks group granted USE_SCHEMA and SELECT on the schema; null disables the grant."
+  default     = null
 }
 
 variable "warehouse_cluster_size" {

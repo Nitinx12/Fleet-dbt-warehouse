@@ -7,8 +7,8 @@
 [Back to README](../README.md)
 
 Terraform owns the platform layer in `terraform/`: one Unity Catalog catalog, one
-`marts` schema inside it, one SQL warehouse for BI, and the schema grants that let
-the BI group read. Everything inside the schemas stays with dbt and
+`marts` schema inside it, one SQL warehouse for BI, and optional schema grants
+that let a BI group read. Everything inside the schemas stays with dbt and
 `scripts/publish_marts.py`.
 
 ## What Terraform owns
@@ -18,7 +18,7 @@ the BI group read. Everything inside the schemas stays with dbt and
 | Unity Catalog catalog | `databricks_catalog` | `catalog_name` from the environment tfvars |
 | Marts schema | `databricks_schema` | `marts_schema_name` (default `marts`) |
 | SQL warehouse | `databricks_sql_endpoint` | `fleet-<environment>-marts-warehouse` |
-| Schema grants | `databricks_grants` | `USE_SCHEMA` and `SELECT` for the BI group |
+| Schema grants | `databricks_grants` | optional; `USE_SCHEMA` and `SELECT` for `bi_group_name` when set |
 
 ## What Terraform does not own
 
@@ -26,8 +26,11 @@ the BI group read. Everything inside the schemas stays with dbt and
   schema; dbt owns every model in Postgres and never runs here.
 - **`control` and `audit` objects.** They live in Postgres and are created by
   `sql/scripts/*` through `make db-init` / `make db-init-audit`.
-- **The BI group.** `bi_group_name` must already exist in the workspace; Terraform
-  only grants to it.
+- **The BI group.** `bi_group_name` is optional (default `null`); when set it must
+  already exist in the workspace, Terraform only grants to it, and no group is
+  created. Unset means no grant. `databricks_grants` is authoritative for the
+  schema, so once a real group is set, grants managed outside Terraform on that
+  schema are overwritten.
 - **Kafka, Postgres, networking and storage.** Out of scope for this layer.
 
 ## Requirements
@@ -37,8 +40,8 @@ the BI group read. Everything inside the schemas stays with dbt and
 - `DATABRICKS_HOST` and `DATABRICKS_TOKEN` in the environment (or in `.env`, which
   the Makefile includes). The provider reads only these two variables — never put
   a host, token or workspace id in a `.tfvars` file.
-- A token that may create a catalog, a schema and a SQL warehouse, and grant
-  privileges on the schema.
+- A token that may create a catalog, a schema and a SQL warehouse, and (if
+  `bi_group_name` is set) grant privileges on the schema.
 
 ## Layout
 
@@ -74,9 +77,10 @@ Every command is a Make target; `make help` is the authoritative list.
 
 `terraform test` runs `tests/databricks.tftest.hcl` against a `mock_provider`, so
 it needs no workspace. It asserts that the catalog name equals the input, the
-schema sits inside that catalog, the warehouse name includes the environment, and
-the single grant targets the BI group with exactly `USE_SCHEMA` and `SELECT`.
-`make tf-validate` runs it.
+schema sits inside that catalog, the warehouse name includes the environment, that
+the optional grant targets `bi_group_name` with exactly `USE_SCHEMA` and `SELECT`,
+and that no grant is created when `bi_group_name` is unset. `make tf-validate`
+runs it.
 
 ## State
 

@@ -22,13 +22,19 @@ variable "marts_schema_name" {
 
 variable "bi_group_name" {
   type        = string
-  description = "Existing Databricks group granted USE_SCHEMA and SELECT on the marts schema."
+  description = "Existing Databricks group or service principal granted USE_SCHEMA and SELECT on the marts schema; null disables the grant."
+  default     = null
+
+  validation {
+    condition     = var.bi_group_name == null || trimspace(coalesce(var.bi_group_name, "")) != ""
+    error_message = "bi_group_name must be null or a non-empty, non-whitespace existing Databricks group or service principal."
+  }
 }
 
 variable "warehouse_cluster_size" {
   type        = string
   description = "SQL warehouse cluster size accepted by databricks_sql_endpoint."
-  default     = "Small"
+  default     = "2X-Small"
 
   validation {
     condition = contains([

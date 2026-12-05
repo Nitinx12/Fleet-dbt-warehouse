@@ -2,9 +2,8 @@
 mock_provider "databricks" {}
 
 variables {
-  environment   = "dev"
-  catalog_name  = "fleet_marts_dev"
-  bi_group_name = "fleet_bi"
+  environment  = "dev"
+  catalog_name = "fleet_marts_dev"
 }
 
 run "catalog_name_matches_input" {
@@ -37,6 +36,10 @@ run "warehouse_name_includes_environment" {
 run "bi_group_grant_has_only_use_schema_and_select" {
   command = plan
 
+  variables {
+    bi_group_name = "fleet_bi"
+  }
+
   assert {
     condition     = output.bi_grant.principal == var.bi_group_name
     error_message = "grant must target the BI group"
@@ -45,5 +48,23 @@ run "bi_group_grant_has_only_use_schema_and_select" {
   assert {
     condition     = output.bi_grant.privileges == toset(["USE_SCHEMA", "SELECT"])
     error_message = "grant must carry only USE_SCHEMA and SELECT"
+  }
+}
+
+run "bi_group_grant_disabled_when_unset" {
+  command = plan
+
+  variables {
+    bi_group_name = null
+  }
+
+  assert {
+    condition     = output.bi_grant == null
+    error_message = "no grant must be created when bi_group_name is unset"
+  }
+
+  assert {
+    condition     = output.bi_group_name == null
+    error_message = "bi_group_name output must be null when unset"
   }
 }
