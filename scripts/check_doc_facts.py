@@ -92,9 +92,7 @@ def glance_block(facts: dict[str, Any]) -> str:
         f"{_value(facts, 'airflow.tests.total')}) | pytest collection |\n"
         f"| Dashboard tests | {_value(facts, 'tests.collected.dashboard')} | "
         "`make dashboard-test` |\n"
-        f"| CI jobs | {_value(facts, 'ci.jobs.total')}, plus "
-        f"{_value(facts, 'ci.jobs.dashboard')} dashboard job and "
-        f"{_value(facts, 'ci.jobs.secret_scan')} secret-scan job | "
+        f"| CI jobs | {_value(facts, 'ci.jobs.total')} | "
         "`.github/workflows/` |"
     )
 
@@ -119,7 +117,7 @@ def quality_block(facts: dict[str, Any]) -> str:
         f"{_value(facts, 'airflow.tests.total')}; coverage is gated at "
         f"`COV_MIN={_value(facts, 'coverage.min')}`. "
         f"{_value(facts, 'contracts.total')} source contracts are checked and CI has "
-        f"{_value(facts, 'ci.jobs.total')} jobs plus Gitleaks. Full gate table: "
+        f"{_value(facts, 'ci.jobs.total')} jobs. Full gate table: "
         "[data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); "
         "site numbers: [site facts](site/SITE.md)."
     )
