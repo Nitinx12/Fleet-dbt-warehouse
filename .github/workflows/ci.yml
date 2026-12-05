@@ -256,7 +256,7 @@ jobs:
           PG_HOST: localhost
           PG_PORT: "5432"
           PG_USER: postgres
-          PG_PASSWORD: postgres
+          PG_PASSWORD: parse-only # dummy; parse never connects
           PG_DBNAME: fleet_dev
           DBT_SCHEMA_PREFIX: ci_docs_
         run: |
