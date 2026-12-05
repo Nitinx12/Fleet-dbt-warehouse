@@ -4,7 +4,7 @@
 
 **Audience:** Engineers reviewing why the warehouse is shaped this way.
 
-[Back to README](../README.md) · [Architecture](ARCHITECTURE.md)
+[Back to README](../README.md) · [Architecture](../ARCHITECTURE.md)
 
 | Choice | Alternative not used | Trade-off |
 |---|---|---|

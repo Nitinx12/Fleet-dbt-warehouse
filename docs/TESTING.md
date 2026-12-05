@@ -4,7 +4,7 @@
 
 **Audience:** Engineers adding code, reviewing a PR, or running the local quality gates.
 
-[Back to README](../README.md) · [Deployment](DEPLOYMENT.md)
+[Back to README](../README.md) · [Deployment](../DEPLOYMENT.md)
 
 This is the current inventory of tests and checks in the repository. Use
 `make help` for the authoritative target list. Run local checks against the

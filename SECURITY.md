@@ -56,7 +56,7 @@ The publication allowlist contains five non-PII marts. Any new `serve: true` mod
 
 ## Related documents
 
-- [Architecture guide](docs/ARCHITECTURE.md)
-- [Deployment guide](docs/DEPLOYMENT.md)
+- [Architecture](ARCHITECTURE.md)
+- [Deployment](DEPLOYMENT.md)
 - [Testing guide](docs/TESTING.md)
 - [Contributing](CONTRIBUTING.md)

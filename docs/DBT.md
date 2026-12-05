@@ -4,7 +4,7 @@
 
 **Audience:** Analytics engineers and reviewers changing models, tests, or contracts.
 
-[Back to README](../README.md) · [Architecture](ARCHITECTURE.md) · [Data modelling](DATA-MODELLING.md)
+[Back to README](../README.md) · [Architecture](../ARCHITECTURE.md) · [Data modelling](DATA-MODELLING.md)
 
 dbt owns every transformation in this warehouse. Python and dlt-style ingestion
 only land data in Postgres `bronze`; dbt reads `bronze` and writes `silver`,
