@@ -9,7 +9,10 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://github.com/Nitinx12/Fleet-dbt-warehouse/commits/main"><img src="https://img.shields.io/github/last-commit/Nitinx12/Fleet-dbt-warehouse.svg" alt="Last commit"></a>
   <a href="https://github.com/Nitinx12/Fleet-dbt-warehouse/issues"><img src="https://img.shields.io/github/issues/Nitinx12/Fleet-dbt-warehouse.svg" alt="Open issues"></a>
+  <a href="https://github.com/Nitinx12/Fleet-dbt-warehouse/pulls"><img src="https://img.shields.io/github/issues-pr/Nitinx12/Fleet-dbt-warehouse.svg" alt="Open pull requests"></a>
   <a href="https://github.com/Nitinx12/Fleet-dbt-warehouse"><img src="https://img.shields.io/github/repo-size/Nitinx12/Fleet-dbt-warehouse.svg" alt="Repo size"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-Keep%20a%20Changelog-8A2BE2" alt="Changelog"></a>
+  <a href="docs/"><img src="https://img.shields.io/badge/docs-DBT%20%26%20architecture-FF694B?logo=dbt&logoColor=white" alt="Documentation"></a>
 </p>
 
 <p align="center">
@@ -27,9 +30,11 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
   <a href="https://docs.astral.sh/uv/"><img src="https://img.shields.io/badge/packaging-uv-DE5FE9?logo=uv&logoColor=white" alt="uv"></a>
   <img src="https://img.shields.io/badge/secret%20scan-gitleaks-C8302F?logo=git&logoColor=white" alt="Gitleaks">
   <img src="https://img.shields.io/badge/tests-pytest%20%2B%20dbt-0A9EDC?logo=pytest&logoColor=white" alt="pytest and dbt tests">
+  <a href="docs/DATA_QUALITY.md"><img src="https://img.shields.io/badge/coverage-%E2%89%A5%2080%25-brightgreen?logo=python&logoColor=white" alt="Python coverage gate at or above 80 percent"></a>
+  <img src="https://img.shields.io/badge/schedule-0%202%20*%20*%20*%20IST-6f42c1?logo=apacheairflow&logoColor=white" alt="Daily schedule at 02:00 IST">
 </p>
 
-**Live demo:** [fleet-dbt-warehouse.streamlit.app](https://fleet-dbt-warehouse-vvdnyjnjo3z4k8gkrjqrhf.streamlit.app/) is a read-only view of the latest pipeline runs, dbt results and data-quality checks.
+**Live demo:** [fleet-dbt-warehouse.streamlit.app](https://fleet-dbt-warehouse-vvdnyjnjo3z4k8gkrjqrhf.streamlit.app/) is a read-only view of the latest pipeline runs, dbt results and data-quality checks. <a href="https://fleet-dbt-warehouse-vvdnyjnjo3z4k8gkrjqrhf.streamlit.app/"><img src="https://img.shields.io/badge/demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white" alt="Live Streamlit demo"></a>
 
 ## Tech stack
 
