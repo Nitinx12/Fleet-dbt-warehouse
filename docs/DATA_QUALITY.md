@@ -16,7 +16,7 @@
 | Dashboard tests | 71 collected and passing outside the root `testpaths` | `make dashboard-test` |
 | Airflow assets | Manifest-keyed keys committed in `airflow/assets/dbt_asset_keys.json`; `fleet_batch_cleanup` is opt-in with a 6-hour max age | `make dbt-asset-keys-check` |
 | Contracts | 12 sources aligned by index, YAML and dbt source names | `make contracts-check` |
-| CI | 14 jobs in `ci.yml` (tests, contracts, dashboard, gitleaks, dbt docs build/deploy, image builds); Monday cron runs only gitleaks; coverage gate, asset-key check and dbt unit tests are included | `.github/workflows/ci.yml` |
+| CI | 15 jobs in `ci.yml` (tests, contracts, dashboard, Terraform, gitleaks, dbt docs build/deploy, image builds); Monday cron runs only gitleaks; coverage gate, asset-key check and dbt unit tests are included | `.github/workflows/ci.yml` |
 
 A failed contract or data test blocks downstream work, and retries are for transient connection errors only. `make pipeline-stats ENV=dev` reports median and p95 run time plus the largest loaded table read-only from `audit.*` and `sql/metadata/09_list_table_sizes.sql`.
 

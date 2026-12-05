@@ -74,13 +74,13 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 | Published marts | 5 of 6 `mart_*` models | `scripts/publish_marts.py` |
 | Python/Airflow tests | 247 collected (203 + 44) | pytest collection |
 | Dashboard tests | 71 | `make dashboard-test` |
-| CI jobs | 14 | `.github/workflows/` |
+| CI jobs | 15 | `.github/workflows/` |
 <!-- facts:end -->
 
 ## Data quality and testing
 
 <!-- facts:start:quality -->
-Schema tests are the generic tests declared in YAML; data tests are every dbt test in the manifest, that is the schema tests plus the 1 singular SQL test. 367 dbt tests split 138 silver, 168 gold and 51 marts, plus 9 snapshot tests and 1 singular test, inside 402 manifest entries (398 nodes + 4 unit tests) at 0 warn severity; all contracts are enforced and all relationships are error severity. Python has 203 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 14 jobs. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
+Schema tests are the generic tests declared in YAML; data tests are every dbt test in the manifest, that is the schema tests plus the 1 singular SQL test. 367 dbt tests split 138 silver, 168 gold and 51 marts, plus 9 snapshot tests and 1 singular test, inside 402 manifest entries (398 nodes + 4 unit tests) at 0 warn severity; all contracts are enforced and all relationships are error severity. Python has 203 collected tests and Airflow 44; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 15 jobs. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
 <!-- facts:end -->
 
 ## Architecture
@@ -273,6 +273,8 @@ Source: `audit.stream_health`, `realtime.*`, `control.stream`; chart generated b
 ---
 
 ## Repository map
+
+The Databricks platform objects (Unity Catalog catalog, `marts` schema, SQL warehouse and BI grants) are provisioned by Terraform; see [infrastructure/README.md](infrastructure/README.md).
 
 <details>
 <summary>Repo Tree</summary>

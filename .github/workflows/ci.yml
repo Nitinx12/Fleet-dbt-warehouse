@@ -49,6 +49,7 @@ env:
   FIXTURE_LOAD: "1"
   GIT_SHA: ${{ github.sha }}
   GITLEAKS_VERSION: "8.30.1"
+  TERRAFORM_VERSION: "1.17.3"
 
 jobs:
   lint:
@@ -204,6 +205,27 @@ jobs:
         run: make install
       - name: Run dashboard tests
         run: make dashboard-test
+
+  terraform-validate:
+    name: Terraform validate
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install Terraform (checksum-verified)
+        run: |
+          set -euo pipefail
+          base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"
+          zip="terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          mkdir -p "$RUNNER_TEMP/terraform" && cd "$RUNNER_TEMP/terraform"
+          curl -sSfL -O "${base}/${zip}"
+          curl -sSfL -O "${base}/terraform_${TERRAFORM_VERSION}_SHA256SUMS"
+          grep " ${zip}\$" "terraform_${TERRAFORM_VERSION}_SHA256SUMS" | sha256sum -c -
+          unzip -q "${zip}"
+          echo "$RUNNER_TEMP/terraform" >> "$GITHUB_PATH"
+      - name: Validate Terraform configuration
+        run: make tf-validate
 
   gitleaks:
     name: gitleaks

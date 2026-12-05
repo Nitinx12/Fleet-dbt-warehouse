@@ -28,6 +28,8 @@ DB_NAME ?= fleet_warehouse
 PG_HOST ?= localhost
 PG_PORT ?= 5432
 PG_PASSWORD ?=
+DATABRICKS_HOST ?=
+DATABRICKS_TOKEN ?=
 PYTHON_VERSION_FILE ?= .python-version
 VENV_MARKER ?= .venv/pyvenv.cfg
 VENV_STAMP ?= .venv/.installed
@@ -71,6 +73,11 @@ endef
 
 define confirm_destructive
 if [ "$(CONFIRM)" != "yes" ]; then printf '%s\n' "make: *** refusing destructive operation; rerun with CONFIRM=yes." >&2; exit 1; fi
+endef
+
+define require_databricks_auth
+test -n "$(DATABRICKS_HOST)" || { printf '%s\n' "make: *** DATABRICKS_HOST is not set; see .env.example." >&2; exit 1; }
+test -n "$(DATABRICKS_TOKEN)" || { printf '%s\n' "make: *** DATABRICKS_TOKEN is not set; see .env.example." >&2; exit 1; }
 endef
 
 define require_airflow_run_id
@@ -331,6 +338,50 @@ stream-demo: check-tools install ## Build a zero-credential fixture batch and dr
 .PHONY: streamlit
 streamlit: check-version ## Serve app.py with Streamlit using requirements.txt.
 	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt python -m streamlit run app.py --server.headless true
+
+## Terraform
+.PHONY: tf-init tf-fmt tf-validate tf-plan tf-apply tf-destroy tf-output
+TF_DIR := infrastructure/terraform
+TF = terraform -chdir="$(TF_DIR)"
+TF_VAR_FILE = environments/$(ENV).tfvars
+TF_PLAN_FILE = $(ENV).tfplan
+TF_AUTH = DATABRICKS_HOST="$(DATABRICKS_HOST)" DATABRICKS_TOKEN="$(DATABRICKS_TOKEN)"
+
+tf-init: ## Initialise Terraform providers and modules in TF_DIR.
+	$(Q)$(call require_cmd,terraform,Install Terraform from https://developer.hashicorp.com/terraform/install.)
+	$(Q)$(TF) init
+
+tf-fmt: ## Check Terraform formatting with fmt -check -recursive.
+	$(Q)$(call require_cmd,terraform,Install Terraform from https://developer.hashicorp.com/terraform/install.)
+	$(Q)$(TF) fmt -check -recursive
+
+tf-validate: ## Check formatting, validate and run mock-provider tests; no credentials needed.
+	$(Q)$(call require_cmd,terraform,Install Terraform from https://developer.hashicorp.com/terraform/install.)
+	$(Q)$(TF) init -backend=false
+	$(Q)$(TF) fmt -check -recursive
+	$(Q)$(TF) validate
+	$(Q)$(TF) test
+
+tf-plan: tf-init ## Write the ENV plan file; needs DATABRICKS_HOST and DATABRICKS_TOKEN.
+	$(Q)$(call require_environment)
+	$(Q)$(call require_databricks_auth)
+	$(Q)$(TF_AUTH) $(TF) plan -var-file="$(TF_VAR_FILE)" -out="$(TF_PLAN_FILE)"
+
+tf-apply: tf-init ## Apply the ENV plan file; requires CONFIRM=yes.
+	$(Q)$(call confirm_destructive)
+	$(Q)$(call require_environment)
+	$(Q)$(call require_databricks_auth)
+	$(Q)test -f "$(TF_DIR)/$(TF_PLAN_FILE)" || { printf '%s\n' "make: *** $(TF_DIR)/$(TF_PLAN_FILE) not found; run 'make tf-plan ENV=$(ENV)' first." >&2; exit 1; }
+	$(Q)$(TF_AUTH) $(TF) apply "$(TF_PLAN_FILE)"
+
+tf-destroy: tf-init ## Destroy the ENV Terraform resources; requires CONFIRM=yes.
+	$(Q)$(call confirm_destructive)
+	$(Q)$(call require_environment)
+	$(Q)$(call require_databricks_auth)
+	$(Q)$(TF_AUTH) $(TF) destroy -var-file="$(TF_VAR_FILE)"
+
+tf-output: tf-init ## Show Terraform outputs.
+	$(Q)$(TF) output
 
 ## Dashboard
 .PHONY: dashboard dashboard-test dashboard-check

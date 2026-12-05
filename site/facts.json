@@ -287,7 +287,7 @@
     "how": "parse pytest collect-only totals"
   },
   "ci.jobs.total": {
-    "value": 14,
+    "value": 15,
     "source": ".github/workflows/ci.yml",
     "how": "count jobs keys in ci.yml"
   },
@@ -472,7 +472,7 @@
     "how": "parse SELECT aliases of the audit view"
   },
   "meta.inputs_digest": {
-    "value": "9262d5498c1846537275de99c321014afabca56c02179a734032344fc028d024",
+    "value": "8f3361b602cfa5d8775be0015f9bf234f293f434e6de0120eb5716fd603ad735",
     "source": "site/scripts/site_facts.py",
     "how": "hash tracked bytes of every declared input"
   },

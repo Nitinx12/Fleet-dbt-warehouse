@@ -92,7 +92,13 @@ def test_destructive_targets_keep_the_confirmation_guard() -> None:
     """Require an explicit confirmation before destructive operations."""
     makefile = MAKEFILE.read_text(encoding="utf-8")
 
-    for target in ("db-init", "dbt-full-refresh", "distclean"):
+    for target in (
+        "db-init",
+        "dbt-full-refresh",
+        "distclean",
+        "tf-apply",
+        "tf-destroy",
+    ):
         start = makefile.index(f"{target}:")
         end = makefile.find("\n\n", start)
         body = makefile[start:] if end == -1 else makefile[start:end]

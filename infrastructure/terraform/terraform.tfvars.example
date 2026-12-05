@@ -1,0 +1,10 @@
+# Example values for one environment. Copy to environments/<env>.tfvars and
+# adjust the names for that environment. Auth is never set here: the provider
+# reads DATABRICKS_HOST and DATABRICKS_TOKEN from the environment.
+environment   = "dev"
+catalog_name  = "fleet_marts_dev"
+bi_group_name = "fleet_bi"
+
+marts_schema_name        = "marts"
+warehouse_cluster_size   = "Small"
+warehouse_auto_stop_mins = 10

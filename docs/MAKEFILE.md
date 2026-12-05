@@ -112,6 +112,15 @@ Streaming:
 Streamlit:
   streamlit            Serve app.py with Streamlit using requirements.txt.
 
+Terraform:
+  tf-apply             Apply the ENV plan file; requires CONFIRM=yes.
+  tf-destroy           Destroy the ENV Terraform resources; requires CONFIRM=yes.
+  tf-fmt               Check Terraform formatting with fmt -check -recursive.
+  tf-init              Initialise Terraform providers and modules in TF_DIR.
+  tf-output            Show Terraform outputs.
+  tf-plan              Write the ENV plan file; needs DATABRICKS_HOST and DATABRICKS_TOKEN.
+  tf-validate          Check formatting, validate and run mock-provider tests; no credentials needed.
+
 dbt:
   build                Alias for dbt-build.
   dbt-asset-keys       Regenerate Airflow dbt asset keys from the parsed manifest.

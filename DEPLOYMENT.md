@@ -207,7 +207,7 @@ flowchart TD
     classDef gate fill:#f3e5f5,stroke:#6a1b9a,stroke-width:2px,color:#4a148c
 
     DEV["commit + hooks<br/>Conventional Commit, compileall, JSON"]:::dev
-    PR["PR to main<br/>ci.yml (14 jobs)"]:::ci
+    PR["PR to main<br/>ci.yml (15 jobs)"]:::ci
     GATES["lint · unit-tests · coverage<br/>contracts · dbt-parse · airflow-test<br/>integration + fixtures + dbt-build"]:::gate
     IMG["image-build<br/>sha-&lt;commit&gt; + in-image smoke"]:::image
     PRDONE["PR checks complete<br/>image built, not published"]:::ci
@@ -239,7 +239,7 @@ flowchart TD
 | Permissions | Top level `contents: read`; `image-build` and `stream-image-build` add `packages: write`; `docs-deploy` adds `pages: write` and `id-token: write`. |
 | Concurrency | `ci-<workflow>-<ref>`, cancels in-progress runs on pull requests only (never mid-deploy on `main`). |
 | Python | `setup-uv` with Python 3.12 and cache; `make install` runs `uv sync --frozen`. **TODO:** the image runs Python 3.13, so tests and production use different interpreters. Align both (see section 14). |
-| Jobs (14) | `lint` (15m), `unit-tests` (10m), `coverage` (15m), `contracts` (10m), `dbt-parse` (10m), `airflow-test` (10m), `stream-tests` (15m), `dashboard-test` (10m), `gitleaks` (15m), `docs-build` (15m), `docs-deploy` (10m), `integration` (25m), `image-build` (35m), `stream-image-build` (35m). |
+| Jobs (15) | `lint` (15m), `unit-tests` (10m), `coverage` (15m), `contracts` (10m), `dbt-parse` (10m), `airflow-test` (10m), `stream-tests` (15m), `dashboard-test` (10m), `terraform-validate` (10m), `gitleaks` (15m), `docs-build` (15m), `docs-deploy` (10m), `integration` (25m), `image-build` (35m), `stream-image-build` (35m). |
 | Coverage | `coverage` runs `make py-cov COV_MIN=80` against a `postgres:16` service with full git history; measured TOTAL is 84.96% on `scripts` and `utils`. |
 | dbt assets | `dbt-parse` runs `make dbt-parse ENV=ci` followed by `make dbt-asset-keys-check` against `airflow/assets/dbt_asset_keys.json`. |
 | Integration | Service `postgres:16`, `make py-integration`, `make CONFIRM=yes db-init-audit`, `make dbt-deps`, `make load-fixtures ENV=ci`, `make dbt-build ENV=ci` (dbt unit tests are no longer excluded). |
