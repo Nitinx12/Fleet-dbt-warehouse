@@ -45,9 +45,7 @@ FACT_VALUES: dict[str, Any] = {
     "tests.collected.total": 189,
     "tests.collected.dashboard": 71,
     "airflow.tests.total": 44,
-    "ci.jobs.total": 10,
-    "ci.jobs.dashboard": 1,
-    "ci.jobs.secret_scan": 1,
+    "ci.jobs.total": 14,
     "coverage.min": 80,
 }
 
@@ -74,10 +72,10 @@ def test_blocks_render_every_headline_number(facts: dict[str, Any]) -> None:
         in glance
     )
     assert "| Dashboard tests | 71 |" in glance
-    assert "| CI jobs | 10, plus 1 dashboard job and 1 secret-scan job |" in glance
+    assert "| CI jobs | 14 |" in glance
     assert "367 dbt tests split 138 silver, 168 gold and 51 marts" in quality
     assert "COV_MIN=80" in quality
-    assert "12 source contracts are checked and CI has 10 jobs" in quality
+    assert "12 source contracts are checked and CI has 14 jobs" in quality
 
 
 def test_value_raises_when_a_fact_is_missing() -> None:

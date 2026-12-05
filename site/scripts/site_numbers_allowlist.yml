@@ -44,8 +44,6 @@ formats:
   publish.marts.total: count
   publish.marts.count: count
   ci.jobs.total: count
-  ci.jobs.dashboard: count
-  ci.jobs.secret_scan: count
   coverage.min: count
   tests.collected.total: count
   tests.collected.unit: count

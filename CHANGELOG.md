@@ -18,6 +18,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Changed
 
+- Merged `dashboard-ci.yml`, `docs.yml` and `leaks.yml` into `ci.yml` (14 jobs under one `name: CI`): `dashboard-test`, `gitleaks`, `docs-build` and `docs-deploy` join the existing gates. The Monday 03:00 UTC cron runs only `gitleaks`; every other job has `if: github.event_name != 'schedule'`. Concurrency cancels superseded runs on pull requests only, so a Pages deploy on `main` is never killed mid-flight. `deploy.yml` still keys off the workflow name `CI` and is unchanged. Site facts, README figures and `DEPLOYMENT.md` §5 now count jobs from `ci.yml` alone.
 - Removed the duplicate short companions `docs/ARCHITECTURE.md` and `docs/DEPLOYMENT.md`; the root `ARCHITECTURE.md` and `DEPLOYMENT.md` remain the single source of truth. Inbound links in `docs/TESTING.md`, `docs/DBT.md`, `docs/DESIGN_DECISIONS.md` and `SECURITY.md` now point at the root documents, and root `DEPLOYMENT.md` gained a short `docs.yml` section.
 - The root README now puts "Project at a glance" and "Data quality and testing" directly after "Highlights", so a reader sees what the project does and how it is guarded before the architecture walkthrough.
 - `airflow/dags/fleet_dbt_daliy.py` was renamed to `fleet_dbt_daily.py`; the DAG id `fleet_daily_load` and its schedule are unchanged, and the DAG-structure tests follow the new filename.

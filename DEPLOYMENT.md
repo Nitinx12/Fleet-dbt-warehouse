@@ -16,7 +16,7 @@
 
 ## 1. Delivery model in one paragraph
 
-Every commit to `main` goes through GitHub Actions (lint, tests, contracts, dbt parse, Airflow DAG tests, fixture-backed dbt build, image build and in-image smoke). On a `main` push only, the image is published to GHCR as `sha-<40-hex-commit>`. `deploy.yml` resolves that tag to a digest, deploys **staging automatically**, runs smoke checks, and waits for a human `workflow_dispatch` plus `production` environment approval before deploying **production by the same digest**. Nothing is deployed by `latest`, and no workflow transforms data — the running image launches Airflow, which executes the repository scripts.
+Every commit to `main` goes through GitHub Actions (lint, tests, contracts, dbt parse, Airflow DAG tests, dashboard tests, Gitleaks, dbt docs, fixture-backed dbt build, image build and in-image smoke). On a `main` push only, the image is published to GHCR as `sha-<40-hex-commit>` and the dbt docs site is published to GitHub Pages. `deploy.yml` resolves that tag to a digest, deploys **staging automatically**, runs smoke checks, and waits for a human `workflow_dispatch` plus `production` environment approval before deploying **production by the same digest**. Nothing is deployed by `latest`, and no workflow transforms data — the running image launches Airflow, which executes the repository scripts.
 
 ---
 
@@ -207,7 +207,7 @@ flowchart TD
     classDef gate fill:#f3e5f5,stroke:#6a1b9a,stroke-width:2px,color:#4a148c
 
     DEV["commit + hooks<br/>Conventional Commit, compileall, JSON"]:::dev
-    PR["PR to main<br/>ci.yml + leaks.yml"]:::ci
+    PR["PR to main<br/>ci.yml (14 jobs)"]:::ci
     GATES["lint · unit-tests · coverage<br/>contracts · dbt-parse · airflow-test<br/>integration + fixtures + dbt-build"]:::gate
     IMG["image-build<br/>sha-&lt;commit&gt; + in-image smoke"]:::image
     PRDONE["PR checks complete<br/>image built, not published"]:::ci
@@ -235,15 +235,18 @@ flowchart TD
 
 | Item | Value |
 |---|---|
-| Triggers | `pull_request` to `main`, `push` to `main`. |
-| Permissions | Top level `contents: read`; `image-build` and `stream-image-build` add `packages: write`. |
-| Concurrency | `ci-<workflow>-<ref>`, cancels in-progress runs. |
+| Triggers | `pull_request` to `main`, `push` to `main`, Monday 03:00 UTC (only `gitleaks`), `workflow_dispatch`. |
+| Permissions | Top level `contents: read`; `image-build` and `stream-image-build` add `packages: write`; `docs-deploy` adds `pages: write` and `id-token: write`. |
+| Concurrency | `ci-<workflow>-<ref>`, cancels in-progress runs on pull requests only (never mid-deploy on `main`). |
 | Python | `setup-uv` with Python 3.12 and cache; `make install` runs `uv sync --frozen`. **TODO:** the image runs Python 3.13, so tests and production use different interpreters. Align both (see section 14). |
-| Jobs | `lint` (15m), `unit-tests` (10m), `coverage` (15m), `contracts` (10m), `dbt-parse` (10m), `airflow-test` (10m), `stream-tests` (15m), `integration` (25m), `image-build` (35m), `stream-image-build` (35m). |
+| Jobs (14) | `lint` (15m), `unit-tests` (10m), `coverage` (15m), `contracts` (10m), `dbt-parse` (10m), `airflow-test` (10m), `stream-tests` (15m), `dashboard-test` (10m), `gitleaks` (15m), `docs-build` (15m), `docs-deploy` (10m), `integration` (25m), `image-build` (35m), `stream-image-build` (35m). |
 | Coverage | `coverage` runs `make py-cov COV_MIN=80` against a `postgres:16` service with full git history; measured TOTAL is 84.96% on `scripts` and `utils`. |
 | dbt assets | `dbt-parse` runs `make dbt-parse ENV=ci` followed by `make dbt-asset-keys-check` against `airflow/assets/dbt_asset_keys.json`. |
 | Integration | Service `postgres:16`, `make py-integration`, `make CONFIRM=yes db-init-audit`, `make dbt-deps`, `make load-fixtures ENV=ci`, `make dbt-build ENV=ci` (dbt unit tests are no longer excluded). |
 | Stream tests | `make install` then `make stream-test` in an isolated `uv` environment with the locked `kafka` and `spark` groups; no broker is started. |
+| Dashboard | `make dashboard-test` with `DASHBOARD_DEMO=1` (fixtures only, no DB, no secrets). |
+| Gitleaks | Full-history scan with checksum-verified gitleaks 8.30.1 and `.gitleaks.toml`; the only job that runs on the Monday schedule. Placeholders in `.env.example`, `ci.yml` and docs are allowlisted. |
+| dbt docs | `docs-build` runs `dbt deps`, `dbt parse`, then `dbt docs generate --empty-catalog --no-compile` (dummy profile env, no warehouse) and uploads a Pages artifact; `docs-deploy` publishes to GitHub Pages on push/`workflow_dispatch` only. Requires Pages with the GitHub Actions source. |
 | Image | Builds `airflow/Dockerfile` from repo root with `AIRFLOW_VERSION=3.3.2`, `PYTHON_VERSION=3.13`, `GIT_SHA`. |
 | Stream image | Builds `kafka/Dockerfile` from repo root with Python 3.12 and `GIT_SHA`, tags `sha-<commit>-stream`, reusing the commit SHA but not the Airflow tag. |
 | Registry | Login and push only when `github.event_name == 'push'`; PR builds are load-only. |
@@ -263,14 +266,6 @@ Fixture loading is double-guarded: `FIXTURE_LOAD=1` and `PG_DBNAME` must be `fle
 | `smoke-production` | after production deploy | `production` | same `PRODUCTION_*` secrets | `make deploy-smoke` |
 
 Deployments use `IMAGE_REF` as `ghcr.io/nitinx12/fleet-dbt-warehouse@sha256:<digest>` and `STREAM_IMAGE_REF` as `ghcr.io/nitinx12/fleet-dbt-warehouse@sha256:<stream-digest>`; the `latest` tag is never used or assumed.
-
-### 5.3 `leaks.yml`
-
-Triggers on every PR, push to `main`, Mondays 03:00 UTC and manual dispatch. One 15-minute job checks out full history, installs gitleaks 8.30.1 with checksum verification, and runs `gitleaks git --redact -v --config .gitleaks.toml .`. Placeholders in `.env.example`, `ci.yml` and docs are allowlisted; real secrets are not.
-
-### 5.4 `docs.yml`
-
-Builds dbt docs with `dbt parse` (writes the manifest, no connection) then `dbt docs generate --empty-catalog --no-compile` (dummy profile env, no warehouse) on PRs and pushes to `main`, and deploys the static site to GitHub Pages from `main` only. Actions are SHA-pinned; output is `dbt-site/`. Requires Pages with the GitHub Actions source.
 
 ---
 
@@ -453,7 +448,7 @@ To decide and document (**TODO**):
 | GitHub environments | `deploy.yml` | Staging automatic; production requires reviewers. |
 | Makefile confirmations | `Makefile` | `ENV=prod`, destructive targets, full refresh and deploy need `CONFIRM=yes`. |
 | Immutable image tag | `ci.yml`, `deploy.yml` | Deploy by `sha-<commit>` resolved to a digest; no `latest`. |
-| Gitleaks | `.github/workflows/leaks.yml` | Full-history secret scan with placeholders allowlisted. |
+| Gitleaks | `.github/workflows/ci.yml` (`gitleaks`) | Full-history secret scan with placeholders allowlisted. |
 
 ---
 

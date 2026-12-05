@@ -226,22 +226,23 @@ secrets. None of these helpers is wired into `make verify` yet.
 
 ## GitHub Actions
 
-`ci.yml` runs on pull requests and pushes to `main`. PR and push runs perform
+`ci.yml` runs on pull requests, pushes to `main`, a Monday 03:00 UTC schedule
+(only `gitleaks`) and manual dispatch. PR and push runs perform
 lint, unit tests, a `COV_MIN=80` coverage gate in `coverage` against a
 throwaway Postgres service, contract checks,
 `dbt parse` followed by `make dbt-asset-keys-check`, Airflow tests, broker-free
-stream tests, integration tests against a throwaway Postgres service,
-audit/control bootstrap, and a dbt fixture build that includes unit tests in
-`ci_pr_<n>_*` schemas. The image jobs build
+stream tests, dashboard tests, integration tests against a throwaway Postgres
+service, audit/control bootstrap, and a dbt fixture build that includes unit
+tests in `ci_pr_<n>_*` schemas. The `gitleaks` job runs Gitleaks over the full
+history with a checksum-verified binary and `.gitleaks.toml` (narrow placeholder
+allowlists; no license secret). `docs-build` generates dbt docs with
+`dbt parse` plus `dbt docs generate --empty-catalog --no-compile` (dummy profile
+env, no warehouse); `docs-deploy` publishes to GitHub Pages on push to `main`
+only. The image jobs build
 the Airflow image with `GIT_SHA` and the stream image with the same commit tag
 plus a `-stream` suffix, run in-image smoke checks and push
 `ghcr.io/<owner>/<repo>:sha-<commit>` and `...:sha-<commit>-stream` only on
 `main`.
-
-`leaks.yml` runs Gitleaks over the full history on pull requests, pushes to
-`main`, a weekly schedule and manual dispatch. It downloads a checksum-verified
-binary and uses `.gitleaks.toml`, which extends the default rules with narrow
-allowlists for documented placeholders. No Gitleaks license secret is required.
 
 `deploy.yml` runs on successful CI completion for `main` and deploys staging,
 then runs read-only smoke checks. Production uses `workflow_dispatch` with a

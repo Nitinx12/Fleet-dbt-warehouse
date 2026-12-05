@@ -542,26 +542,9 @@ def collect_tests(facts: dict[str, Any], inputs: list[str]) -> None:
 
 def collect_ci(facts: dict[str, Any], inputs: list[str]) -> None:
     ci = ROOT / ".github" / "workflows" / "ci.yml"
-    leaks = ROOT / ".github" / "workflows" / "leaks.yml"
-    dashboard_ci = ROOT / ".github" / "workflows" / "dashboard-ci.yml"
     ci_jobs = yaml.safe_load(ci.read_text(encoding="utf-8"))["jobs"]
-    leaks_jobs = yaml.safe_load(leaks.read_text(encoding="utf-8"))["jobs"]
-    dashboard_jobs = yaml.safe_load(dashboard_ci.read_text(encoding="utf-8"))["jobs"]
-    secret_jobs = [
-        name
-        for name, body in leaks_jobs.items()
-        if "gitleaks" in json.dumps(body).lower()
-    ]
-    inputs.extend([_rel(ci), _rel(leaks), _rel(dashboard_ci)])
+    inputs.append(_rel(ci))
     facts["ci.jobs.total"] = _fact(len(ci_jobs), _rel(ci), "count jobs keys in ci.yml")
-    facts["ci.jobs.dashboard"] = _fact(
-        len(dashboard_jobs),
-        _rel(dashboard_ci),
-        "count jobs keys in dashboard-ci.yml",
-    )
-    facts["ci.jobs.secret_scan"] = _fact(
-        len(secret_jobs), _rel(leaks), "count gitleaks jobs in leaks.yml"
-    )
     makefile = ROOT / "Makefile"
     coverage = re.search(
         r"^COV_MIN\s*\?=\s*(\d+)", makefile.read_text(encoding="utf-8"), re.MULTILINE

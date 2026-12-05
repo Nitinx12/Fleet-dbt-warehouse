@@ -213,8 +213,8 @@ def check_docs(
             [],
         ),
         (
-            r"CI jobs\s*\|\s*(\d+), plus (\d+)",
-            ["ci.jobs.total", "ci.jobs.secret_scan"],
+            r"CI jobs\s*\|\s*(\d+)",
+            ["ci.jobs.total"],
             [],
         ),
         (

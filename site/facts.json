@@ -16,93 +16,93 @@
   },
   "dbt.models.silver": {
     "value": 12,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.models.gold": {
     "value": 9,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.models.marts": {
     "value": 7,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.silver": {
     "value": 138,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.gold": {
     "value": 168,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.marts": {
     "value": 51,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.models.total": {
     "value": 28,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.total": {
     "value": 367,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.schema": {
     "value": 366,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.singular": {
     "value": 1,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.snapshots": {
     "value": 9,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.models": {
     "value": 357,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.unit_tests": {
     "value": 4,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.snapshots": {
     "value": 3,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.error": {
     "value": 367,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.tests.warn": {
     "value": 0,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.nodes.total": {
     "value": 398,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.manifest.total": {
     "value": 402,
-    "source": "dbt/models/bronze/sources.yml",
-    "how": "count manifest.json nodes by resource_type, fqn layer and severity"
+    "source": "dbt/dbt_project.yml",
+    "how": "count model SQL files and schema.yml test declarations by layer"
   },
   "dbt.sources.total": {
     "value": 12,
@@ -287,19 +287,9 @@
     "how": "parse pytest collect-only totals"
   },
   "ci.jobs.total": {
-    "value": 10,
+    "value": 14,
     "source": ".github/workflows/ci.yml",
     "how": "count jobs keys in ci.yml"
-  },
-  "ci.jobs.dashboard": {
-    "value": 1,
-    "source": ".github/workflows/dashboard-ci.yml",
-    "how": "count jobs keys in dashboard-ci.yml"
-  },
-  "ci.jobs.secret_scan": {
-    "value": 1,
-    "source": ".github/workflows/leaks.yml",
-    "how": "count gitleaks jobs in leaks.yml"
   },
   "coverage.min": {
     "value": 80,
@@ -482,15 +472,13 @@
     "how": "parse SELECT aliases of the audit view"
   },
   "meta.inputs_digest": {
-    "value": "0bad9a91fa2502c6ae8ab276d7b71aac434ac5cdc75bd28db6129c1fcd0c4a61",
+    "value": "2c414cbb9fe884b4980753b0ce6cfc84e6cc1d86521a55500715079c13f65976",
     "source": "site/scripts/site_facts.py",
     "how": "hash tracked bytes of every declared input"
   },
   "meta.inputs": {
     "value": [
       ".github/workflows/ci.yml",
-      ".github/workflows/dashboard-ci.yml",
-      ".github/workflows/leaks.yml",
       "airflow/compose.yml",
       "airflow/dags/fleet_batch_cleanup.py",
       "airflow/dags/fleet_dbt_daily.py",
@@ -499,8 +487,12 @@
       "airflow/tests",
       "contracts/sources_index.json",
       "dashboard/tests",
+      "dbt/dbt_project.yml",
+      "dbt/models/gold/schema.yml",
       "dbt/models/marts/*.sql",
-      "dbt/target/manifest.json",
+      "dbt/models/marts/schema_marts.yml",
+      "dbt/models/silver/schema.yml",
+      "dbt/snapshots/schema.yml",
       "index.html",
       "pyproject.toml",
       "reports/findings/01_revenue_concentration.json",
