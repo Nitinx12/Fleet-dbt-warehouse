@@ -268,6 +268,10 @@ Deployments use `IMAGE_REF` as `ghcr.io/nitinx12/fleet-dbt-warehouse@sha256:<dig
 
 Triggers on every PR, push to `main`, Mondays 03:00 UTC and manual dispatch. One 15-minute job checks out full history, installs gitleaks 8.30.1 with checksum verification, and runs `gitleaks git --redact -v --config .gitleaks.toml .`. Placeholders in `.env.example`, `ci.yml` and docs are allowlisted; real secrets are not.
 
+### 5.4 `docs.yml`
+
+Builds dbt docs with `--empty-catalog` (dummy profile env, no warehouse) on PRs and pushes to `main`, and deploys the static site to GitHub Pages from `main` only. Actions are SHA-pinned; output is `dbt-site/`. Requires Pages with the GitHub Actions source.
+
 ---
 
 ## 6. The container image

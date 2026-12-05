@@ -1,0 +1,79 @@
+name: Deploy dbt docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dbt/**"
+      - "uv.lock"
+      - "pyproject.toml"
+      - ".python-version"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "dbt/**"
+      - "uv.lock"
+      - "pyproject.toml"
+      - ".python-version"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: docs-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --frozen
+
+      - name: Generate dbt docs
+        working-directory: dbt
+        env:
+          # Dummy values only: --empty-catalog never opens a connection.
+          # profiles.yml requires PG_USER/PG_PASSWORD with no defaults.
+          DBT_PROFILES_DIR: .
+          PG_HOST: localhost
+          PG_PORT: "5432"
+          PG_USER: postgres
+          PG_PASSWORD: postgres
+          PG_DBNAME: fleet_dev
+          DBT_SCHEMA_PREFIX: ci_docs_
+        run: |
+          uv run dbt deps
+          uv run dbt docs generate --target ci --empty-catalog
+
+      - name: Collect site files
+        run: |
+          mkdir dbt-site
+          cp dbt/target/index.html dbt/target/manifest.json dbt/target/catalog.json dbt-site/
+
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: dbt-site
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
