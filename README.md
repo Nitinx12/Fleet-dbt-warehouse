@@ -47,7 +47,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 | **Serving copy** | ![Databricks](https://img.shields.io/badge/Databricks-FF3621?logo=databricks&logoColor=white) ![Delta Lake](https://img.shields.io/badge/Delta%20Lake-00ADD4?logo=deltalake&logoColor=white) |
 | **Orchestration** | ![Airflow](https://img.shields.io/badge/Airflow-3.3.2-017CEE?logo=apacheairflow&logoColor=white) ![Celery](https://img.shields.io/badge/Celery-37814A?logo=celery&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-7.4-DC382D?logo=redis&logoColor=white) |
 | **Presentation** | ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white) |
-| **Infra & dev tooling** | ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Docker Compose](https://img.shields.io/badge/Compose-2496ED?logo=docker&logoColor=white) ![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white) ![Ruff](https://img.shields.io/badge/Ruff-D7FF64?logo=ruff&logoColor=black) ![Make](https://img.shields.io/badge/Makefile-6D00CC?logo=gnu&logoColor=white) ![Shell](https://img.shields.io/badge/Shell-4EAA25?logo=gnubash&logoColor=white) |
+| **Infra & dev tooling** | ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Docker Compose](https://img.shields.io/badge/Compose-2496ED?logo=docker&logoColor=white) ![Terraform](https://img.shields.io/badge/Terraform-844FBA?logo=terraform&logoColor=white) ![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white) ![Ruff](https://img.shields.io/badge/Ruff-D7FF64?logo=ruff&logoColor=black) ![Make](https://img.shields.io/badge/Makefile-6D00CC?logo=gnu&logoColor=white) ![Shell](https://img.shields.io/badge/Shell-4EAA25?logo=gnubash&logoColor=white) |
 | **CI, delivery & quality** | ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?logo=githubactions&logoColor=white) ![GHCR](https://img.shields.io/badge/GHCR-181717?logo=github&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white) ![Gitleaks](https://img.shields.io/badge/Gitleaks-8.30.1-C8302F?logo=git&logoColor=white) |
 
 ---
@@ -95,10 +95,12 @@ flowchart TD
   classDef bi fill:#fff8e1,stroke:#f9a825,stroke-width:2px,color:#f57f17
   classDef ctrl fill:#fce4ec,stroke:#c62828,stroke-width:2px,color:#b71c1c
   classDef orch fill:#e1f5fe,stroke:#0277bd,stroke-width:2px,color:#01579b
+  classDef infra fill:#eceff1,stroke:#546e7a,stroke-width:2px,color:#263238
   classDef speed fill:#ede7f6,stroke:#4527a0,stroke-width:2px,color:#311b92
   classDef blocked fill:#fce4ec,stroke:#c62828,stroke-width:2px,stroke-dasharray:5 4,color:#b71c1c
 
   AF["Airflow<br/>fleet_daily_load"]:::orch
+  TF["Terraform<br/>Databricks platform<br/>catalog + schema + warehouse + optional grants"]:::infra
 
   subgraph sources["Sources"]
     MYSQL[("MySQL<br/>fleet_registry")]:::src
@@ -142,6 +144,7 @@ flowchart TD
   MARTS --> PUB --> DATABRICKS
   MARTS -. "not published" .-> BLOCKED
 
+  TF -. provisions .-> databricks
   AF -. triggers .-> ING
   AF -. triggers .-> dbt
   AF -. triggers .-> PUB
@@ -171,6 +174,7 @@ The batch path above is the governed warehouse. Two observers run alongside it: 
 | amber | `bi` | Databricks Delta copy |
 | pink | `ctrl` | Control, audit and excluded PII paths |
 | light blue | `orch` | Airflow and Streamlit |
+| gray | `infra` | Terraform Databricks platform provisioning |
 | violet | `speed` | Kafka, Spark and `realtime.*` |
 
 ## Daily run
