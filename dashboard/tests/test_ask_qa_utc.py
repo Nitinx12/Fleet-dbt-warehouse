@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import time
 from datetime import date
 from pathlib import Path
 
@@ -14,8 +16,26 @@ from dashboard.ask.runner import run_query
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
 
+@pytest.fixture(params=["UTC", "Asia/Kolkata"], ids=["utc", "asia_kolkata"])
+def process_tz(request: pytest.FixtureRequest) -> str:
+    """Run the test under a chosen process time zone and restore it."""
+    original = os.environ.get("TZ")
+    os.environ["TZ"] = request.param
+    if hasattr(time, "tzset"):
+        time.tzset()
+    try:
+        yield request.param
+    finally:
+        if original is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = original
+        if hasattr(time, "tzset"):
+            time.tzset()
+
+
 def test_utc_day_boundary_day_truncation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, process_tz: str
 ) -> None:
     poisoned_root = tmp_path / "fixtures"
     shutil.copytree(FIXTURES, poisoned_root)

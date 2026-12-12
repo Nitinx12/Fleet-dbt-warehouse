@@ -163,9 +163,20 @@ def test_live_runs_inside_read_only_transaction_with_timeout(
 
     assert output.frame.equals(pd.DataFrame([(1, "SUCCEEDED")], columns=result.keys()))
     assert fake_engine.connection.calls[0] == "SET TRANSACTION READ ONLY"
-    assert fake_engine.connection.calls[1] == "SET LOCAL statement_timeout = 10000"
-    assert fake_engine.connection.calls[2] == output.sql
+    assert fake_engine.connection.calls[1] == "SET LOCAL TIME ZONE 'UTC'"
+    assert fake_engine.connection.calls[2] == "SET LOCAL statement_timeout = 10000"
+    assert fake_engine.connection.calls[3] == output.sql
     assert not any("WRITE" in call.upper() for call in fake_engine.connection.calls)
+
+
+def test_demo_connection_session_timezone_is_utc() -> None:
+    conn = runner._demo_connection()
+    try:
+        row = conn.execute("SELECT current_setting('TimeZone')").fetchone()
+    finally:
+        conn.close()
+    assert row is not None
+    assert row[0] == "UTC"
 
 
 def test_live_timeout_configuration(monkeypatch: pytest.MonkeyPatch) -> None:

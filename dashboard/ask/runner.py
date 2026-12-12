@@ -89,6 +89,7 @@ def _run_postgres(sql: str, *, timeout_ms: int) -> pd.DataFrame:
     try:
         with engine.get_engine().connect() as conn:
             conn.execute(text("SET TRANSACTION READ ONLY"))
+            conn.execute(text("SET LOCAL TIME ZONE 'UTC'"))
             conn.execute(text(f"SET LOCAL statement_timeout = {int(timeout_ms)}"))
             result = conn.execute(text(sql))
             rows = result.fetchall()
@@ -116,6 +117,8 @@ def _demo_connection() -> duckdb.DuckDBPyConnection:
         raise QueryError("FIXTURE_MISSING")
     conn = duckdb.connect(":memory:")
     try:
+        # DATE_TRUNC on TIMESTAMPTZ follows the session time zone
+        conn.execute("SET TimeZone = 'UTC'")
         for schema_name in _FIXTURE_SCHEMAS:
             conn.execute(f"CREATE SCHEMA IF NOT EXISTS {schema_name}")
         for csv_path in sorted(_FIXTURES.glob("*.csv")):
