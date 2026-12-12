@@ -32,6 +32,7 @@ Contracts:
   contracts-check      Validate source, stream and dbt contract alignment.
 
 Dashboard:
+  ask-eval             Run golden questions against a live model; not run in CI.
   dashboard            Serve the read-only dashboard; set DASHBOARD_DEMO=1 for fixtures.
   dashboard-check      Alias for dashboard-test.
   dashboard-test       Run dashboard unit and AppTest smoke tests.

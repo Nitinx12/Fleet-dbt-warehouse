@@ -112,11 +112,17 @@ throwaway `fleet_it_*` Postgres). No real PII; sensitive values are obviously fa
 
 ## Dashboard suite — `dashboard/tests/`
 
-`make dashboard-test` overlays repo-root `requirements.txt` and runs 71 isolated
+`make dashboard-test` overlays repo-root `requirements.txt` and runs 277 isolated
 tests outside the root `testpaths`. The suite covers the view allowlist, fail-closed
-contract guard, pure status/trust-score rules and two AppTest boots of the
-navigation shell in demo mode (with and without a page selected). No database,
-broker or browser is required.
+contract guard, pure status/trust-score rules, AppTest boots of the navigation
+shell in demo mode, and Ask SQL safety, schema context, runner modes, model
+fallback/retry, recorded suggestions, charts, limits, page states, and offline
+golden questions. No database, broker, browser, secrets or live LLM is required.
+
+Ask evaluation is optional: `make ask-eval` runs golden questions through a live
+model using configured `[llm]` secrets and the current read-only runner mode; it
+is not run in CI. `DASHBOARD_DEMO=1 make ask-eval` keeps query execution on
+recorded fixtures but still calls the live model.
 
 ## Streaming suite — `kafka/tests/`
 

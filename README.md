@@ -61,6 +61,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 - PII is reduced early: license numbers hashed, dates of birth banded, fuel cards masked, one driver mart excluded.
 - The opt-in Kafka/Spark speed layer writes only `realtime.*` and `audit.stream_health`.
 - A read-only Streamlit/Plotly dashboard renders `control.v_batch_current` with freshness SLAs and trust scores; `DASHBOARD_DEMO=1 make dashboard` boots it from fixtures.
+- **Ask the pipeline** answers pipeline-health questions with guarded read-only `SELECT`s over only allowlisted audit/control/realtime views; shown SQL, safe errors, recorded suggestions, replay and live modes are supported.
 
 ## Project at a glance
 
@@ -73,7 +74,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 | dbt snapshots / unit tests | 3 snapshots, 4 unit tests | `dbt/target/manifest.json` |
 | Published marts | 5 of 6 `mart_*` models | `scripts/publish_marts.py` |
 | Python/Airflow tests | 247 collected (203 + 44) | pytest collection |
-| Dashboard tests | 71 | `make dashboard-test` |
+| Dashboard tests | 277 | `make dashboard-test` |
 | CI jobs | 15 | `.github/workflows/` |
 <!-- facts:end -->
 
@@ -392,6 +393,7 @@ make streamlit                                                  # serve app.py w
 make dashboard                                                  # serve dashboard/app.py with read-only credentials
 DASHBOARD_DEMO=1 make dashboard                                 # serve the dashboard from bundled fixtures
 make dashboard-test                                             # run dashboard unit + AppTest smoke tests
+make ask-eval                                                   # optional live-model golden questions; not CI
 
 # Opt-in Kafka speed layer
 make stream-up                                                  # start Kafka, topics, registry and supervised job

@@ -1,0 +1,138 @@
+questions:
+  - id: slowest_tasks
+    question: Which tasks were slowest in the last batch?
+    sql: SELECT task_id, duration_seconds FROM audit.v_task_durations ORDER BY duration_seconds DESC NULLS LAST LIMIT 5
+    expect_columns: [task_id, duration_seconds]
+    expect_row_count: 5
+
+  - id: task_status_counts
+    question: How many tasks have each status?
+    sql: SELECT status, count(*) AS n FROM audit.v_task_durations GROUP BY status ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [status, n]
+    expect_row_count: 2
+
+  - id: tasks_by_pipeline
+    question: Which pipelines have the most tasks?
+    sql: SELECT pipeline_name, count(*) AS n FROM audit.v_task_durations GROUP BY pipeline_name ORDER BY n DESC NULLS LAST LIMIT 5
+    expect_columns: [pipeline_name, n]
+    expect_row_count: 1
+
+  - id: average_duration_by_task
+    question: What is average duration by task?
+    sql: SELECT task_id, avg(duration_seconds) AS avg_duration FROM audit.v_task_durations GROUP BY task_id ORDER BY avg_duration DESC NULLS LAST LIMIT 5
+    expect_columns: [task_id, avg_duration]
+    expect_row_count: 5
+
+  - id: total_tasks
+    question: How many tasks are recorded?
+    sql: SELECT count(*) AS n FROM audit.v_task_durations LIMIT 1
+    expect_columns: [n]
+    expect_row_count: 1
+    expect_value:
+      column: n
+      value: 108
+
+  - id: failed_tasks
+    question: How many tasks failed?
+    sql: SELECT count(*) AS n FROM audit.v_task_durations WHERE status = 'FAILED' LIMIT 1
+    expect_columns: [n]
+    expect_row_count: 1
+    expect_value:
+      column: n
+      value: 6
+
+  - id: task_time_range
+    question: When did tasks first and last run?
+    sql: SELECT min(started_at) AS first_started, max(started_at) AS last_started FROM audit.v_task_durations LIMIT 1
+    expect_columns: [first_started, last_started]
+    expect_row_count: 1
+
+  - id: daily_task_counts
+    question: How many tasks ran per day?
+    sql: SELECT date_trunc('day', started_at) AS day, count(*) AS n FROM audit.v_task_durations GROUP BY date_trunc('day', started_at) ORDER BY day DESC NULLS LAST LIMIT 10
+    expect_columns: [day, n]
+    expect_row_count: 6
+
+  - id: recent_batches
+    question: What are the latest batches?
+    sql: SELECT batch_id, pipeline_name, status FROM audit.v_batch_summary ORDER BY started_at DESC NULLS LAST LIMIT 5
+    expect_columns: [batch_id, pipeline_name, status]
+    expect_row_count: 5
+
+  - id: failed_by_pipeline
+    question: Which pipelines have the most failed tasks?
+    sql: SELECT pipeline_name, sum(tasks_failed) AS failed FROM audit.v_batch_summary GROUP BY pipeline_name ORDER BY failed DESC NULLS LAST LIMIT 5
+    expect_columns: [pipeline_name, failed]
+    expect_row_count: 1
+
+  - id: failing_checks
+    question: Which checks are failing?
+    sql: SELECT check_name, count(*) AS n FROM audit.v_data_quality_results WHERE status <> 'PASS' GROUP BY check_name ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [check_name, n]
+    expect_row_count: 0
+
+  - id: failing_dbt_checks
+    question: Which dbt tests are failing?
+    sql: SELECT check_name, check_type, status, count(*) AS n FROM audit.v_data_quality_results WHERE check_type = 'DBT_TEST' AND status <> 'PASS' GROUP BY check_name, check_type, status ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [check_name, check_type, status, n]
+    expect_row_count: 0
+
+  - id: unresolved_errors_by_pipeline
+    question: Which pipelines have unresolved errors?
+    sql: SELECT pipeline_name, count(*) AS n FROM audit.v_errors_recent WHERE NOT is_resolved GROUP BY pipeline_name ORDER BY n DESC NULLS LAST LIMIT 5
+    expect_columns: [pipeline_name, n]
+    expect_row_count: 1
+
+  - id: errors_by_code
+    question: Which error codes are most common?
+    sql: SELECT error_code, count(*) AS n FROM audit.v_errors_recent WHERE error_code IS NOT NULL GROUP BY error_code ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [error_code, n]
+    expect_row_count: 2
+
+  - id: watermarks_behind
+    question: Which watermarks are furthest behind?
+    sql: SELECT pipeline_name, source_table, lag_seconds, status FROM control.v_watermark_lag ORDER BY lag_seconds DESC NULLS LAST LIMIT 10
+    expect_columns: [pipeline_name, source_table, lag_seconds, status]
+    expect_row_count: 4
+
+  - id: watermark_status_counts
+    question: How many watermarks have each status?
+    sql: SELECT status, count(*) AS n FROM control.v_watermark_lag GROUP BY status ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [status, n]
+    expect_row_count: 1
+
+  - id: watermark_change_types
+    question: What kinds of watermark changes happened?
+    sql: SELECT pipeline_name, change_type, count(*) AS n FROM control.v_watermark_history_recent GROUP BY pipeline_name, change_type ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [pipeline_name, change_type, n]
+    expect_row_count: 1
+
+  - id: current_batches
+    question: What is the current batch status by pipeline?
+    sql: SELECT pipeline_name, status, count(*) AS n FROM control.v_batch_current GROUP BY pipeline_name, status ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [pipeline_name, status, n]
+    expect_row_count: 1
+
+  - id: alerts_by_status
+    question: How many open alerts have each status?
+    sql: SELECT status, count(*) AS n FROM realtime.v_alerts_open GROUP BY status ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [status, n]
+    expect_row_count: 1
+
+  - id: alerts_by_facility
+    question: Which facilities have the most open alerts?
+    sql: SELECT facility_id, count(*) AS n FROM realtime.v_alerts_open GROUP BY facility_id ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [facility_id, n]
+    expect_row_count: 10
+
+  - id: reconciliation_status
+    question: What is reconciliation status?
+    sql: SELECT status, count(*) AS n FROM audit.v_reconciliation_latest GROUP BY status ORDER BY n DESC NULLS LAST LIMIT 10
+    expect_columns: [status, n]
+    expect_row_count: 2
+
+  - id: reconciliation_mismatches
+    question: Which reconciliation targets have mismatches?
+    sql: SELECT target_object, source_row_count, target_row_count, status FROM audit.v_reconciliation_latest WHERE status <> 'MATCH' ORDER BY checked_at DESC NULLS LAST LIMIT 10
+    expect_columns: [target_object, source_row_count, target_row_count, status]
+    expect_row_count: 1
