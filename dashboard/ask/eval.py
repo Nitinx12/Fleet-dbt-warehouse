@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import logging
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +16,7 @@ from dashboard.ask.sql_guard import UNANSWERABLE
 log = logging.getLogger(__name__)
 
 _GOLDEN = Path(__file__).resolve().parent / "golden_questions.yml"
+DEFAULT_MAX_CALLS = 20
 
 
 @dataclass(frozen=True)
@@ -86,13 +88,33 @@ def check_result(question: GoldenQuestion, result: runner.RunResult) -> list[str
     return mismatches
 
 
-def run_eval() -> int:
-    """Ask a live model each golden question and check safe result shape."""
+def _log_failure(
+    question: GoldenQuestion,
+    sql: str,
+    mismatches: list[str],
+    actual_columns: list[str],
+) -> None:
+    """Print safe failure detail: the model SQL and expected versus actual columns."""
+    log.info("%s FAIL %s", question.id, ",".join(mismatches))
+    log.info("sql: %s", sql)
+    log.info("expected columns: %s", ", ".join(question.expect_columns) or "(none)")
+    log.info("actual columns: %s", ", ".join(actual_columns) or "(none)")
+
+
+def run_eval(*, max_calls: int = DEFAULT_MAX_CALLS) -> int:
+    """Ask a live model each golden question with a hard provider-call budget."""
     schema = schema_context.build_schema_context()
+    budget = llm.CallBudget(max_calls)
     failures = 0
     for question in load_golden_questions():
+        generated: str | None = None
         try:
-            generated = llm.generate_sql(question.question, schema)
+            generated = llm.generate_sql(
+                question.question,
+                schema,
+                budget=budget,
+                stop_on_429=True,
+            )
             if generated == UNANSWERABLE:
                 failures += 1
                 log.info("%s FAIL UNANSWERABLE", question.id)
@@ -101,9 +123,17 @@ def run_eval() -> int:
             mismatches = check_result(question, result)
             if mismatches:
                 failures += 1
-                log.info("%s FAIL %s", question.id, ",".join(mismatches))
+                _log_failure(
+                    question, result.sql, mismatches, list(result.frame.columns)
+                )
             else:
                 log.info("%s PASS", question.id)
+        except llm.CallBudgetExceeded as exc:
+            log.info("STOP %s after %d call(s)", exc.reason_code, budget.spent)
+            return 1
+        except llm.RateLimitedError as exc:
+            log.info("%s STOP %s", question.id, exc.reason_code)
+            return 1
         except llm.ModelBusyError as exc:
             failures += 1
             log.info("%s FAIL %s", question.id, exc.reason_code)
@@ -113,12 +143,35 @@ def run_eval() -> int:
         except runner.QueryError as exc:
             failures += 1
             log.info("%s FAIL %s", question.id, exc.reason_code or "QUERY_FAILED")
+            if generated is not None:
+                log.info("sql: %s", generated)
     return 1 if failures else 0
 
 
-def main() -> int:
+def _max_calls(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("max calls must be an integer") from exc
+    if value < 1:
+        raise argparse.ArgumentTypeError("max calls must be at least 1")
+    return value
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m dashboard.ask.eval",
+        description="Ask a live model each golden question; not run in CI.",
+    )
+    parser.add_argument(
+        "--max-calls",
+        type=_max_calls,
+        default=DEFAULT_MAX_CALLS,
+        help="stop after this many provider calls; retries and fallbacks count",
+    )
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    return run_eval()
+    return run_eval(max_calls=args.max_calls)
 
 
 if __name__ == "__main__":

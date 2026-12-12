@@ -395,8 +395,9 @@ dashboard-test: check-version ## Run dashboard unit and AppTest smoke tests.
 
 dashboard-check: dashboard-test ## Alias for dashboard-test.
 
+ASK_EVAL_ARGS ?=
 ask-eval: check-version ## Run golden questions against a live model; not run in CI.
-	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt python -m dashboard.ask.eval
+	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt python -m dashboard.ask.eval $(ASK_EVAL_ARGS)
 
 ## Notebooks
 .PHONY: notebooks

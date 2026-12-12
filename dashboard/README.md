@@ -133,7 +133,7 @@ Answers include a deterministic caption, result table, chart only when shape fit
 - **Demo:** `DASHBOARD_DEMO=1 make dashboard`. Every allowlisted CSV fixture is loaded into in-memory DuckDB under its schema-qualified view name; output is labeled **Replay of recorded data, not live**. No LLM secrets are needed for the three recorded suggestion chips.
 - **Secrets:** add placeholder `[llm]` values in `.streamlit/secrets.toml.example`; real `.streamlit/secrets.toml` stays gitignored. `base_url`, `api_key`, `model`, and optional `fallback_models` come from `st.secrets["llm"]`; no model name is hardcoded. Use a separate API key and read-only `dashboard_ro`, never pipeline write credentials.
 - **Suggestions:** recorded SQL runs through the same guard and runner without an LLM.
-- **Golden:** `make ask-eval` runs optional live-model checks over golden questions; it is not part of CI. Offline CI runs recorded golden SQL against fixtures.
+- **Golden:** `make ask-eval` runs optional live-model checks over golden questions; it is not part of CI. `ASK_EVAL_ARGS="--max-calls 5"` sets the provider-call budget (default 20, retries and fallback models included), the run stops at the first 429 instead of retrying, and a failed check prints the model SQL plus expected versus actual columns. Offline CI runs recorded golden SQL against fixtures.
 - **Tuning:** `ASK_MAX_ROWS` (default 200), `ASK_STATEMENT_TIMEOUT_SECONDS` (default 10), `ASK_QUESTION_CAP` (default 10).
 
 ## Refresh
@@ -160,4 +160,4 @@ Answers include a deterministic caption, result table, chart only when shape fit
 | `DASHBOARD_DEMO=1 make dashboard` | Serve from bundled fixtures |
 | `make dashboard-test` | Run dashboard unit + AppTest smoke tests |
 | `make dashboard-check` | Alias for `dashboard-test` |
-| `make ask-eval` | Optional live-model golden questions; not run in CI |
+| `make ask-eval` | Optional live-model golden questions with `ASK_EVAL_ARGS` call cap; not run in CI |

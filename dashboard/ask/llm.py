@@ -40,10 +40,43 @@ class ModelBusyError(Exception):
     """Typed safe model failure; no provider details are retained."""
 
     reason_code = "MODEL_BUSY"
+    message = "The model is busy. Try again later."
 
     def __init__(self, *, retry_after: float | None = None) -> None:
         self.retry_after = retry_after
-        super().__init__("The model is busy. Try again later.")
+        super().__init__(self.message)
+
+
+class RateLimitedError(ModelBusyError):
+    """First provider 429 in a run that must stop at the first rate limit."""
+
+    reason_code = "RATE_LIMITED"
+    message = "The provider rate limited this run. Try again later."
+
+
+class CallBudgetExceeded(Exception):
+    """Shared provider-call budget is spent; no further call may start."""
+
+    reason_code = "MODEL_CALL_BUDGET"
+
+    def __init__(self) -> None:
+        super().__init__("The model call budget for this run is spent.")
+
+
+class CallBudget:
+    """Counts every provider attempt in one run, retries and fallbacks included."""
+
+    def __init__(self, max_calls: int) -> None:
+        if max_calls < 1:
+            raise ValueError("max_calls must be at least 1")
+        self.max_calls = max_calls
+        self.spent = 0
+
+    def spend(self) -> None:
+        """Consume one call or raise CallBudgetExceeded."""
+        if self.spent >= self.max_calls:
+            raise CallBudgetExceeded
+        self.spent += 1
 
 
 class ModelConfigError(Exception):
@@ -279,8 +312,14 @@ def generate_sql(
     client: ChatClient | None = None,
     models: list[str] | tuple[str, ...] | None = None,
     sleeper: Any = time.sleep,
+    budget: CallBudget | None = None,
+    stop_on_429: bool = False,
 ) -> str:
-    """Return one guarded SQL string candidate or the exact UNANSWERABLE token."""
+    """Return one guarded SQL string candidate or the exact UNANSWERABLE token.
+
+    Every provider attempt spends one call from `budget`; with `stop_on_429` the
+    first 429 raises RateLimitedError instead of retrying or falling back.
+    """
     if not isinstance(question, str) or not question.strip():
         return UNANSWERABLE
     if len(question) > MAX_QUESTION_CHARS:
@@ -309,6 +348,8 @@ def generate_sql(
     for model_name in model_names:
         attempts = 0
         while True:
+            if budget is not None:
+                budget.spend()
             try:
                 response = active_client.chat.completions.create(
                     model=model_name,
@@ -323,6 +364,9 @@ def generate_sql(
                 retry_after = _retry_after_seconds(exc)
                 if retry_after is not None:
                     retry_after_seen = retry_after
+
+                if stop_on_429 and status == 429:
+                    raise RateLimitedError(retry_after=retry_after) from None
 
                 short_429 = (
                     status == 429
