@@ -277,7 +277,7 @@
     "how": "add tests/ and airflow/tests collections"
   },
   "tests.collected.dashboard": {
-    "value": 277,
+    "value": 468,
     "source": "uv run --with-requirements requirements.txt pytest --collect-only -q dashboard/tests",
     "how": "parse pytest collect-only totals"
   },
@@ -472,7 +472,7 @@
     "how": "parse SELECT aliases of the audit view"
   },
   "meta.inputs_digest": {
-    "value": "2caed4e2291fe748ad8972d8080df9977b3e247921d6c06bf761c7650a6eef66",
+    "value": "1fe2749f5d0d14c6bfad10ab5d48e06ed3599e9e630c7d22026c4ea968ae18f1",
     "source": "site/scripts/site_facts.py",
     "how": "hash tracked bytes of every declared input"
   },

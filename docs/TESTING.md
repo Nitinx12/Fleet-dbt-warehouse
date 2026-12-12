@@ -112,7 +112,7 @@ throwaway `fleet_it_*` Postgres). No real PII; sensitive values are obviously fa
 
 ## Dashboard suite — `dashboard/tests/`
 
-`make dashboard-test` overlays repo-root `requirements.txt` and runs 277 isolated
+`make dashboard-test` overlays repo-root `requirements.txt` and runs 468 isolated
 tests outside the root `testpaths`. The suite covers the view allowlist, fail-closed
 contract guard, pure status/trust-score rules, AppTest boots of the navigation
 shell in demo mode, and Ask SQL safety, schema context, runner modes, model

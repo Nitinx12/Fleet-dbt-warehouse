@@ -13,7 +13,7 @@
 | dbt snapshots | 3 snapshots: `snap_customers`, `snap_drivers`, `snap_trucks`; facts and marts remain current-state SCD1 | `make dbt-snapshots ENV=dev` |
 | Python tests | 203 collected, coverage TOTAL 84.96% on `scripts` and `utils` with `COV_MIN=80` | `make py-test`, `make py-cov` |
 | Airflow tests | 44 collected (247 Python/Airflow combined) | `PYTHONPATH=airflow uv run --no-sync pytest airflow/tests` |
-| Dashboard tests | 277 collected and passing outside the root `testpaths` | `make dashboard-test` |
+| Dashboard tests | 468 collected and passing outside the root `testpaths` | `make dashboard-test` |
 | Airflow assets | Manifest-keyed keys committed in `airflow/assets/dbt_asset_keys.json`; `fleet_batch_cleanup` is opt-in with a 6-hour max age | `make dbt-asset-keys-check` |
 | Contracts | 12 sources aligned by index, YAML and dbt source names | `make contracts-check` |
 | CI | 15 jobs in `ci.yml` (tests, contracts, dashboard, Terraform, gitleaks, dbt docs build/deploy, image builds); Monday cron runs only gitleaks; coverage gate, asset-key check and dbt unit tests are included | `.github/workflows/ci.yml` |

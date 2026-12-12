@@ -74,7 +74,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 | dbt snapshots / unit tests | 3 snapshots, 4 unit tests | `dbt/target/manifest.json` |
 | Published marts | 5 of 6 `mart_*` models | `scripts/publish_marts.py` |
 | Python/Airflow tests | 247 collected (203 + 44) | pytest collection |
-| Dashboard tests | 277 | `make dashboard-test` |
+| Dashboard tests | 468 | `make dashboard-test` |
 | CI jobs | 15 | `.github/workflows/` |
 <!-- facts:end -->
 
