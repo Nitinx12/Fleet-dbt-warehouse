@@ -1,4 +1,4 @@
-"""Navigation shell: picks a page module and hands it a frame. No SQL here."""
+"""Navigation shell: picks pages; views are read here except standalone Ask. No SQL here."""
 
 from __future__ import annotations
 
@@ -35,6 +35,9 @@ SECTIONS: dict[str, dict[str, str]] = {
         "Event quality": "dashboard.pages.realtime.event_quality",
         "Open alerts": "dashboard.pages.realtime.detention_alerts",
     },
+    "Ask": {
+        "Ask the pipeline": "dashboard.pages.ask.ask_pipeline",
+    },
 }
 
 st.set_page_config(page_title=config.PAGE_TITLE, layout=config.LAYOUT)
@@ -69,15 +72,17 @@ else:
     st.session_state["_active_page_key"] = page_name.lower().replace(" ", "_")
     try:
         page = import_module(pages[page_name])
-        result = reader.read_view(page.VIEW)
+        if getattr(page, "STANDALONE", False):
+            page.render()
+        else:
+            result = reader.read_view(page.VIEW)
+            if result.ok:
+                st.session_state["_active_page_read_at"] = result.read_at
+                st.session_state["_active_page_reason"] = result.reason
+                page.render(result.frame)
+            else:
+                layout.error_state(
+                    result.error or "No data available.", reason=result.reason
+                )
     except (ImportError, AttributeError) as exc:
         layout.error_state(f"{page_name} could not be loaded ({type(exc).__name__}).")
-    else:
-        if result.ok:
-            st.session_state["_active_page_read_at"] = result.read_at
-            st.session_state["_active_page_reason"] = result.reason
-            page.render(result.frame)
-        else:
-            layout.error_state(
-                result.error or "No data available.", reason=result.reason
-            )
