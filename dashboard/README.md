@@ -23,6 +23,7 @@ A read-only Streamlit + Plotly dashboard for pipeline health. It reads only allo
 | Realtime > Throughput | `audit.v_stream_health_history` | How much data is flowing? | Implemented (replay in demo) |
 | Realtime > Event quality | `audit.v_stream_health_history` | Is quality drifting? | Implemented (replay in demo) |
 | Realtime > Open alerts | `realtime.v_alerts_open` | Which detention alerts are open? | Implemented (replay in demo) |
+| Ask > Ask the pipeline | the 12 allowlisted views | What can I ask about pipeline health? | Implemented |
 
 ## Design system
 
@@ -87,8 +88,10 @@ dashboard/
 ├── pages/control/          # overview, batch_state, watermark_lag, watermark_history
 ├── pages/audit/            # dbt_tests, failing_tests, reconciliation, task_durations, errors
 ├── pages/realtime/         # stream_health, throughput, event_quality, detention_alerts
+├── pages/ask/              # Ask the pipeline standalone page
+├── ask/                    # SQL guard, schema context, model client, runner, charts, recorded SQL
 ├── fixtures/               # per-view CSV snapshots for demo mode
-├── tests/                  # registry, guard, filters, charts, components, theme, live, trust, smoke
+├── tests/                  # registry, guard, filters, charts, components, theme, live, trust, smoke, ask
 └── requirements.txt        # empty placeholder; deps come from repo root
 ```
 
@@ -119,6 +122,20 @@ SQL grants are in `sql/scripts/09_dashboard_views.sql` and `10_dashboard_views.s
 - **No PII.** No bronze/silver/mart/source rows. Error messages are redacted in views; UI shows statuses/counts/timings.
 - **Observer only.** Dashboard is not an Airflow task and nothing downstream depends on it.
 
+## Ask the pipeline
+
+The **Ask** section adds one standalone page. A user question is treated as untrusted input. An LLM receives only the question and generated schema context for the allowlisted views; result rows are never sent back to the model. Its reply must be exactly one `SELECT` or `UNANSWERABLE`. `ask/sql_guard.py` rejects unknown views/columns, `SELECT *`, comments, extra statements, non-read-only SQL, disallowed functions, subquery sources, table functions, and system catalogs; it injects or caps `LIMIT`. Queries are re-validated immediately before execution.
+
+**Views only.** Phase 1 can query only the 12 views in `contracts/views.yml`. It cannot query `bronze`, `silver`, `gold`, `marts`, PII, source systems, `pg_*`, `information_schema`, or any new table. Ask adds no views, grants, SQL migrations, warehouse access, or write path. Live reads reuse the shared `dashboard_ro` read-only engine in a read-only transaction with a statement timeout. A standalone-page exception to the usual single-`VIEW` contract is recorded in `app.py`; ordinary pages are unchanged.
+
+Answers include a deterministic caption, result table, chart only when shape fits, collapsed **Show SQL**, guard badge, reason-coded safe errors, truncation state, and read time. Charts are bar for category + numeric, line for time + numeric, or table only. Timestamps display in IST; processing and query results remain UTC. Session caps, `Retry-After`, recorded suggestions, and safe replay labeling are applied.
+
+- **Demo:** `DASHBOARD_DEMO=1 make dashboard`. Every allowlisted CSV fixture is loaded into in-memory DuckDB under its schema-qualified view name; output is labeled **Replay of recorded data, not live**. No LLM secrets are needed for the three recorded suggestion chips.
+- **Secrets:** add placeholder `[llm]` values in `.streamlit/secrets.toml.example`; real `.streamlit/secrets.toml` stays gitignored. `base_url`, `api_key`, `model`, and optional `fallback_models` come from `st.secrets["llm"]`; no model name is hardcoded. Use a separate API key and read-only `dashboard_ro`, never pipeline write credentials.
+- **Suggestions:** recorded SQL runs through the same guard and runner without an LLM.
+- **Golden:** `make ask-eval` runs optional live-model checks over golden questions; it is not part of CI. `ASK_EVAL_ARGS="--max-calls 5"` sets the provider-call budget (default 20, retries and fallback models included), the run stops at the first 429 instead of retrying, and a failed check prints the model SQL plus expected versus actual columns. Offline CI runs recorded golden SQL against fixtures.
+- **Tuning:** `ASK_MAX_ROWS` (default 200), `ASK_STATEMENT_TIMEOUT_SECONDS` (default 10), `ASK_QUESTION_CAP` (default 10).
+
 ## Refresh
 
 | Data | Cache TTL | Mechanism |
@@ -143,3 +160,4 @@ SQL grants are in `sql/scripts/09_dashboard_views.sql` and `10_dashboard_views.s
 | `DASHBOARD_DEMO=1 make dashboard` | Serve from bundled fixtures |
 | `make dashboard-test` | Run dashboard unit + AppTest smoke tests |
 | `make dashboard-check` | Alias for `dashboard-test` |
+| `make ask-eval` | Optional live-model golden questions with `ASK_EVAL_ARGS` call cap; not run in CI |

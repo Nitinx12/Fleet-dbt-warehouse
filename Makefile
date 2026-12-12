@@ -384,7 +384,7 @@ tf-output: tf-init ## Show Terraform outputs.
 	$(Q)$(TF) output
 
 ## Dashboard
-.PHONY: dashboard dashboard-test dashboard-check
+.PHONY: dashboard dashboard-test dashboard-check ask-eval
 dashboard: check-tools ## Serve the read-only dashboard; set DASHBOARD_DEMO=1 for fixtures.
 	$(Q)printf '%s\n' "==> Serving dashboard/app.py"
 	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt python -m streamlit run dashboard/app.py --server.headless true
@@ -394,6 +394,10 @@ dashboard-test: check-version ## Run dashboard unit and AppTest smoke tests.
 	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt pytest dashboard/tests
 
 dashboard-check: dashboard-test ## Alias for dashboard-test.
+
+ASK_EVAL_ARGS ?=
+ask-eval: check-version ## Run golden questions against a live model; not run in CI.
+	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt python -m dashboard.ask.eval $(ASK_EVAL_ARGS)
 
 ## Notebooks
 .PHONY: notebooks

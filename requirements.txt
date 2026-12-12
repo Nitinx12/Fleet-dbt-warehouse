@@ -3,3 +3,6 @@ pandas
 sqlalchemy>=2.0
 psycopg2-binary
 plotly>=6.0
+openai==3.68.0
+sqlglot==30.32.0
+duckdb==2.0.1

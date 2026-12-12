@@ -44,7 +44,10 @@ def test_apply_filters_empty_returns_empty() -> None:
     assert out.empty
 
 
-def test_time_filter_uses_contract_time_column_and_keeps_undated() -> None:
+def test_time_filter_uses_contract_time_column_and_keeps_undated(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(filters, "now", lambda: datetime(2026, 11, 30, tzinfo=UTC))
     frame = pd.DataFrame(
         {
             "logical_date": pd.to_datetime([None, None, None], utc=True),
