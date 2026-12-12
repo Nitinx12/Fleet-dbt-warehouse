@@ -220,6 +220,8 @@ def _reject_star_and_bad_columns(expression: exp.Expression) -> GuardResult | No
 
 def _reject_forbidden_functions(expression: exp.Expression) -> GuardResult | None:
     for func in expression.find_all(exp.Func):
+        if isinstance(func, exp.Binary | exp.Unary):
+            continue
         if _function_name(func) not in SAFE_FUNCTIONS:
             return _reject("FUNCTION_NOT_ALLOWED")
     for expression_type_name in (
