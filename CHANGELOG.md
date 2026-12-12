@@ -40,6 +40,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Fixed
 
+- An over-long question now fails with the specific `QUESTION_TOO_LONG` reason and its own safe message, raised before any model call, instead of the generic `MODEL_BUSY`.
 - Ask now computes timestamps in UTC: the demo DuckDB connection sets `TimeZone = 'UTC'` and the live read-only transaction sets `SET LOCAL TIME ZONE 'UTC'`, so `date_trunc('day', ...)` returns the UTC day instead of the server-local day; the QA day-boundary test runs under `TZ=UTC` and `TZ=Asia/Kolkata`.
 - The source generator now floors every new incremental cursor at the control watermark (`max(MAX(cursor), watermark)+1 day`), so a source that was restored behind an advanced watermark no longer strands rows that the strict `>` extraction bound skips; `execute()` applies inserts in foreign-key order so a partial failure cannot orphan a source row, and `bulk_delete` refuses tables that other rows reference.
 - The coverage gate moved out of `unit-tests` into a `coverage` job that runs `make py-cov COV_MIN=80` against a throwaway Postgres service with full git history, so the smoke reachability check and the site freshness check no longer fail it.

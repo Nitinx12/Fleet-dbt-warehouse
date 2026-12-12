@@ -40,6 +40,7 @@ _SAFE_ERRORS = {
     "MODEL_NOT_CONFIGURED": (
         "The model is not configured. Use a suggestion chip or add [llm] secrets."
     ),
+    "QUESTION_TOO_LONG": "The question is too long. Ask a shorter question.",
     "UNANSWERABLE": "This question cannot be answered from the allowlisted views.",
     "QUESTION_CAP": "Question cap reached for this session.",
     "EMPTY_INPUT": "Enter a question about pipeline health.",
@@ -161,7 +162,7 @@ def answer_question(
     except llm.ModelBusyError as exc:
         answer = AskAnswer(
             question=cleaned,
-            error="The model is busy. Try again later.",
+            error=_SAFE_ERRORS.get(exc.reason_code, _SAFE_ERRORS["MODEL_BUSY"]),
             reason=exc.reason_code,
             recorded=recorded,
         )

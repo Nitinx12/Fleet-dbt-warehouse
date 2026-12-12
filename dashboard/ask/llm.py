@@ -54,6 +54,13 @@ class RateLimitedError(ModelBusyError):
     message = "The provider rate limited this run. Try again later."
 
 
+class QuestionTooLongError(ModelBusyError):
+    """Question over MAX_QUESTION_CHARS, rejected before any model call."""
+
+    reason_code = "QUESTION_TOO_LONG"
+    message = "The question is too long. Ask a shorter question."
+
+
 class CallBudgetExceeded(Exception):
     """Shared provider-call budget is spent; no further call may start."""
 
@@ -323,7 +330,7 @@ def generate_sql(
     if not isinstance(question, str) or not question.strip():
         return UNANSWERABLE
     if len(question) > MAX_QUESTION_CHARS:
-        raise ModelBusyError
+        raise QuestionTooLongError
     if "\x00" in question:
         return UNANSWERABLE
 

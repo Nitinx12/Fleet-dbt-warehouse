@@ -150,3 +150,22 @@ def test_model_busy_from_llm_is_safe(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Retry after 30 s." in rendered
     assert "MODEL_BUSY" in rendered
     assert app.session_state[limits.QUESTION_COUNT_KEY] == 1
+
+
+def test_too_long_question_reports_question_too_long(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dashboard.ask.llm import MAX_QUESTION_CHARS
+
+    app = _boot(monkeypatch)
+    question = next(i for i in app.text_input if i.label == "Ask the pipeline")
+    question.set_value("x" * (MAX_QUESTION_CHARS + 1))
+    submit = next(b for b in app.button if b.label == "Ask")
+    app = submit.click().run()
+
+    assert not app.exception
+    rendered = "\n".join(item.value for item in app.markdown)
+    assert "QUESTION_TOO_LONG" in rendered
+    assert "The question is too long. Ask a shorter question." in rendered
+    assert "The model is busy" not in rendered
+    assert app.session_state[limits.QUESTION_COUNT_KEY] == 1

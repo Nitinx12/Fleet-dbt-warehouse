@@ -333,3 +333,23 @@ def test_model_name_is_not_hardcoded() -> None:
     client = FakeClient([completion(SAFE_SQL), completion(SAFE_SQL)])
     llm.generate_sql("x", "schema", client=client, models=["custom-model-a"])
     assert client.calls[0]["model"] == "custom-model-a"
+
+
+def test_over_long_question_is_question_too_long_without_a_call() -> None:
+    client = FakeClient([completion(SAFE_SQL)])
+    too_long = "x" * (llm.MAX_QUESTION_CHARS + 1)
+    with pytest.raises(llm.QuestionTooLongError) as exc_info:
+        llm.generate_sql(too_long, "schema", client=client, models=["m"])
+    assert isinstance(exc_info.value, llm.ModelBusyError)
+    assert exc_info.value.reason_code == "QUESTION_TOO_LONG"
+    assert str(exc_info.value) == "The question is too long. Ask a shorter question."
+    assert SECRET not in str(exc_info.value)
+    assert client.calls == []
+
+
+def test_question_at_the_limit_still_reaches_the_model() -> None:
+    client = FakeClient([completion(SAFE_SQL)])
+    at_limit = "x" * llm.MAX_QUESTION_CHARS
+    result = llm.generate_sql(at_limit, "schema", client=client, models=["m"])
+    assert result == SAFE_SQL
+    assert len(client.calls) == 1

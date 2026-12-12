@@ -329,8 +329,9 @@ def test_long_empty_emoji_unicode_inputs_are_safe(
             == "UNANSWERABLE"
         )  # type: ignore[arg-type]
     elif len(question) > MAX_QUESTION_CHARS:
-        with pytest.raises(ModelBusyError):
+        with pytest.raises(ModelBusyError) as exc_info:
             generate_sql(question, "schema", client=client, models=["m"])  # type: ignore[arg-type]
+        assert exc_info.value.reason_code == "QUESTION_TOO_LONG"
     else:
         result = generate_sql(question, "schema", client=client, models=["m"])  # type: ignore[arg-type]
         assert result in {
