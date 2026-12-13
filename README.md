@@ -225,7 +225,7 @@ DAG file: `airflow/dags/fleet_dbt_daily.py`. Schedule: `0 2 * * *` in `Asia/Kolk
 
 ## Key design decisions
 
-dbt owns transformation and Python only moves data. Watermark lookback, one writer per layer, current-state SCD1 dimensions and a five-mart publication allowlist keep replay deterministic and PII out of Databricks. Full trade-offs: [design decisions](docs/DESIGN_DECISIONS.md); gold schema guide: [data modelling](docs/DATA-MODELLING.md).
+dbt owns transformation and Python only moves data. Watermark lookback, one writer per layer, current-state SCD1 dimensions and a five-mart publication allowlist keep replay deterministic and PII out of Databricks. Full trade-offs: [design decisions](docs/DESIGN_DECISIONS.md); gold schema guide: [data modeling](docs/DATA-MODELING.md).
 
 ## Mart layer
 
@@ -337,7 +337,7 @@ The Databricks platform objects (Unity Catalog catalog, `marts` schema, SQL ware
 │   ├── Dockerfile/compose.yml              # streaming image and `streaming` profile
 │   └── README.md                           # runbook for replay, health and reset
 │
-├── docs/                                   # DBT.md, DATA-MODELLING.md, TESTING.md
+├── docs/                                   # DBT.md, DATA-MODELING.md, TESTING.md
 ├── tests/                                  # unit / integration / smoke
 ├── helpers/                                # shell utilities (health, backup, logs, env protection)
 └── notebooks/                              # EDA notebooks
