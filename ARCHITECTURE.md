@@ -205,7 +205,7 @@ flowchart LR
 | `gold` | 9 | 6 dimension tables + 3 incremental facts | Conformed business keys via `gold_key()`/`gold_date_key()`, Unknown member `-1`, SCD1 overwrite, PII hash/mask, fact watermarks. No SCD2 joins. |
 | `marts` | 7 | 6 incremental marts + 1 reconciliation table | Denormalised grains keyed by `mart_key`, additive measures, `NULLIF`-guarded ratios, `mart_hash` change detection, `mart_loaded_at` for publishing. |
 
-All 28 models enforce contracts, mart columns declare `data_type` explicitly, and every incremental model uses `on_schema_change: fail`. The manifest contains 366 schema tests (138 silver / 168 gold / 51 marts / 9 snapshots), 367 data tests including 1 singular test, 402 manifest entries (398 nodes + 4 unit tests) at 0 warn severity, and 4 dbt unit tests. Three snapshots (`snap_customers`, `snap_drivers`, `snap_trucks`) capture customer, driver and truck history; facts and marts still read the current-state `dim_*` rows and their grain is unchanged.
+All 28 models enforce contracts, mart columns declare `data_type` explicitly, and every incremental model uses `on_schema_change: fail`. The manifest contains 366 schema tests (138 silver / 168 gold / 51 marts / 9 snapshots), 367 data tests including 1 singular test, 403 manifest entries (398 nodes + 5 unit tests) at 0 warn severity, and 5 dbt unit tests. Three snapshots (`snap_customers`, `snap_drivers`, `snap_trucks`) capture customer, driver and truck history; facts and marts still read the current-state `dim_*` rows and their grain is unchanged.
 
 `dim_date` is generated from `gold_date_start`/`gold_date_end` with an Unknown row. Facts join to the current SCD1 dimension row; there is no validity-date SCD2 join in the current implementation.
 
@@ -328,11 +328,11 @@ Events older than the watermark are excluded from windows but kept in `realtime.
 |---|---|
 | `control.stream` | Registry row written by `make stream-up`: name, topic, contract, targets, checkpoint path and enabled state. |
 | `audit.stream_health` | Append-only micro-batch and watchdog rows: lag, newest-event age, row counts, rejects and late drops. |
-| `audit.reconciliation_results` | Reused for speed-versus-gold checks with `MATCH`, `WITHIN_TOLERANCE` and `MISMATCH` statuses. |
+| `audit.stream_delivery_checks`, `audit.stream_delivery_results` | Record the batch snapshot and eligibility cutoff, membership on each side, and separate status and cause. |
 | `fleet_watchdog` | Reads Kafka backlog and newest-event age, writes health rows and alerts through the redacted notifier. |
 | `reconcile_stream` | Runs in `fleet_daily_load` after `marts_test`; skips with a warning when no stream is enabled. |
 
-Reconciliation compares raw counts and window measures with `gold.fct_delivery_events` for days older than the configured minimum age. Tolerance breaches are recorded as drift and included in the summary notification; the task never fails the daily DAG. Airflow owns when reconciliation runs, while the producer and job run as supervised Compose services.
+Reconciliation pairs distinct `ARRIVED` delivery IDs from `realtime.delivery_arrivals` with Gold delivery facts that have an actual arrival, then groups by facility and scheduled UTC date. The result records differing ID sets even when their counts agree. The recorded cutoff allows recent events to settle. Windows serve live monitoring. The summary notification reports delivery statuses, and stream drift never fails the daily DAG.
 
 #### 5.5.4 Failure model
 
@@ -522,7 +522,7 @@ flowchart LR
 | dbt parse | `make dbt-parse ENV=dev` / `ENV=ci` | Project YAML, refs and macro resolution without querying the warehouse. |
 | dbt asset keys | `make dbt-asset-keys-check` after parse | Committed Airflow asset keys match the parsed dbt manifest. |
 | dbt unit tests | `make dbt-unit ENV=dev` | Four dbt unit tests run without warehouse data. |
-| dbt build | `make dbt-build ENV=ci` after fixtures | All 28 models and the parsed test suite (402 manifest entries, 0 warn) in CI schema prefixes. |
+| dbt build | `make dbt-build ENV=ci` after fixtures | All 28 models and the parsed test suite (403 manifest entries, 0 warn) in CI schema prefixes. |
 | Airflow structure | `make airflow-test` | DAG graph, tiers, retries, pools, callbacks, redaction and command builders. |
 | Secret scan | `gitleaks git --redact -v --config .gitleaks.toml .` | Committed credentials and tokens. |
 | Database rules | SQL bootstrap triggers/constraints | Append-only audit tables, one RUNNING batch, valid statuses and watermark monotonicity. |

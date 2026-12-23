@@ -77,9 +77,17 @@ def failed_tests(batch_id: int) -> list[dict[str, Any]]:
 
 
 def reconciliations(batch_id: int) -> list[dict[str, Any]]:
-    """Return count reconciliation metadata."""
+    """Return ingestion and publishing count reconciliation metadata."""
     return _rows(
-        "SELECT target_object, source_row_count, target_row_count, row_difference, status FROM audit.reconciliation_results WHERE batch_id = :batch_id ORDER BY recon_id",
+        "SELECT target_object, source_row_count, target_row_count, row_difference, status FROM audit.reconciliation_results WHERE batch_id = :batch_id AND source_system <> 'stream' ORDER BY recon_id",
+        {"batch_id": batch_id},
+    )
+
+
+def stream_reconciliation(batch_id: int) -> list[dict[str, Any]]:
+    """Return delivery status totals without the delivery IDs."""
+    return _rows(
+        "SELECT cutoff_at AT TIME ZONE 'UTC' AS cutoff_at, deferred_ids, status, delivery_ids FROM audit.v_stream_delivery_summary WHERE batch_id = :batch_id ORDER BY status",
         {"batch_id": batch_id},
     )
 

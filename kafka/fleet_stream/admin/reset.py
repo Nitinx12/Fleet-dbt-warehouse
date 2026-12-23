@@ -12,6 +12,8 @@ from fleet_stream.settings import StreamSettings
 TRUNCATE_REALTIME = """
 TRUNCATE TABLE
     realtime.delivery_events_raw,
+    realtime.delivery_arrivals,
+    realtime.delivery_arrival_observations,
     realtime.facility_service_window,
     realtime.detention_alert
 """

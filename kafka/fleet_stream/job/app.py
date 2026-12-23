@@ -13,8 +13,10 @@ from typing import Any
 from fleet_stream.admin.guard import assert_safe_target
 from fleet_stream.contract import Contract, load_contract
 from fleet_stream.events import parse_source_timestamp
+from fleet_stream.job.arrivals import backfill_arrivals
 from fleet_stream.job.db import fetchone
 from fleet_stream.job.detention import process_detention
+from fleet_stream.job.evidence import record_evidence
 from fleet_stream.job.metrics import HealthMetrics, write_health
 from fleet_stream.job.raw_sink import upsert_raw
 from fleet_stream.job.validate import payload_schema, validation_udf
@@ -90,7 +92,9 @@ def assert_registered(settings: StreamSettings, contract: Contract) -> None:
         raise StreamJobError(f"stream {contract.stream} is not ENABLED")
 
 
-def _write_dlq(invalid_df: Any, settings: StreamSettings, contract: Contract) -> None:
+def _write_dlq(
+    invalid_df: Any, settings: StreamSettings, contract: Contract, observed_at: datetime
+) -> None:
     from pyspark.sql import functions as F
 
     value = F.to_json(
@@ -109,6 +113,33 @@ def _write_dlq(invalid_df: Any, settings: StreamSettings, contract: Contract) ->
         .option("topic", settings.topic(contract.dlq_topic))
         .save()
     )
+    rejected = invalid_df.select(
+        F.get_json_object(F.col("value").cast("string"), "$.event_id").alias(
+            "event_id"
+        ),
+        F.get_json_object(F.col("value").cast("string"), "$.event_type").alias(
+            "event_type"
+        ),
+        "topic",
+        "partition",
+        "offset",
+        F.concat_ws("; ", F.col("_validation")).alias("reason"),
+    ).collect()
+    record_evidence(
+        [
+            (
+                r.event_id,
+                "SPARK_REJECTED",
+                observed_at,
+                r.topic,
+                r.partition,
+                r.offset,
+                r.reason,
+            )
+            for r in rejected
+            if r.event_id and r.event_type != "DEPARTED"
+        ]
+    )
 
 
 def process_batch(
@@ -122,6 +153,7 @@ def process_batch(
     """Process one micro-batch: validate, sink raw, window, alert and record health."""
     from pyspark.sql import functions as F
 
+    spark_at = datetime.now(UTC)
     batch_df.persist()
     try:
         invalid_df = batch_df.filter(
@@ -129,7 +161,7 @@ def process_batch(
         )
         rejected = invalid_df.count()
         if rejected:
-            _write_dlq(invalid_df, settings, contract)
+            _write_dlq(invalid_df, settings, contract, spark_at)
 
         payload = F.from_json(F.col("value").cast("string"), payload_schema(contract))
         valid = (
@@ -141,10 +173,13 @@ def process_batch(
                 F.col("topic"),
                 F.col("partition"),
                 F.col("offset"),
+                F.col("timestamp").alias("kafka_at"),
             )
             .filter(F.col("_event_time").isNotNull())
         )
         rows = [row.asDict() for row in valid.collect()]
+        for row in rows:
+            row["kafka_at"] = as_utc(row["kafka_at"])
         event_times = [as_utc(row["_event_time"]) for row in rows]
         if not event_times:
             write_health(
@@ -161,7 +196,7 @@ def process_batch(
         cutoff = effective - timedelta(minutes=settings.watermark_minutes)
         late = sum(1 for value in event_times if value < cutoff)
 
-        upsert_raw(rows)
+        upsert_raw(rows, spark_at=spark_at)
         start, end = batch_range(batch_max, settings)
         window_rows = process_windows(spark, settings, start, end, cutoff)
         alert_rows = process_detention(spark, settings, start, end, cutoff)
@@ -199,6 +234,7 @@ def run() -> None:
     assert_safe_target(settings)
     contract = load_contract()
     assert_registered(settings, contract)
+    log.info("stream arrivals backfilled from raw: %s", backfill_arrivals())
     spark = build_session(settings)
     state: dict[str, datetime | None] = {
         "watermark": read_watermark(settings.checkpoint_dir)

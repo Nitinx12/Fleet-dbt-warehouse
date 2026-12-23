@@ -128,8 +128,11 @@ def test_stream_producer_reads_the_requested_source(
     calls: list[str] = []
 
     class Publisher:
-        def __init__(self, topic: str, servers: str, dlq_topic: str) -> None:
+        def __init__(
+            self, topic: str, servers: str, dlq_topic: str, evidence_writer: Any
+        ) -> None:
             seen["publisher"] = (topic, servers, dlq_topic)
+            seen["evidence_writer"] = evidence_writer
 
     monkeypatch.setattr(stream_producer, "from_env", lambda: _SETTINGS)
     monkeypatch.setattr(stream_producer, "load_contract", lambda: _CONTRACT)
@@ -159,6 +162,7 @@ def test_stream_producer_reads_the_requested_source(
         "broker:9092",
         "test_delivery_dlq",
     )
+    assert seen["evidence_writer"] is stream_producer.record_evidence
     assert "records=7" in caplog.text
 
     _argv(monkeypatch, "--source", "live", "--limit", "3")

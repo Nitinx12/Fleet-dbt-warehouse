@@ -147,9 +147,9 @@ Production commands additionally require `ENV=prod CONFIRM=yes`.
 
 ## Current state and gotchas
 
-- The parsed manifest has 12 sources, 28 models and 402 manifest entries (398 nodes +
-  4 unit tests) with 0 warn. It includes 366 schema tests (138 silver, 168 gold,
-  51 marts, 9 snapshots), 367 data tests and 4 unit tests.
+- The parsed manifest has 12 sources, 28 models and 403 manifest entries (398 nodes +
+  5 unit tests) with 0 warn. It includes 366 schema tests (138 silver, 168 gold,
+  51 marts, 9 snapshots), 367 data tests and 5 unit tests.
 - All 28 models enforce contracts, mart columns declare `data_type` explicitly,
   incremental models use `on_schema_change: fail`, and all relationships tests
   are error severity.

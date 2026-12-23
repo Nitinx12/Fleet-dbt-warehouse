@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard import config
+from dashboard.data.reader import read_view
 from dashboard.helpers import charts, layout
 from dashboard.helpers.filters import (
     active_filter_summary,
@@ -18,13 +19,33 @@ from dashboard.helpers.kpi import card
 from dashboard.helpers.theme import token
 
 VIEW = "audit.v_reconciliation_latest"
+STREAM_VIEW = "audit.v_stream_delivery_latest"
+
+
+def _stream_results() -> None:
+    result = read_view(STREAM_VIEW)
+    st.subheader("Stream delivery reconciliation")
+    if not result.ok:
+        layout.empty("Stream delivery reconciliation is unavailable.")
+        return
+    if result.frame.empty:
+        layout.empty("No delivery reconciliation has run.")
+        return
+    show = result.frame[
+        ["batch_id", "cutoff_at", "deferred_ids", "status", "delivery_ids"]
+    ].copy()
+    show["cutoff_at"] = show["cutoff_at"].map(format_ist)
+    st.dataframe(show, hide_index=True, width="stretch")
 
 
 def render(frame: pd.DataFrame) -> None:
     layout.page_header(
         "Reconciliation",
-        "Source-vs-target reconciliation from audit.v_reconciliation_latest.",
+        "Ingestion, publication, and stream delivery reconciliation.",
     )
+    _stream_results()
+    if "source_system" in frame:
+        frame = frame[frame["source_system"] != "stream"]
     state = sidebar_filters(frame, page_key="audit_recon")
     filtered = apply_filters(frame, state)
     layout.active_filters_line(active_filter_summary(state))

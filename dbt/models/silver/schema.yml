@@ -989,4 +989,40 @@ models:
         description: "Silver load timestamp."
         data_type: timestamp with time zone
 
-
+unit_tests:
+  - name: test_delivery_events_normalizes_utc_across_midnight
+    description: "Scheduled and actual offsets are normalized before Gold derives business dates."
+    model: delivery_events
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: source('bronze', 'mongo__delivery_events')
+        rows:
+          - event_id: UTC-EARLIER
+            event_type: DELIVERY
+            scheduled_datetime: "2025-01-02T00:15:00+05:30"
+            actual_datetime: "2025-01-02T00:50:00+05:30"
+            loaded_at: "2025-01-02T00:51:00+05:30"
+          - event_id: UTC-LATER
+            event_type: DELIVERY
+            scheduled_datetime: "2025-01-01T23:50:00-02:00"
+            actual_datetime: "2025-01-02T02:10:00Z"
+          - event_id: UTC-NAIVE
+            event_type: DELIVERY
+            scheduled_datetime: "2025-01-01 23:50:00"
+            actual_datetime: "2025-01-02 00:10:00"
+    expect:
+      rows:
+        - event_id: UTC-EARLIER
+          scheduled_datetime: "2025-01-01 18:45:00"
+          actual_datetime: "2025-01-01 19:20:00"
+          loaded_at: "2025-01-01 19:21:00"
+        - event_id: UTC-LATER
+          scheduled_datetime: "2025-01-02 01:50:00"
+          actual_datetime: "2025-01-02 02:10:00"
+          loaded_at: null
+        - event_id: UTC-NAIVE
+          scheduled_datetime: "2025-01-01 23:50:00"
+          actual_datetime: "2025-01-02 00:10:00"
+          loaded_at: null

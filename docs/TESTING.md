@@ -165,8 +165,8 @@ combined with the root suite this is 247 collected Python tests.
 ## dbt tests — `dbt/`
 
 The parsed manifest has 12 sources and 28 models. It contains 367 data tests
-(138 silver, 168 gold, 51 marts, 9 snapshots, 1 singular), 402 manifest entries
-(398 nodes + 4 unit tests) at 0 warn severity, and 4 dbt unit tests. All 28 models enforce contracts, mart columns declare `data_type`,
+(138 silver, 168 gold, 51 marts, 9 snapshots, 1 singular), 403 manifest entries
+(398 nodes + 5 unit tests) at 0 warn severity, and 5 dbt unit tests. All 28 models enforce contracts, mart columns declare `data_type`,
 incremental models use `on_schema_change: fail`, and every relationships test is
 error severity.
 

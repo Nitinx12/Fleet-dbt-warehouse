@@ -75,13 +75,19 @@ def fetchall(sql: str, params: Sequence[Any] | Mapping[str, Any] = ()) -> list[t
 
 
 def insert_many(
-    table: str, columns: Sequence[str], rows: Sequence[Sequence[Any]]
+    table: str,
+    columns: Sequence[str],
+    rows: Sequence[Sequence[Any]],
+    *,
+    ignore_conflicts: bool = False,
 ) -> None:
     """Insert many rows through psycopg2's batched VALUES form."""
     if not rows:
         return
     column_list = ", ".join(columns)
     sql = f"INSERT INTO {table} ({column_list}) VALUES %s"
+    if ignore_conflicts:
+        sql += " ON CONFLICT DO NOTHING"
     with connection() as conn:
         with conn.cursor() as cursor:
             execute_values(cursor, sql, rows, page_size=1_000)

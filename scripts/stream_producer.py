@@ -20,6 +20,7 @@ for path in (ROOT, ROOT / "kafka"):
         sys.path.insert(0, str(path))
 
 from fleet_stream.contract import load_contract
+from fleet_stream.job.evidence import record_evidence
 from fleet_stream.producer.publish import KafkaPublisher
 from fleet_stream.producer.replay import replay
 from fleet_stream.producer.sources import read_fixture_rows, read_live_rows
@@ -59,6 +60,7 @@ def main() -> None:
         settings.topic(contract.topic),
         settings.bootstrap_servers,
         dlq_topic=settings.topic(contract.dlq_topic),
+        evidence_writer=record_evidence,
     )
     stats = replay(
         source_rows,

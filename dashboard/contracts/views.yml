@@ -172,6 +172,21 @@ views:
       message: text
       checked_at: timestamp
 
+  audit.v_stream_delivery_latest:
+    ttl_seconds: 60
+    time_column: snapshot_at
+    status_column: status
+    description: Delivery reconciliation status totals for the latest cutoff per pipeline.
+    columns:
+      batch_id: bigint
+      pipeline_id: bigint
+      airflow_dag_id: text
+      snapshot_at: timestamp
+      cutoff_at: timestamp
+      deferred_ids: bigint
+      status: text
+      delivery_ids: bigint
+
   audit.v_task_durations:
     ttl_seconds: 60
     time_column: started_at

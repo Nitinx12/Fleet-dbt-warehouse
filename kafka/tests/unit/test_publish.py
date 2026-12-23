@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fleet_stream.producer.publish import KafkaPublisher, PublishError
+from fleet_stream.job.evidence import EvidenceWriteError, StageEvidence
+from fleet_stream.producer.publish import (
+    KafkaPublisher,
+    PublishError,
+    PublishEvidenceError,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -103,3 +110,49 @@ def test_publisher_polls_when_the_local_queue_is_full() -> None:
     assert producer.polls >= 2
     assert publisher.published == 1
     assert len(producer.calls) == 1
+
+
+def test_publisher_records_broker_evidence_after_ack() -> None:
+    """A sent arrival is tied to the offset acknowledged by Kafka."""
+    broker = FakeProducer()
+    recorded = []
+    publisher = KafkaPublisher(
+        "topic", "broker:9092", broker, evidence_writer=recorded.extend
+    )
+    publisher.publish(
+        {"event_id": "eve-1", "event_type": "ARRIVED", "stop_type": "DELIVERY"}
+    )
+    assert not recorded
+    broker.calls[0]["callback"](
+        None,
+        SimpleNamespace(topic=lambda: "topic", partition=lambda: 2, offset=lambda: 31),
+    )
+    publisher.flush()
+    assert recorded[0][:2] == ("eve-1", "KAFKA_ACK")
+    assert recorded[0][3:] == ("topic", 2, 31, None)
+
+
+def test_acknowledged_delivery_is_reported_separately_from_evidence_failure() -> None:
+    """Report Kafka success even if the Postgres evidence write fails."""
+    broker = FakeProducer()
+
+    def fail_recording(rows: Sequence[StageEvidence]) -> None:
+        assert len(rows) == 1
+        raise EvidenceWriteError("Postgres unavailable")
+
+    publisher = KafkaPublisher(
+        "topic", "broker:9092", broker, evidence_writer=fail_recording
+    )
+    publisher.publish(
+        {"event_id": "evt-ack", "event_type": "ARRIVED", "stop_type": "DELIVERY"}
+    )
+    broker.calls[0]["callback"](
+        None,
+        SimpleNamespace(topic=lambda: "topic", partition=lambda: 0, offset=lambda: 1),
+    )
+
+    with pytest.raises(
+        PublishEvidenceError, match="sent, evidence not recorded: 1 Kafka"
+    ):
+        publisher.flush()
+    assert broker.flushed

@@ -75,7 +75,7 @@
     "how": "count manifest.json nodes by resource_type, fqn layer and severity"
   },
   "dbt.unit_tests": {
-    "value": 4,
+    "value": 5,
     "source": "dbt/models/bronze/sources.yml",
     "how": "count manifest.json nodes by resource_type, fqn layer and severity"
   },
@@ -100,7 +100,7 @@
     "how": "count manifest.json nodes by resource_type, fqn layer and severity"
   },
   "dbt.manifest.total": {
-    "value": 402,
+    "value": 403,
     "source": "dbt/models/bronze/sources.yml",
     "how": "count manifest.json nodes by resource_type, fqn layer and severity"
   },

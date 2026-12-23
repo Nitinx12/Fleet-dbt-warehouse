@@ -24,6 +24,7 @@ def success_context(batch_id: int, airflow_url: str | None = None) -> dict[str, 
         "ingestion": auidt_reader.ingestion_rows(batch_id),
         "failed_tests": _capped(auidt_reader.failed_tests(batch_id), "check_name"),
         "reconciliations": auidt_reader.reconciliations(batch_id),
+        "stream_reconciliation": auidt_reader.stream_reconciliation(batch_id),
     }
 
 

@@ -28,6 +28,7 @@ ON CONFLICT (stream_name) DO UPDATE SET
 
 TARGET_TABLES = (
     "realtime.delivery_events_raw",
+    "realtime.delivery_arrivals",
     "realtime.facility_service_window",
     "realtime.detention_alert",
 )

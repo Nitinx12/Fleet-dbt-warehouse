@@ -18,6 +18,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Changed
 
+- Reconcile distinct stream and Gold delivery IDs by scheduled UTC date. Keep
+  status, cause, and stage evidence separate and report the recorded cutoff.
 - `make ask-eval` now honours `ASK_EVAL_ARGS` (for example `ASK_EVAL_ARGS="--max-calls 5"`, default 20): every provider attempt including retries and fallback models spends one call, the run stops at the first 429 instead of retrying or falling back, a spent budget stops the run with `MODEL_CALL_BUDGET`, and a failed check prints the model SQL plus expected versus actual columns; credentials are never logged.
 - README Architecture diagram and tech stack now include Terraform; the diagram shows it provisioning the Databricks platform layer (Unity Catalog catalog, `marts` schema, SQL warehouse and optional grants).
 - Terraform `bi_group_name` is now optional (default `null`): `databricks_grants.marts_bi` uses `count` and creates no grant when it is unset, `bi_group_name` rejects whitespace-only values, `bi_group_name`/`bi_grant` outputs return `null` when disabled, the `bi_group_grant_has_only_use_schema_and_select` test supplies its own test-only `bi_group_name`, a `bi_group_grant_disabled_when_unset` test asserts zero grants when unset, and `terraform.tfvars.example` shows a commented-out optional `bi_group_name`. The placeholder `lotus_bi_reader` was removed; no group name is invented, and `databricks_grants` is authoritative for the schema once a real group is set. `infrastructure/README.md` updated.

@@ -46,15 +46,15 @@ cleaned AS (
         facility_id                                          AS facility_id,
         UPPER(REGEXP_REPLACE({{ clean_string('event_type') }}, '\s+', '_', 'g'))
                                                                     AS event_type,
-        {{ clean_timestamp('scheduled_datetime') }}                 AS scheduled_datetime,
-        {{ clean_timestamp('actual_datetime') }}                    AS actual_datetime,
+        {{ clean_utc_timestamp('scheduled_datetime') }}             AS scheduled_datetime,
+        {{ clean_utc_timestamp('actual_datetime') }}                AS actual_datetime,
         detention_minutes::NUMERIC(10, 2)                           AS detention_minutes,
         {{ clean_boolean('on_time_flag') }}                     AS on_time_flag,
 
         INITCAP(REGEXP_REPLACE({{ clean_string('location_city') }}, '\s+', ' ', 'g'))
                                                                     AS location_city,
         UPPER({{ clean_string('location_state') }})                 AS location_state,
-        {{ clean_timestamp('loaded_at') }}                          AS loaded_at,
+        {{ clean_utc_timestamp('loaded_at') }}                      AS loaded_at,
         _ingested_at
     FROM deduplicated
     WHERE rnk = 1

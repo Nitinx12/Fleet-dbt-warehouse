@@ -328,6 +328,8 @@ def render(frame: pd.DataFrame) -> None:
     streamf = stream.frame if stream.ok else pd.DataFrame()
     historyf = history.frame if history.ok else pd.DataFrame()
     recon_raw = recon.frame if recon.ok else pd.DataFrame()
+    if "source_system" in recon_raw:
+        recon_raw = recon_raw[recon_raw["source_system"] != "stream"]
     if selected_dag != "All DAGs" and "airflow_dag_id" in recon_raw:
         recon_view = recon_raw[recon_raw["airflow_dag_id"].astype(str) == selected_dag]
     else:

@@ -54,10 +54,22 @@ tracks consumed offsets in its checkpoint rather than a consumer group. Breaches
 of `KAFKA_LAG_THRESHOLD` or `STREAM_FRESHNESS_THRESHOLD_MINUTES` produce a
 `BREACH` message and a redacted Airflow alert.
 
-Reconciliation is observational. It writes `audit.reconciliation_results` with
-`target_layer=gold`, uses valid statuses `MATCH`, `WITHIN_TOLERANCE` and
-`MISMATCH`, and prefixes drift messages with `DRIFT`. A disabled stream writes
-one `STREAM_SKIPPED` warning instead; nothing here fails the daily DAG.
+Reconciliation compares distinct arrived deliveries by ID, facility, and
+scheduled UTC date. The stream job populates `realtime.delivery_arrivals` from
+retained raw rows on startup and keeps it current as new events arrive.
+Conflicting arrivals retain their observed versions. The latest source
+`loaded_at` wins, with facility and event timestamps breaking ties.
+
+Apply `sql/scripts/11_delivery_reconciliation.sql` before restarting the stream
+job. Reconciliation requires that job to seed retained arrivals first. Older Gold
+values that were materialized from non-UTC offsets may need a separately
+approved dbt backfill to acquire the corrected UTC date. The DAG records one
+snapshot and cutoff in `audit.stream_delivery_checks`
+and records ID-level statuses, causes, and available evidence in
+`audit.stream_delivery_results`. The existing minimum-age setting determines
+the cutoff. Recent events and recently acknowledged arrivals still awaiting
+the sink are counted as deferred. Event-time windows remain available for
+live monitoring. A disabled stream records a `STREAM_SKIPPED` warning.
 
 ## Reset
 
