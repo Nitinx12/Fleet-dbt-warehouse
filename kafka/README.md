@@ -1,4 +1,4 @@
-# Kafka speed layer
+<h1><img src="assets/kafka_logo.png" alt="Kafka logo" width="40" height="40" style="vertical-align: middle; margin-right: 10px;"> Kafka Speed Layer</h1>
 
 This directory holds the opt-in Kafka replay producer, Spark Structured Streaming
 job, strict stream contract and local Compose stack for `realtime.*`. It is a speed

@@ -1,4 +1,4 @@
-# Fleet Airflow runtime
+<h1><img src="assets/airflow_logo.png" alt="Airflow logo" width="40" height="40" style="vertical-align: middle; margin-right: 10px;"> Fleet Airflow Runtime</h1>
 
 Airflow decides **when** the Fleet pipeline runs; the repo scripts decide **what**
 runs. Airflow never transforms data itself — every task shells out to a script
