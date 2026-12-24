@@ -9,7 +9,7 @@ import sys
 from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # direct script run
 
+from scripts.bronze_reconciliation import compare, inventory
 from utils import audit
 from utils.connection import (
     get_mongo_db,
@@ -79,6 +80,7 @@ class Source:
     watermark_type: str | None
     pk: tuple[str, ...]
     columns: tuple[str, ...]
+    lookback_days: int = 0
 
 
 @dataclass(frozen=True)
@@ -179,6 +181,11 @@ def _registry_row(contract: dict[str, Any]) -> dict[str, Any]:
     cursor = contract["extraction"].get("cursor") if incremental else None
     if incremental and not cursor:
         raise ValueError(f"{contract['source']}: incremental needs a cursor")
+    lookback = contract["extraction"].get("lookback_days", 0)
+    if type(lookback) is not int or lookback < 0:
+        raise ValueError(
+            f"{contract['source']}: lookback_days must be a non-negative integer"
+        )
 
     watermark_type = None
     if incremental:
@@ -193,6 +200,7 @@ def _registry_row(contract: dict[str, Any]) -> dict[str, Any]:
         "target": target,
         "load_type": "INCREMENTAL" if incremental else "FULL",
         "cursor": cursor,
+        "lookback_days": lookback,
         "watermark_type": watermark_type,
         "pk": [_ident(k, contract["source"]) for k in contract["primary_key"]],
         "columns": [_ident(c["name"], contract["source"]) for c in contract["columns"]],
@@ -267,6 +275,7 @@ def _ensure_registry(
                     target=row["target"],
                     load_type=row["load_type"],
                     cursor=row["cursor"],
+                    lookback_days=row["lookback_days"],
                     watermark_type=row["watermark_type"],
                     pk=tuple(row["pk"]),
                     columns=tuple(row["columns"]),
@@ -463,8 +472,10 @@ def _extract_mysql(
         where = f"`{spec.cursor}` <= :upper"
         params: dict[str, Any] = {"upper": upper}
         if lower is not None:
-            where = f"`{spec.cursor}` > :lower AND `{spec.cursor}` <= :upper"
-            params["lower"] = _lower_as(lower, spec.watermark_type)
+            where = f"`{spec.cursor}` >= :lower AND `{spec.cursor}` <= :upper"
+            params["lower"] = _lower_as(lower, spec.watermark_type) - timedelta(
+                days=spec.lookback_days
+            )
         rows = conn.execute(
             text(f"SELECT {columns} FROM {source} WHERE {where}"), params
         ).mappings()
@@ -493,7 +504,12 @@ def _extract_mongo(
     upper = last[0][spec.cursor]
     bounds: dict[str, Any] = {spec.cursor: {"$lte": upper}}
     if lower is not None:
-        bounds[spec.cursor] = {"$gt": lower, "$lte": upper}
+        # Retain the source's timestamp separator, offset and fractional precision.
+        first_date = date.fromisoformat(lower[:10]) - timedelta(days=spec.lookback_days)
+        bounds[spec.cursor] = {
+            "$gte": first_date.isoformat() + lower[10:],
+            "$lte": upper,
+        }
     return upper, _rows(collection.find(bounds, projection))
 
 
@@ -504,27 +520,57 @@ def _chunks(rows: list[dict[str, Any]], size: int) -> Any:
 
 
 def _write_bronze(pg: Engine, spec: Source, rows: list[dict[str, Any]]) -> int:
-    """FULL replaces the table; INCREMENTAL upserts on the business key."""
+    """Apply changed rows and preserve full-snapshot membership atomically."""
+    if spec.load_type == "FULL" and not rows:
+        # an empty extract is a failed read, not a delete
+        log.warning("%s: empty full extract; bronze left unchanged", spec.target)
+        return 0
     column_list = ", ".join(spec.columns)
     placeholders = ", ".join(f":{c}" for c in spec.columns)
-    insert = f"INSERT INTO bronze.{spec.target} ({column_list}) VALUES ({placeholders})"
-    if spec.load_type == "INCREMENTAL":
-        conflict = ", ".join(spec.pk)
-        updatable = [c for c in spec.columns if c not in spec.pk]
-        if updatable:
-            assignments = ", ".join(f"{c} = EXCLUDED.{c}" for c in updatable)
-            insert += (
-                f" ON CONFLICT ({conflict}) DO UPDATE SET {assignments}, "
-                "_ingested_at = now()"
-            )
-        else:
-            insert += f" ON CONFLICT ({conflict}) DO NOTHING"
-
+    target = f"bronze.{spec.target}"
+    insert = f"INSERT INTO {target} AS landed ({column_list})"
+    conflict = f" ON CONFLICT ({', '.join(spec.pk)})"
+    updatable = [c for c in spec.columns if c not in spec.pk]
+    if updatable:
+        assignments = ", ".join(f"{c} = EXCLUDED.{c}" for c in updatable)
+        before = ", ".join(f"landed.{c}" for c in updatable)
+        after = ", ".join(f"EXCLUDED.{c}" for c in updatable)
+        conflict += (
+            f" DO UPDATE SET {assignments}, _ingested_at = now()"
+            f" WHERE ROW({before}) IS DISTINCT FROM ROW({after})"
+        )
+    else:
+        conflict += " DO NOTHING"
     with pg.begin() as conn:
         if spec.load_type == "FULL":
-            conn.execute(text(f"DELETE FROM bronze.{spec.target}"))
+            conn.execute(
+                text(
+                    f"CREATE TEMP TABLE fleet_full_input (LIKE {target} INCLUDING DEFAULTS "
+                    "INCLUDING INDEXES) ON COMMIT DROP"
+                )
+            )
+            stage = text(
+                f"INSERT INTO pg_temp.fleet_full_input ({column_list}) VALUES ({placeholders})"
+            )
+            for chunk in _chunks(rows, CHUNK_SIZE):
+                conn.execute(stage, chunk)
+            conn.execute(text(f"LOCK TABLE {target} IN SHARE ROW EXCLUSIVE MODE"))
+            same_key = " AND ".join(f"s.{c} = landed.{c}" for c in spec.pk)
+            conn.execute(
+                text(
+                    f"DELETE FROM {target} AS landed WHERE NOT EXISTS "
+                    f"(SELECT 1 FROM pg_temp.fleet_full_input AS s WHERE {same_key})"
+                )
+            )
+            conn.execute(
+                text(
+                    f"{insert} SELECT {column_list} FROM pg_temp.fleet_full_input{conflict}"
+                )
+            )
+            return len(rows)
+        statement = text(f"{insert} VALUES ({placeholders}){conflict}")
         for chunk in _chunks(rows, CHUNK_SIZE):
-            conn.execute(text(insert), chunk)
+            conn.execute(statement, chunk)
     return len(rows)
 
 
@@ -550,6 +596,8 @@ def _count_mysql(mysql: Engine, spec: Source) -> int:
 
 def _log_recon(
     pg: Engine,
+    mysql: Engine,
+    mongo: Any,
     batch_id: int,
     spec: Source,
     source_rows: int,
@@ -557,7 +605,48 @@ def _log_recon(
     extracted: int,
     watermark: str | None,
 ) -> None:
-    """Record source-vs-bronze counts for this table in this batch."""
+    """Report one completed key and payload scan, or record an incomplete scan."""
+    try:
+        if spec.system == "mysql":
+            columns = ", ".join(f"`{c}`" for c in spec.columns)
+            query = text(f"SELECT {columns} FROM `{spec.schema}`.`{spec.table}`")
+            with mysql.connect() as conn:
+                rows = (
+                    conn.execution_options(yield_per=CHUNK_SIZE)
+                    .execute(query)
+                    .mappings()
+                )
+                source = inventory(rows, spec.columns, spec.pk)
+        else:
+            collection = mongo.client[spec.schema][spec.table]
+            projection = dict.fromkeys(spec.columns, 1)
+            projection["_id"] = 0
+            with collection.find({}, projection) as documents:
+                source = inventory(documents, spec.columns, spec.pk)
+        with pg.connect() as conn:
+            query = text(f"SELECT {', '.join(spec.columns)} FROM bronze.{spec.target}")
+            rows = (
+                conn.execution_options(yield_per=CHUNK_SIZE).execute(query).mappings()
+            )
+            bronze = inventory(rows, spec.columns, spec.pk)
+        comparison = compare(source, bronze)
+    except (SQLAlchemyError, PyMongoError, TypeError, ValueError, OSError) as error:
+        audit.log_error(
+            component="INGESTION",
+            layer="bronze",
+            batch_id=batch_id,
+            error_code="RECON_SCAN_INCOMPLETE",
+            error_message=f"{spec.target}: incomplete content scan ({type(error).__name__})",
+            target=pg,
+        )
+        return
+
+    if source_rows != bronze_rows:
+        comparison["status"] = "MISMATCH"
+    comparison["message"] += (
+        f", extracted={extracted}, watermark={watermark or '-'}, "
+        f"ingestion_counts={source_rows}/{bronze_rows}"
+    )
     audit.log_reconciliation(
         batch_id,
         [
@@ -566,13 +655,11 @@ def _log_recon(
                 "source_object": f"{spec.schema}.{spec.table}",
                 "target_layer": "bronze",
                 "target_object": spec.target,
-                "source_row_count": source_rows,
-                "target_row_count": bronze_rows,
                 "tolerance_pct": 0,
-                "status": "MATCH" if source_rows == bronze_rows else "MISMATCH",
-                "message": f"extracted={extracted}, watermark={watermark or '-'}",
+                **comparison,
             }
         ],
+        target=pg,
     )
 
 
@@ -601,6 +688,7 @@ def _ingest_one(
 
         _ensure_bronze(pg, spec, types)
         extracted = _write_bronze(pg, spec, rows)
+        del rows
 
         watermark = None
         if spec.load_type == "INCREMENTAL" and upper is not None:
@@ -608,7 +696,17 @@ def _ingest_one(
             _advance_watermark(pg, spec, batch_id, watermark)
 
         bronze_rows = _count_bronze(pg, spec)
-        _log_recon(pg, batch_id, spec, source_rows, bronze_rows, extracted, watermark)
+        _log_recon(
+            pg,
+            mysql,
+            mongo,
+            batch_id,
+            spec,
+            source_rows,
+            bronze_rows,
+            extracted,
+            watermark,
+        )
         task.rows_processed = extracted
 
     return Stats(

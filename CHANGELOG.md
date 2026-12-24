@@ -18,6 +18,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Changed
 
+- Incremental extraction includes both endpoints of each contract's lookback. Bronze preserves the ingestion time of identical rows. Each table load reports source and bronze key differences and payload checksums to audit.
+- A full load with an empty extract is ignored instead of clearing bronze, so a failed source read cannot wipe the landing table.
 - Reconcile distinct stream and Gold delivery IDs by scheduled UTC date. Keep
   status, cause, and stage evidence separate and report the recorded cutoff.
 - `make ask-eval` now honours `ASK_EVAL_ARGS` (for example `ASK_EVAL_ARGS="--max-calls 5"`, default 20): every provider attempt including retries and fallback models spends one call, the run stops at the first 429 instead of retrying or falling back, a spent budget stops the run with `MODEL_CALL_BUDGET`, and a failed check prints the model SQL plus expected versus actual columns; credentials are never logged.

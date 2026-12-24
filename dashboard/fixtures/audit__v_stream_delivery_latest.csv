@@ -1,0 +1,6 @@
+batch_id,pipeline_id,airflow_dag_id,snapshot_at,cutoff_at,deferred_ids,status,delivery_ids
+169,3,publish_marts_local,2026-11-29T12:00:00+00:00,2026-11-28T12:00:00+00:00,0,COUNT_DIFF,0
+169,3,publish_marts_local,2026-11-29T12:00:00+00:00,2026-11-28T12:00:00+00:00,0,MATCH,85410
+169,3,publish_marts_local,2026-11-29T12:00:00+00:00,2026-11-28T12:00:00+00:00,0,MISSING_IN_GOLD,0
+169,3,publish_marts_local,2026-11-29T12:00:00+00:00,2026-11-28T12:00:00+00:00,0,MISSING_IN_STREAM,1250
+169,3,publish_marts_local,2026-11-29T12:00:00+00:00,2026-11-28T12:00:00+00:00,0,NOT_COMPARABLE,0

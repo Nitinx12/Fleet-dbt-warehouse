@@ -87,7 +87,7 @@ unspecified numeric precision.
 | `gold_helpers.sql` | `gold_unknown_key`, `gold_key`, `gold_date_key`, `gold_hash_pii`, `gold_mask_tail`, `gold_watermark` | Surrogate keys, Unknown members, PII handling and fact watermarks. |
 | `marts_helpers.sql` | `mart_watermark`, `mart_key`, `mart_hash`, `mart_ratio`, `mart_month_key` | Incremental marts, dimension-fingerprint checks and safe division. |
 
-Custom generic tests in `dbt/tests/generic/silver/` cover freshness, ranges,
+Custom generic tests in `dbt/tests/generic/silver/` cover future dates, ranges,
 non-negative values, state codes, clean text, flag values, date order, scale,
 null rate and cleaning loss. The current YAML uses most of them;
 `null_rate_below`, `cleaning_loss_below` and `matches_source_key_count` are

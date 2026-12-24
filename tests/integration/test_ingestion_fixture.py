@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
@@ -10,6 +11,42 @@ from sqlalchemy.engine import Engine
 
 from scripts import ingestion
 from scripts.ingestion import Source, _ensure_bronze_primary_key
+
+
+@pytest.mark.parametrize("load_type", ["FULL", "INCREMENTAL"])
+def test_replay_preserves_ingestion_time(
+    postgres_engine: Engine, load_type: str
+) -> None:
+    """Preserve unchanged keys, replace changed values and retain mode-specific membership."""
+    pg = postgres_engine
+    spec = _source(
+        f"replay_{uuid4().hex[:12]}", load_type=load_type, pk=("contract_id",)
+    )
+    ingestion._ensure_bronze(pg, spec, dict.fromkeys(spec.columns, "text"))
+    first = [
+        {"contract_id": key, "other_id": None}
+        for key in ("unchanged", "edited", "absent")
+    ]
+
+    def observed() -> dict[str, tuple[str | None, datetime]]:
+        with pg.connect() as connection:
+            rows = connection.execute(
+                text(
+                    f"select contract_id, other_id, _ingested_at from bronze.{spec.target}"
+                )
+            )
+            return {key: (value, stamp) for key, value, stamp in rows}
+
+    ingestion._write_bronze(pg, spec, first)
+    before = observed()
+    second = [first[0], dict(first[1], other_id="new")]
+    ingestion._write_bronze(pg, spec, second)
+    after = observed()
+    assert after["unchanged"] == before["unchanged"]
+    assert after["edited"][0] == "new" and after["edited"][1] > before["edited"][1]
+    assert ("absent" in after) == (load_type == "INCREMENTAL")
+    ingestion._write_bronze(pg, spec, second)
+    assert observed() == after
 
 
 def _source(
@@ -109,3 +146,24 @@ def test_fixture_rows_land_in_bronze(postgres_engine: Engine) -> None:
             text("SELECT driver_id FROM bronze.fixture_drivers ORDER BY driver_id")
         ).scalars()
     assert driver_ids.all() == ["d1", "d2"]
+
+
+def test_empty_full_extract_keeps_bronze(postgres_engine: Engine) -> None:
+    """A full load with an empty extract must not clear the landing table."""
+    pg = postgres_engine
+    spec = _source(
+        f"empty_full_{uuid4().hex[:12]}",
+        load_type="FULL",
+        cursor=None,
+        watermark_type=None,
+    )
+    ingestion._ensure_bronze(pg, spec, dict.fromkeys(spec.columns, "text"))
+    ingestion._write_bronze(pg, spec, [{"contract_id": "keep", "other_id": "value"}])
+
+    assert ingestion._write_bronze(pg, spec, []) == 0
+    assert ingestion._count_bronze(pg, spec) == 1
+    with pg.connect() as connection:
+        value = connection.execute(
+            text(f"SELECT other_id FROM bronze.{spec.target}")
+        ).scalar_one()
+    assert value == "value"
