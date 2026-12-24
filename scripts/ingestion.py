@@ -20,6 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # direct script run
 
+from scripts.bronze_reconciliation import compare, inventory
 from utils import audit
 from utils.connection import (
     get_mongo_db,
@@ -550,6 +551,8 @@ def _count_mysql(mysql: Engine, spec: Source) -> int:
 
 def _log_recon(
     pg: Engine,
+    mysql: Engine,
+    mongo: Any,
     batch_id: int,
     spec: Source,
     source_rows: int,
@@ -557,7 +560,48 @@ def _log_recon(
     extracted: int,
     watermark: str | None,
 ) -> None:
-    """Record source-vs-bronze counts for this table in this batch."""
+    """Report one completed key and payload scan, or record an incomplete scan."""
+    try:
+        if spec.system == "mysql":
+            columns = ", ".join(f"`{c}`" for c in spec.columns)
+            query = text(f"SELECT {columns} FROM `{spec.schema}`.`{spec.table}`")
+            with mysql.connect() as conn:
+                rows = (
+                    conn.execution_options(yield_per=CHUNK_SIZE)
+                    .execute(query)
+                    .mappings()
+                )
+                source = inventory(rows, spec.columns, spec.pk)
+        else:
+            collection = mongo.client[spec.schema][spec.table]
+            projection = dict.fromkeys(spec.columns, 1)
+            projection["_id"] = 0
+            with collection.find({}, projection) as documents:
+                source = inventory(documents, spec.columns, spec.pk)
+        with pg.connect() as conn:
+            query = text(f"SELECT {', '.join(spec.columns)} FROM bronze.{spec.target}")
+            rows = (
+                conn.execution_options(yield_per=CHUNK_SIZE).execute(query).mappings()
+            )
+            bronze = inventory(rows, spec.columns, spec.pk)
+        comparison = compare(source, bronze)
+    except (SQLAlchemyError, PyMongoError, TypeError, ValueError, OSError) as error:
+        audit.log_error(
+            component="INGESTION",
+            layer="bronze",
+            batch_id=batch_id,
+            error_code="RECON_SCAN_INCOMPLETE",
+            error_message=f"{spec.target}: incomplete content scan ({type(error).__name__})",
+            target=pg,
+        )
+        return
+
+    if source_rows != bronze_rows:
+        comparison["status"] = "MISMATCH"
+    comparison["message"] += (
+        f", extracted={extracted}, watermark={watermark or '-'}, "
+        f"ingestion_counts={source_rows}/{bronze_rows}"
+    )
     audit.log_reconciliation(
         batch_id,
         [
@@ -566,13 +610,11 @@ def _log_recon(
                 "source_object": f"{spec.schema}.{spec.table}",
                 "target_layer": "bronze",
                 "target_object": spec.target,
-                "source_row_count": source_rows,
-                "target_row_count": bronze_rows,
                 "tolerance_pct": 0,
-                "status": "MATCH" if source_rows == bronze_rows else "MISMATCH",
-                "message": f"extracted={extracted}, watermark={watermark or '-'}",
+                **comparison,
             }
         ],
+        target=pg,
     )
 
 
@@ -601,6 +643,7 @@ def _ingest_one(
 
         _ensure_bronze(pg, spec, types)
         extracted = _write_bronze(pg, spec, rows)
+        del rows
 
         watermark = None
         if spec.load_type == "INCREMENTAL" and upper is not None:
@@ -608,7 +651,17 @@ def _ingest_one(
             _advance_watermark(pg, spec, batch_id, watermark)
 
         bronze_rows = _count_bronze(pg, spec)
-        _log_recon(pg, batch_id, spec, source_rows, bronze_rows, extracted, watermark)
+        _log_recon(
+            pg,
+            mysql,
+            mongo,
+            batch_id,
+            spec,
+            source_rows,
+            bronze_rows,
+            extracted,
+            watermark,
+        )
         task.rows_processed = extracted
 
     return Stats(

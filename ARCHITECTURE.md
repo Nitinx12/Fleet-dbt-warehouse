@@ -153,8 +153,8 @@ flowchart TD
 
     C --> REG --> B --> W --> E --> ENS --> WRITE
     WRITE --> FULL --> REC
-    WRITE --> INC --> REC
-    REC --> ADV --> END
+    WRITE --> INC --> ADV --> REC
+    REC --> END
 ```
 
 | Aspect | Behavior |
@@ -162,10 +162,10 @@ flowchart TD
 | Extraction | MySQL `SELECT <contract columns>` with optional `cursor > lower AND cursor <= upper`; Mongo collection projection with `$gt`/`$lte` bounds and contract columns only. Upper bound is `MAX(cursor)` at read time. |
 | FULL load | `DELETE FROM bronze.<target>` then chunked inserts; watermarks are ignored. |
 | INCREMENTAL load | Chunked `INSERT … ON CONFLICT (<pk>) DO UPDATE` (or `DO NOTH` when nothing is updatable); the key is the contract primary key. |
-| Watermark | Lower bound from `control.get_watermark`, upper bound from the source, advanced via `control.advance_watermark` only after bronze write and reconciliation succeed; regressions are rejected. |
+| Watermark | Ingestion advances the checkpoint after the bronze transaction commits and before the reconciliation scan. The control function rejects regressions. |
 | Idempotency | Re-running the same window upserts the same keys, refreshes `_ingested_at` and leaves data unchanged in value. |
 | Batch | Airflow supplies dag id/run id; standalone scripts open their own `fleet_daily` batch. Only one `RUNNING` batch per pipeline is allowed. |
-| Audit | One `audit.task_run_log` row per landed table, reconciliation rows for counts, `audit.error_log` on failure. |
+| Audit | Each table load scans source and bronze contract columns. `audit.reconciliation_results` records row counts, SHA-256 checksums and counts of missing, extra, changed and duplicate rows. A scan failure writes `RECON_SCAN_INCOMPLETE` to `audit.error_log`. Findings are observational. |
 | Fixture path | `scripts/load_fixtures.py` lands `contracts/samples` through the same bronze writer under `FIXTURE_LOAD=1` and a dev/throwaway database guard; it does not run live extraction or watermark advancement. |
 
 ### 5.3 dbt transformation

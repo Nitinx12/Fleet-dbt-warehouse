@@ -159,6 +159,12 @@ class FakeCursor:
     def __init__(self, documents: list[dict[str, Any]]) -> None:
         self.documents = documents
 
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
     def sort(self, field: str, direction: int) -> FakeCursor:
         """Sort documents by one field."""
         self.documents = sorted(

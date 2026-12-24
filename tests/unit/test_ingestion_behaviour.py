@@ -384,8 +384,19 @@ def test_counts_and_reconciliation_are_recorded(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Bronze/source counts feed one reconciliation row per table."""
-    pg = FakeEngine(_router(("COUNT(*)", FakeResult(scalar=9.0))))
-    mysql = FakeEngine(_router(("COUNT(*)", FakeResult(scalar=10.0))))
+    records = [{"id": i, "amount": i} for i in range(10)]
+    pg = FakeEngine(
+        _router(
+            ("COUNT(*)", FakeResult(scalar=9.0)),
+            ("SELECT id", FakeResult(rows=records[:9])),
+        )
+    )
+    mysql = FakeEngine(
+        _router(
+            ("COUNT(*)", FakeResult(scalar=10.0)),
+            ("SELECT `id`", FakeResult(rows=records)),
+        )
+    )
     assert ingestion._count_bronze(pg, _spec()) == 9
     assert ingestion._count_mysql(mysql, _spec()) == 10
 
@@ -393,12 +404,33 @@ def test_counts_and_reconciliation_are_recorded(
     monkeypatch.setattr(
         ingestion.audit,
         "log_reconciliation",
-        lambda _batch, rows: seen.extend(rows),
+        lambda _batch, rows, **_kwargs: seen.extend(rows),
     )
-    ingestion._log_recon(pg, 4, _spec(), 10, 9, 8, "2026-01-02")
+    ingestion._log_recon(pg, mysql, None, 4, _spec(), 10, 9, 8, "2026-01-02")
     assert seen[0]["status"] == "MISMATCH"
     assert seen[0]["source_row_count"] == 10
     assert "extracted=8" in seen[0]["message"]
+
+
+def test_mongo_content_scan_covers_keys_outside_the_extracted_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Unchanged counts and a recent checkpoint cannot hide an old document edit."""
+    spec = _spec(system="mongodb")
+    row = {"id": "old", "updated_at": "2020-01-01", "amount": "10.00"}
+    collection = FakeCollection([row])
+    mongo = FakeMongoClient({spec.schema: {spec.table: collection}})
+    pg = FakeEngine(_router(("SELECT id", FakeResult(rows=[dict(row, amount="10")]))))
+    seen: list[dict] = []
+    monkeypatch.setattr(
+        ingestion.audit, "log_reconciliation", lambda _, rows, **kw: seen.extend(rows)
+    )
+    ingestion._log_recon(pg, None, mongo, 4, spec, 1, 1, 0, "2026-01-02")
+    assert collection.find_calls == [
+        ({}, {"id": 1, "updated_at": 1, "amount": 1, "_id": 0})
+    ]
+    assert seen[0]["status"] == "MISMATCH"
+    assert "missing=0, extra=0, changed=1" in seen[0]["message"]
 
 
 def test_ingest_one_runs_extract_write_and_audit(
