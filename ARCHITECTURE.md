@@ -145,7 +145,7 @@ flowchart TD
     E["extract from MySQL / Mongo<br/>cursor &lt;= max(source cursor)"]:::src
     ENS["ensure bronze table<br/>contract columns + PK<br/>+ _ingested_at"]:::bronze
     WRITE{"load mode"}:::bronze
-    FULL["FULL: delete + chunked insert"]:::bronze
+    FULL["FULL: stage snapshot, remove absent keys, upsert changes"]:::bronze
     INC["INCREMENTAL: upsert on PK<br/>ON CONFLICT DO UPDATE"]:::bronze
     REC["audit.task_run_log<br/>audit.reconciliation_results"]:::ctrl
     ADV["control.advance_watermark<br/>only after successful write"]:::ctrl
@@ -159,11 +159,11 @@ flowchart TD
 
 | Aspect | Behavior |
 |---|---|
-| Extraction | MySQL `SELECT <contract columns>` with optional `cursor > lower AND cursor <= upper`; Mongo collection projection with `$gt`/`$lte` bounds and contract columns only. Upper bound is `MAX(cursor)` at read time. |
-| FULL load | `DELETE FROM bronze.<target>` then chunked inserts; watermarks are ignored. |
-| INCREMENTAL load | Chunked `INSERT … ON CONFLICT (<pk>) DO UPDATE` (or `DO NOTH` when nothing is updatable); the key is the contract primary key. |
+| Extraction | MySQL and Mongo include both endpoints from the saved watermark minus the contract lookback through the captured maximum cursor. Mongo projects the contract columns and applies string bounds. |
+| FULL load | Stage the full extract, remove absent keys and upsert changed rows in one bronze transaction. An empty extract is ignored, so a failed read cannot clear bronze. |
+| INCREMENTAL load | Upsert by contract primary key. A null-safe comparison of non-key columns guards each update. |
 | Watermark | Ingestion advances the checkpoint after the bronze transaction commits and before the reconciliation scan. The control function rejects regressions. |
-| Idempotency | Re-running the same window upserts the same keys, refreshes `_ingested_at` and leaves data unchanged in value. |
+| Bronze idempotency | Replaying identical inputs preserves each row's values and `_ingested_at`. |
 | Batch | Airflow supplies dag id/run id; standalone scripts open their own `fleet_daily` batch. Only one `RUNNING` batch per pipeline is allowed. |
 | Audit | Each table load scans source and bronze contract columns. `audit.reconciliation_results` records row counts, SHA-256 checksums and counts of missing, extra, changed and duplicate rows. A scan failure writes `RECON_SCAN_INCOMPLETE` to `audit.error_log`. Findings are observational. |
 | Fixture path | `scripts/load_fixtures.py` lands `contracts/samples` through the same bronze writer under `FIXTURE_LOAD=1` and a dev/throwaway database guard; it does not run live extraction or watermark advancement. |

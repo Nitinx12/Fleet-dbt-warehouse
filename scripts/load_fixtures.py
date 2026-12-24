@@ -87,6 +87,7 @@ def _source_spec(contract: dict[str, Any]) -> Source:
         target=str(row["target"]),
         load_type=str(row["load_type"]),
         cursor=row["cursor"],
+        lookback_days=row["lookback_days"],
         watermark_type=row["watermark_type"],
         pk=tuple(str(name) for name in row["pk"]),
         columns=tuple(str(name) for name in row["columns"]),

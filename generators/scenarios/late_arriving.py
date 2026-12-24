@@ -26,7 +26,7 @@ def build_plan(
     )
     plan.scenario = SCENARIO
     plan.notes.append(
-        "incremental rows dated <= watermark; strict > lower bound => not re-extracted"
+        "incremental rows at or before the watermark are eligible within the contract lookback"
     )
     return plan
 

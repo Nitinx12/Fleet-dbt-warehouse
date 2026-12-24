@@ -251,10 +251,12 @@ class FakeMongoClient:
 
 
 def _matches(document: dict[str, Any], query: dict[str, Any]) -> bool:
-    """Match the `$gt`/`$lte` query shapes the extractor builds."""
+    """Match the range query shapes used by the source adapter."""
     for field, expected in query.items():
         actual = document.get(field)
         if isinstance(expected, dict):
+            if "$gte" in expected and (actual is None or actual < expected["$gte"]):
+                return False
             if "$gt" in expected and (actual is None or actual <= expected["$gt"]):
                 return False
             if "$lte" in expected and (actual is None or actual > expected["$lte"]):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Self
@@ -131,6 +132,10 @@ def test_registry_row_rejects_unsafe_or_unknown_contracts() -> None:
     assert row["load_type"] == "INCREMENTAL"
     assert row["watermark_type"] == "DATE"
     assert row["pk"] == ["load_id"]
+    with pytest.raises(ValueError, match="lookback_days"):
+        ingestion._registry_row(
+            {**base, "extraction": {**base["extraction"], "lookback_days": -1}}
+        )
     full = ingestion._registry_row(
         {**base, "extraction": {"mode": "full_replace"}, "primary_key": "load_id"}
     )
@@ -302,13 +307,13 @@ def test_extract_mysql_full_and_incremental() -> None:
             ("SELECT `id`", FakeResult(rows=rows)),
         )
     )
-    spec = _spec()
+    spec = replace(_spec(), lookback_days=3)
     upper, extracted = ingestion._extract_mysql(mysql, spec, "2026-01-01 00:00:00")
     assert upper == datetime(2026, 1, 3)
     assert extracted == rows
     bound = mysql.connections[0].calls[-1]
-    assert "`updated_at` > :lower" in bound[0]
-    assert bound[1]["lower"] == datetime(2026, 1, 1)
+    assert "`updated_at` >= :lower" in bound[0]
+    assert bound[1]["lower"] == datetime(2025, 12, 29)
 
     upper, extracted = ingestion._extract_mysql(mysql, spec, None)
     assert upper == datetime(2026, 1, 3)
@@ -336,12 +341,13 @@ def test_extract_mongo_projects_only_contract_columns() -> None:
         ]
     )
     mongo = FakeMongoClient({"fleet_operations": {"loads": collection}})
-    spec = _spec(system="mongo", table="loads")
-    upper, rows = ingestion._extract_mongo(mongo, spec, "2026-01-01")
+    spec = replace(_spec(system="mongo", table="loads"), lookback_days=2)
+    upper, rows = ingestion._extract_mongo(mongo, spec, "2026-01-03")
 
     assert upper == "2026-01-03"
-    assert rows == [{"id": "2", "amount": "20", "updated_at": "2026-01-03"}]
-    _, projection = collection.find_calls[-1]
+    assert rows == collection.documents
+    bounds, projection = collection.find_calls[-1]
+    assert bounds == {"updated_at": {"$gte": "2026-01-01", "$lte": "2026-01-03"}}
     assert projection == {"id": 1, "amount": 1, "updated_at": 1, "_id": 0}
 
     _, all_rows = ingestion._extract_mongo(mongo, spec, None)
@@ -365,13 +371,23 @@ def test_write_bronze_upserts_or_replaces_by_load_type() -> None:
 
     full = FakeEngine(lambda _sql, _params: FakeResult(rows=[]))
     ingestion._write_bronze(full, _spec(load_type="FULL", cursor=None), rows)
-    assert "DELETE FROM bronze.mysql__loads" in full.connections[0].calls[0][0]
+    assert any(
+        "DELETE FROM bronze.mysql__loads" in sql and "WHERE NOT EXISTS" in sql
+        for sql, _ in full.connections[0].calls
+    )
 
     key_only = FakeEngine(lambda _sql, _params: FakeResult(rows=[]))
     ingestion._write_bronze(
         key_only, _spec(columns=("id",), pk=("id",), cursor=None), rows[:1]
     )
     assert "DO NOTHING" in key_only.connections[0].calls[0][0]
+
+
+def test_empty_full_extract_is_a_no_op() -> None:
+    """An empty FULL extract opens no transaction and never deletes."""
+    pg = FakeEngine(lambda _sql, _params: FakeResult(rows=[]))
+    assert ingestion._write_bronze(pg, _spec(load_type="FULL", cursor=None), []) == 0
+    assert pg.connections == []
 
 
 def test_chunks_are_bounded() -> None:

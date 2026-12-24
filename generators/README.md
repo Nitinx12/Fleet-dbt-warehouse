@@ -36,23 +36,21 @@ Verified from `scripts/ingestion.py`, `contracts/sources/*.yml`, `control.*`, `u
 
 | Change in source | Full-replace tables | Incremental tables |
 |---|---|---|
-| Insert | Picked up in bronze + silver + gold | Picked up **only if cursor after watermark** |
-| Update | Picked up in bronze + silver + gold | **Missed unless cursor also moves** (expected pipeline behavior) |
-| Delete | Removed from bronze; **silver + gold keep the row** | **Never detected** |
+| Insert | Picked up by the full scan | Picked up inside the inclusive extraction window |
+| Update | Changed values reach bronze | Picked up if the current business cursor is inside the window |
+| Delete | Removed from bronze. Silver and gold can keep the row. | Reconciliation reports an extra bronze key. The row remains in bronze. |
 
-- **Watermark**: `control.get_watermark` lower bound **strict `>`**, **`<= MAX(cursor)`** upper; moved **only after bronze write + reconciliation**; forward-only; regressions rejected. 
-- **`lookback_days: 14` in contracts is NOT read** by `scripts/ingestion.py`; rows dated **on** the watermark day are skipped. The generator floors each new cursor at the control watermark (`max(MAX(cursor), watermark)+1 day`), so new rows stay strictly after the watermark even when the source was restored below it.
-- **FULL** = `DELETE`+re-insert, watermarks ignored; **INCREMENTAL** = `ON CONFLICT (pk) DO UPDATE`.
+- Ingestion subtracts contract `lookback_days` from the saved watermark, includes both endpoints and advances the checkpoint after committing bronze. The daily generator continues to place ordinary new rows after the watermark.
+- Both load modes preserve identical rows and their ingestion times. Full loads remove keys absent from the completed extract; an empty extract is ignored.
 - Silver incremental `delete+insert`, reprocess `_ingested_at` window; invalid values become NULL/`Unknown`, `not_null`/`accepted_values` tests can fail; **deleted keys not removed from silver**.
 - Gold dims SCD1 `materialized table`, Unknown `-1`, `dim_customers`/`dim_drivers`/`dim_equipment`/`dim_facilities`/`dim_routes`/`dim_date`; facts `fct_delivery_events`/`fct_fleet_events`/`fct_shipments` incremental; **deleted keys not removed from facts**.
-- **Audit/control**: `audit.task_run_log` `ingest_<table>` `SUCCEEDED`; `audit.reconciliation_results` `MATCH` iff `source_row_count==target`; `control.batch` `SUCCEEDED`; `audit.pipeline_run_log`; `control.watermark`. 
-- **A failure here is a pipeline finding, not automatically a generator bug.** Verify separates `generator problems` from `pipeline findings`; e.g. "update to incremental row whose cursor did not move is expected to be missed".
+- Inspect `audit.reconciliation_results` for source-to-bronze key and checksum differences. An incomplete scan writes `RECON_SCAN_INCOMPLETE` to `audit.error_log`.
 
 ## Scenarios
 | Scenario | Behavior |
 |---|---|
-| `daily` | Normal day: new loads (+trip+delivery events+fuel), new/updated/deleted customers, new/updated/deleted maintenance, `GEN_LOAD_STATUS_CHANGE_PCT` load-status updates (cursor NOT moved ⇒ pipeline finding); volumes `GEN_*`. Deletes only unreferenced rows; delete limit. |
-| `late_arriving` | Incremental rows dated at/before current watermark ⇒ not re-extracted. |
+| `daily` | New loads, trips, delivery events and fuel purchases. Customer and maintenance changes include deletes of unreferenced rows. Load-status updates preserve the event date. |
+| `late_arriving` | Rows dated at or before the current watermark exercise the contract lookback. |
 | `bad_data` | Nulls, bad enums, orphan keys, duplicate keys ⇒ pipeline findings (not "fixed" in generator). |
 | `bulk_delete` | Delete many at once; **explicit `--allow-bulk-delete`** to pass `GEN_MAX_DELETE_PCT`; leaf tables only (`maintenance_records`, `safety_incidents`, `delivery_events`) — referenced rows would orphan, that is `bad_data`'s job. |
 
