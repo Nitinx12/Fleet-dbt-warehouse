@@ -16,7 +16,7 @@
 
 ## 1. Delivery model in one paragraph
 
-Every commit to `main` goes through GitHub Actions (lint, tests, contracts, dbt parse, Airflow DAG tests, dashboard tests, Gitleaks, dbt docs, fixture-backed dbt build, image build and in-image smoke). On a `main` push only, the image is published to GHCR as `sha-<40-hex-commit>` and the dbt docs site is published to GitHub Pages. `deploy.yml` resolves that tag to a digest, deploys **staging automatically**, runs smoke checks, and waits for a human `workflow_dispatch` plus `production` environment approval before deploying **production by the same digest**. Nothing is deployed by `latest`, and no workflow transforms data — the running image launches Airflow, which executes the repository scripts.
+Every commit to `main` goes through GitHub Actions (lint, tests, contracts, dbt parse, Airflow DAG tests, dashboard tests, Gitleaks, dbt docs, fixture-backed dbt build, image build and in-image smoke). On a `main` push only, the image is published to GHCR as `sha-<40-hex-commit>` and the dbt docs site is published to GitHub Pages. `deploy.yml` resolves that tag to a digest, deploys **staging** only when the `STAGING_ENABLED` repository variable is `true`, runs smoke checks, and waits for a human `workflow_dispatch` plus `production` environment approval before deploying **production by the same digest**. Nothing is deployed by `latest`, and no workflow transforms data — the running image launches Airflow, which executes the repository scripts.
 
 ---
 
@@ -26,10 +26,12 @@ Every commit to `main` goes through GitHub Actions (lint, tests, contracts, dbt 
 |---|---|---|---|---|---|
 | Local dev | Developer machine, `make airflow-up` | `PG_DBNAME` from `.env` (default `fleet_dev`) | `dev`; custom schemas resolve verbatim (`silver`, `gold`, `marts`) | Manual `make` targets | `CONFIRM=yes` for destructive/prod actions |
 | CI | `ubuntu-latest` GitHub runner + service `postgres:16` | `fleet_dev` | `ci`; `DBT_SCHEMA_PREFIX=ci_pr_<PR-or-run>_` | PR and push to `main` | Automatic; guarded by fixture and DB-name checks |
-| Staging | Remote host, Compose project `fleet-airflow` | Host `.env` (`PG_DBNAME`; repo default `fleet_warehouse`) | `prod` target; no prefix (`silver`, `gold`, `marts`, `snapshots`) | CI success on `main` via `workflow_run` | Automatic, then smoke |
+| Staging | Remote host, Compose project `fleet-airflow` | Host `.env` (`PG_DBNAME`; repo default `fleet_warehouse`) | `prod` target; no prefix (`silver`, `gold`, `marts`, `snapshots`) | CI success on `main` via `workflow_run`; runs only when the `STAGING_ENABLED` repository variable is `true` | Automatic, then smoke (only when staging is enabled) |
 | Production | Separate remote host, same Compose project | Host `.env` (`PG_DBNAME`; repo default `fleet_warehouse`) | `prod` target; no prefix (`silver`, `gold`, `marts`, `snapshots`) | Manual `workflow_dispatch` with `release_sha` | `production` GitHub environment reviewers + smoke |
 
 `ENV` in the Makefile means *dbt target* (`dev|ci|prod`), not a deployment environment. Production script commands need `ENV=prod CONFIRM=yes`. Deploy targets need `CONFIRM=yes` locally; the workflow supplies it.
+
+Staging deploys only when the `STAGING_ENABLED` repository variable is `true`. To switch it on, set the repository variable `STAGING_ENABLED=true` (Settings -> Secrets and variables -> Actions -> Variables tab, or the organization variable). While it is unset or not `true`, `deploy-staging` and `smoke-staging` are skipped and production deploys continue to run on `workflow_dispatch`.
 
 Staging and production are configured only by the `.env` on each host and the GitHub environment secrets (section 8). The image is identical in both. Repo defaults for the `prod` profile are `PG_DBNAME=fleet_warehouse`, `DBT_TARGET=prod`, no `DBT_SCHEMA_PREFIX`, and custom schemas are used verbatim by `generate_schema_name`; each host `.env` remains authoritative.
 
@@ -40,7 +42,7 @@ Staging and production are configured only by the `.env` on each host and the Gi
 ### 3.1 Production release
 
 1. Confirm CI and Gitleaks are green on the intended commit.
-2. Confirm that exact SHA already ran on staging: the `deploy.yml` run for that SHA shows `deploy-staging` and `smoke-staging` succeeded. Do not promote a SHA that never passed staging. **TODO:** the workflow does not enforce this today; add a check in `resolve-image` for production dispatches.
+2. Confirm that exact SHA already ran on staging: the `deploy.yml` run for that SHA shows `deploy-staging` and `smoke-staging` succeeded, but only when the `STAGING_ENABLED` repository variable is `true`. Do not promote a SHA that never passed staging. **TODO:** the workflow does not enforce this today; add a check in `resolve-image` for production dispatches.
 3. Review the diff for things that need action *before* deploy:
    - changes to the SQL bootstrap scripts (`02`–`07`) → follow 3.3;
    - a changed `AIRFLOW_VERSION` → take a metadata backup first (3.4) and read the Airflow rollback note in 3.2;
@@ -64,7 +66,7 @@ Staging and production are configured only by the `.env` on each host and the Gi
 | Environment | How |
 |---|---|
 | Production | `workflow_dispatch` on `deploy.yml` with `release_sha=<previous known-good sha>`, then approve. |
-| Staging | **TODO:** `deploy-staging` only runs from `workflow_run`, so there is no dispatch path. Interim: run `make deploy CONFIRM=yes` locally with the `SSH_PRIVATE_KEY`, `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` and `IMAGE_REF=ghcr.io/nitinx12/fleet-dbt-warehouse@sha256:<old digest>` variables set. Proper fix: allow `workflow_dispatch` on `deploy-staging`. |
+| Staging | **TODO:** `deploy-staging` runs from `workflow_run` only and only when the `STAGING_ENABLED` repository variable is `true`, so there is no dispatch path. Interim: run `make deploy CONFIRM=yes` locally with the `SSH_PRIVATE_KEY`, `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` and `IMAGE_REF=ghcr.io/nitinx12/fleet-dbt-warehouse@sha256:<old digest>` variables set. Proper fix: allow `workflow_dispatch` on `deploy-staging`. |
 
 Prerequisites: the old image must still exist in GHCR. **TODO:** define a retention policy that keeps at least the last N production digests, and keep a short release log (date, `release_sha`, digest, who approved).
 
@@ -260,8 +262,8 @@ Fixture loading is double-guarded: `FIXTURE_LOAD=1` and `PG_DBNAME` must be `fle
 | Job | Trigger | Environment | Key inputs | Command |
 |---|---|---|---|---|
 | `resolve-image` | `workflow_run` CI success on `main`, or `workflow_dispatch` | — | `release_sha` (dispatch) or `workflow_run.head_sha`; must be exactly 40 lowercase hex chars | `docker buildx imagetools inspect` on `sha-<sha>` and `sha-<sha>-stream` → digests, with `docker pull` fallback |
-| `deploy-staging` | `workflow_run` only | `staging` | `STAGING_SSH_KEY`, `STAGING_DEPLOY_HOST`, `STAGING_DEPLOY_USER`, `STAGING_DEPLOY_PATH` | `make deploy CONFIRM=yes` |
-| `smoke-staging` | after staging deploy | `staging` | same `STAGING_*` secrets | `make deploy-smoke` |
+| `deploy-staging` | `workflow_run` only, and only when the `STAGING_ENABLED` repository variable is `true` | `staging` | `STAGING_SSH_KEY`, `STAGING_DEPLOY_HOST`, `STAGING_DEPLOY_USER`, `STAGING_DEPLOY_PATH` | `make deploy CONFIRM=yes` |
+| `smoke-staging` | after staging deploy; skipped unless `STAGING_ENABLED` is `true` | `staging` | same `STAGING_*` secrets | `make deploy-smoke` |
 | `deploy-production` | `workflow_dispatch` only | `production` | `PRODUCTION_*` secrets | `make deploy CONFIRM=yes` |
 | `smoke-production` | after production deploy | `production` | same `PRODUCTION_*` secrets | `make deploy-smoke` |
 
@@ -445,7 +447,7 @@ To decide and document (**TODO**):
 | `compileall` + contract JSON validation | `.githooks/pre-push` | Blocks broken Python or malformed contract JSON. |
 | Optional pre-commit secret scan | `helpers/protect_env.sh --install` | Blocks `.env`, key files and secret-like staged diffs; not installed by default. |
 | CI quality jobs | `.github/workflows/ci.yml` | Blocks merge on lint, test, coverage, contract, parse, asset-key, DAG or image smoke failure. |
-| GitHub environments | `deploy.yml` | Staging automatic; production requires reviewers. |
+| GitHub environments | `deploy.yml` | Staging runs only when the `STAGING_ENABLED` repository variable is `true`; production requires reviewers. |
 | Makefile confirmations | `Makefile` | `ENV=prod`, destructive targets, full refresh and deploy need `CONFIRM=yes`. |
 | Immutable image tag | `ci.yml`, `deploy.yml` | Deploy by `sha-<commit>` resolved to a digest; no `latest`. |
 | Gitleaks | `.github/workflows/ci.yml` (`gitleaks`) | Full-history secret scan with placeholders allowlisted. |
@@ -474,7 +476,7 @@ Fix these in the repo, then delete the entry and its TODO marker above. Ordered 
 | 3 | **Rollback does not cover data**; no GHCR retention policy or release log (3.2). | Decide retention, keep a release log, rehearse a data recovery. |
 | 4 | **No backup/restore process** (3.4). | Schedule backups, store the Fernet key safely, test one restore. |
 | 5 | **Production can deploy a SHA that never passed staging.** | Add a staging-success check to `resolve-image` for dispatches. |
-| 6 | **No staging rollback path;** `deploy-staging` runs only on `workflow_run`. | Add `workflow_dispatch` to `deploy-staging`. |
+| 6 | **No staging rollback path;** `deploy-staging` runs only on `workflow_run`, and only when the `STAGING_ENABLED` repository variable is `true`. | Add `workflow_dispatch` to `deploy-staging`. |
 | 7 | **Host drift:** `AIRFLOW_IMAGE` is not persisted (section 10). | Persist the digest on the host. |
 | 8 | **UI exposed on all interfaces,** no documented TLS/auth/rotation (section 11). | Bind to localhost behind a proxy or VPN; document rotation. |
 | 9 | `.dockerignore` does not exclude `.vscode`. | Add `.vscode/`. |

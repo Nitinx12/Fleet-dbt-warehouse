@@ -42,6 +42,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - `requirements.txt` now installs Plotly for the read-only dashboard alongside Streamlit; the root project site is unchanged.
 - Root README and `dashboard/README.md` now describe the implemented dashboard, its Make targets and the read-only role rather than the scaffold.
 - Deployment docs now use the repo's actual GHCR path, dbt profile defaults, Compose metadata credentials, tracked workflows and `make verify` contents instead of stale placeholders.
+- `deploy.yml` gates `deploy-staging` and `smoke-staging` with `if: github.event_name == 'workflow_run' && vars.STAGING_ENABLED == 'true'`; `resolve-image`, `deploy-production` and `smoke-production` are unchanged. `DEPLOYMENT.md`, `ARCHITECTURE.md` and `docs/TESTING.md` now state that staging deploys only when the `STAGING_ENABLED` repository variable is `true`, and document setting it to `true`.
 
 ### Fixed
 

@@ -41,7 +41,7 @@ The warehouse turns two operational source systems into governed, reusable BI ma
 | Queue / metadata | Redis 7.4-alpine, PostgreSQL 16 | Compose services | Celery broker and Airflow metadata DB. |
 | Packaging | `uv` + `uv.lock`, Python 3.12/3.13 | `.python-version` 3.12; image builds 3.13 | Reproducible local, CI and container dependencies. |
 | Containers | Docker, Docker Compose, GHCR | multi-stage-style single Airflow image | One immutable image per commit, `sha-<commit>` tag, deployed by digest. |
-| Delivery | GitHub Actions, `make`, `bash`, OpenSSH | pinned action SHAs | CI gates, image build, staging auto-deploy, manual production deploy. |
+| Delivery | GitHub Actions, `make`, `bash`, OpenSSH | pinned action SHAs | CI gates, image build, staging deploy gated on `STAGING_ENABLED`, manual production deploy. |
 | Quality | pytest, ruff, gitleaks, dbt tests | gitleaks 8.30.1 | Unit/integration/smoke tests, lint/format, secret scanning. |
 | Presentation | Streamlit, pandas, SQLAlchemy | `streamlit==1.67.0` in `requirements.txt` | Read-only project site and live audit panel; no warehouse writes. |
 | Config / docs | YAML, JSON, Mermaid, Markdown | `.env.example` | Single source of config knobs, contracts index and living blueprints. |
