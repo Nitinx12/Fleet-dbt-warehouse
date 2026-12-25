@@ -93,7 +93,9 @@ SELECT
     average_mpg::NUMERIC(10, 4)                                     AS average_mpg,
     idle_time_hours::NUMERIC(10, 4)                                 AS idle_time_hours,
     -- distance divided by gallons burnt
-    ROUND(actual_distance_miles / NULLIF(fuel_gallons_used, 0), 2) AS calculated_mpg,
+    ROUND(
+        actual_distance_miles / NULLIF(fuel_gallons_used, 0), 2
+    )::numeric(10, 2)                                               AS calculated_mpg,
     -- does the source MPG agree with distance over gallons (within 0.05)?
     CASE
         WHEN average_mpg IS NULL OR fuel_gallons_used IS NULL OR fuel_gallons_used = 0 THEN NULL
@@ -104,7 +106,7 @@ SELECT
         WHEN actual_duration_hours > 0
          AND idle_time_hours <= actual_duration_hours
             THEN ROUND(idle_time_hours / actual_duration_hours, 4)
-    END                                                             AS idle_share_of_duration,
+    END::numeric(6, 4)                                              AS idle_share_of_duration,
     trip_status,
     loaded_at,
     _ingested_at,

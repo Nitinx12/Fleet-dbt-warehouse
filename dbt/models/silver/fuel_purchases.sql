@@ -90,7 +90,7 @@ SELECT
     price_per_gallon::NUMERIC(10, 4)                                AS price_per_gallon,
     total_cost::NUMERIC(12, 2)                                      AS total_cost,
     -- gallons times price, rounded to the cent
-    ROUND(gallons * price_per_gallon, 2)                         AS calculated_total_cost,
+    ROUND(gallons * price_per_gallon, 2)::numeric(12, 2)            AS calculated_total_cost,
     -- does the source total agree with gallons times price (within 1 cent)?
     CASE
         WHEN total_cost IS NULL OR gallons IS NULL OR price_per_gallon IS NULL THEN NULL

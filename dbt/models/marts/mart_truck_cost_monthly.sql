@@ -174,40 +174,47 @@ SELECT
     -- trips
     COALESCE(tp.trips_count, 0)                                     AS trips_count,
     tp.distance_miles,
-    tp.duration_hours,
+    tp.duration_hours::numeric(16, 4)                               AS duration_hours,
     tp.mpg_miles,
-    tp.mpg_gallons,
+    tp.mpg_gallons::numeric(16, 4)                                  AS mpg_gallons,
 
     -- fuel
     COALESCE(fu.fuel_purchases_count, 0)                            AS fuel_purchases_count,
-    fu.fuel_gallons,
-    fu.fuel_cost,
+    fu.fuel_gallons::numeric(16, 4)                                 AS fuel_gallons,
+    fu.fuel_cost::numeric(18, 2)                                    AS fuel_cost,
 
     -- maintenance
     COALESCE(mt.maintenance_orders, 0)                              AS maintenance_orders,
-    mt.labour_hours,
-    mt.labour_cost,
-    mt.parts_cost,
-    mt.maintenance_cost,
-    mt.downtime_hours,
-    mt.max_odometer_reading,
+    mt.labour_hours::numeric(16, 4)                                 AS labour_hours,
+    mt.labour_cost::numeric(18, 2)                                  AS labour_cost,
+    mt.parts_cost::numeric(18, 2)                                   AS parts_cost,
+    mt.maintenance_cost::numeric(18, 2)                             AS maintenance_cost,
+    mt.downtime_hours::numeric(16, 4)                               AS downtime_hours,
+    mt.max_odometer_reading::numeric(12, 1)                         AS max_odometer_reading,
 
     -- safety
     COALESCE(sa.incidents_count, 0)                                 AS incidents_count,
-    sa.damage_cost,
-    sa.claim_amount,
+    sa.damage_cost::numeric(18, 2)                                  AS damage_cost,
+    sa.claim_amount::numeric(18, 2)                                 AS claim_amount,
 
     -- total cost
-    COALESCE(fu.fuel_cost, 0) + COALESCE(mt.maintenance_cost, 0) + COALESCE(sa.damage_cost, 0)
-                                                                    AS total_operating_cost,
+    (
+        COALESCE(fu.fuel_cost, 0)
+        + COALESCE(mt.maintenance_cost, 0)
+        + COALESCE(sa.damage_cost, 0)
+    )::numeric(18, 2) AS total_operating_cost,
 
     -- row-level ratios (non-additive)
-    {{ mart_ratio('COALESCE(fu.fuel_cost, 0) + COALESCE(mt.maintenance_cost, 0) + COALESCE(sa.damage_cost, 0)', 'tp.distance_miles') }}
-                                                                    AS operating_cost_per_mile,
-    {{ mart_ratio('fu.fuel_cost', 'tp.distance_miles') }}           AS fuel_cost_per_mile,
-    {{ mart_ratio('mt.maintenance_cost', 'tp.distance_miles') }}    AS maintenance_cost_per_mile,
-    {{ mart_ratio('tp.mpg_miles', 'tp.mpg_gallons', 2) }}           AS fleet_mpg,
-    {{ mart_ratio('fu.fuel_cost', 'fu.fuel_gallons') }}             AS avg_fuel_price_per_gallon,
+    ({{ mart_ratio('COALESCE(fu.fuel_cost, 0) + COALESCE(mt.maintenance_cost, 0) + COALESCE(sa.damage_cost, 0)', 'tp.distance_miles') }})::numeric(14, 4)
+        AS operating_cost_per_mile,
+    ({{ mart_ratio('fu.fuel_cost', 'tp.distance_miles') }})::numeric(14, 4)
+        AS fuel_cost_per_mile,
+    ({{ mart_ratio('mt.maintenance_cost', 'tp.distance_miles') }})::numeric(14, 4)
+        AS maintenance_cost_per_mile,
+    ({{ mart_ratio('tp.mpg_miles', 'tp.mpg_gallons', 2) }})::numeric(10, 2)
+        AS fleet_mpg,
+    ({{ mart_ratio('fu.fuel_cost', 'fu.fuel_gallons') }})::numeric(12, 4)
+        AS avg_fuel_price_per_gallon,
 
     -- housekeeping
     GREATEST(tp.loaded_at, fu.loaded_at, mt.loaded_at, sa.loaded_at) AS source_gold_loaded_at,

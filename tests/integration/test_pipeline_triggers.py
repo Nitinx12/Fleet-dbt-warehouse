@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from uuid import uuid4
 
 from sqlalchemy import text
@@ -102,3 +103,29 @@ def test_failure_triggers_log_each_failed_state_once(postgres_engine: Engine) ->
             assert batch_errors == 1
         finally:
             transaction.rollback()
+
+
+def test_stream_health_triggers_survive_bootstrap_replay(
+    postgres_engine: Engine,
+) -> None:
+    """Reapplying the bootstrap preserves both append-only protections."""
+    script = Path(__file__).resolve().parents[2] / "sql/scripts/08_streaming.sql"
+    with postgres_engine.connect().execution_options(
+        isolation_level="AUTOCOMMIT"
+    ) as connection:
+        connection.exec_driver_sql(script.read_text(encoding="utf-8"))
+        triggers = (
+            connection.execute(
+                text(
+                    "SELECT tgname FROM pg_trigger"
+                    " WHERE tgrelid = 'audit.stream_health'::regclass AND NOT tgisinternal"
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    assert set(triggers) == {
+        "trg_stream_health_append_only",
+        "trg_stream_health_no_truncate",
+    }

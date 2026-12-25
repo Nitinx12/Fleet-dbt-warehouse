@@ -99,8 +99,8 @@ SELECT
     COALESCE(fa.city, 'Unknown')                                    AS facility_city,
     fa.state                                                        AS facility_state,
     COALESCE(fa.city_state, 'Unknown')                              AS facility_city_state,
-    fa.latitude::NUMERIC                                            AS facility_latitude,
-    fa.longitude::NUMERIC                                           AS facility_longitude,
+    fa.latitude::numeric(10, 4)                                     AS facility_latitude,
+    fa.longitude::numeric(10, 4)                                    AS facility_longitude,
     fa.dock_doors                                                   AS facility_dock_doors,
     fa.operating_hours                                              AS facility_operating_hours,
 
@@ -111,19 +111,22 @@ SELECT
     g.on_time_events,
     g.late_events,
     g.on_time_known_events,
-    g.delay_minutes_sum,
+    g.delay_minutes_sum::numeric(18, 2)                             AS delay_minutes_sum,
     g.delay_minutes_count,
-    g.max_delay_minutes,
+    g.max_delay_minutes::numeric(10, 2)                             AS max_delay_minutes,
     g.detention_events,
-    g.detention_minutes,
-    g.detention_hours,
+    g.detention_minutes::numeric(18, 2)                             AS detention_minutes,
+    g.detention_hours::numeric(18, 2)                               AS detention_hours,
 
     -- row-level ratios (non-additive)
-    {{ mart_ratio('g.on_time_events', 'g.on_time_known_events') }}  AS on_time_rate,
-    {{ mart_ratio('g.delay_minutes_sum', 'g.delay_minutes_count', 2) }}
-                                                                    AS avg_delay_minutes,
-    {{ mart_ratio('g.detention_events', 'g.events_count') }}        AS detention_rate,
-    {{ mart_ratio('g.detention_minutes', 'g.detention_events', 2) }} AS avg_detention_minutes,
+    ({{ mart_ratio('g.on_time_events', 'g.on_time_known_events') }})::numeric(6, 4)
+        AS on_time_rate,
+    ({{ mart_ratio('g.delay_minutes_sum', 'g.delay_minutes_count', 2) }})::numeric(14, 2)
+        AS avg_delay_minutes,
+    ({{ mart_ratio('g.detention_events', 'g.events_count') }})::numeric(6, 4)
+        AS detention_rate,
+    ({{ mart_ratio('g.detention_minutes', 'g.detention_events', 2) }})::numeric(14, 2)
+        AS avg_detention_minutes,
 
     -- housekeeping
     g.source_gold_loaded_at,

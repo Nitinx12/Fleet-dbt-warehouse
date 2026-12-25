@@ -151,7 +151,7 @@ SELECT
     COALESCE(c.primary_freight_type, 'Unknown')                     AS primary_freight_type,
     COALESCE(c.account_status, 'Unknown')                           AS account_status,
     c.is_active                                                     AS customer_is_active,
-    c.annual_revenue_potential::NUMERIC                              AS annual_revenue_potential,
+    c.annual_revenue_potential::numeric(14, 2)                      AS annual_revenue_potential,
 
     -- loads / revenue
     COALESCE(ld.loads_count, 0)                                     AS loads_count,
@@ -159,37 +159,42 @@ SELECT
     COALESCE(ld.delivered_loads, 0)                                 AS delivered_loads,
     ld.weight_lbs,
     ld.pieces,
-    ld.revenue,
-    ld.fuel_surcharge,
-    ld.accessorial_charges,
-    ld.total_charges,
-    ld.revenue_excl_cancelled,
+    ld.revenue::numeric(18, 2)                                      AS revenue,
+    ld.fuel_surcharge::numeric(16, 4)                               AS fuel_surcharge,
+    ld.accessorial_charges::numeric(18, 2)                          AS accessorial_charges,
+    ld.total_charges::numeric(18, 4)                                AS total_charges,
+    ld.revenue_excl_cancelled::numeric(18, 2)                       AS revenue_excl_cancelled,
 
     -- trips
     COALESCE(tp.trips_count, 0)                                     AS trips_count,
     tp.distance_miles,
-    tp.duration_hours,
-    tp.idle_hours,
+    tp.duration_hours::numeric(16, 4)                               AS duration_hours,
+    tp.idle_hours::numeric(16, 4)                                   AS idle_hours,
 
     -- delivery events
     COALESCE(ev.delivery_events_count, 0)                           AS delivery_events_count,
     COALESCE(ev.on_time_events, 0)                                  AS on_time_events,
     COALESCE(ev.late_events, 0)                                     AS late_events,
     COALESCE(ev.on_time_known_events, 0)                            AS on_time_known_events,
-    ev.delay_minutes_sum,
+    ev.delay_minutes_sum::numeric(18, 2)                            AS delay_minutes_sum,
     COALESCE(ev.delay_minutes_count, 0)                             AS delay_minutes_count,
     COALESCE(ev.detention_events, 0)                                AS detention_events,
-    ev.detention_minutes,
-    ev.detention_hours,
+    ev.detention_minutes::numeric(18, 2)                            AS detention_minutes,
+    ev.detention_hours::numeric(18, 2)                              AS detention_hours,
 
     -- row-level ratios (non-additive)
-    {{ mart_ratio('ev.on_time_events', 'ev.on_time_known_events') }} AS on_time_rate,
-    {{ mart_ratio('ld.cancelled_loads', 'ld.loads_count') }}        AS cancellation_rate,
-    {{ mart_ratio('ev.detention_events', 'ev.delivery_events_count') }} AS detention_rate,
-    {{ mart_ratio('ld.revenue', 'ld.loads_count', 2) }}             AS avg_revenue_per_load,
-    {{ mart_ratio('ev.delay_minutes_sum', 'ev.delay_minutes_count', 2) }}
-                                                                    AS avg_delay_minutes,
-    {{ mart_ratio('ld.revenue', 'tp.distance_miles') }}             AS revenue_per_trip_mile,
+    ({{ mart_ratio('ev.on_time_events', 'ev.on_time_known_events') }})::numeric(6, 4)
+        AS on_time_rate,
+    ({{ mart_ratio('ld.cancelled_loads', 'ld.loads_count') }})::numeric(6, 4)
+        AS cancellation_rate,
+    ({{ mart_ratio('ev.detention_events', 'ev.delivery_events_count') }})::numeric(6, 4)
+        AS detention_rate,
+    ({{ mart_ratio('ld.revenue', 'ld.loads_count', 2) }})::numeric(14, 2)
+        AS avg_revenue_per_load,
+    ({{ mart_ratio('ev.delay_minutes_sum', 'ev.delay_minutes_count', 2) }})::numeric(14, 2)
+        AS avg_delay_minutes,
+    ({{ mart_ratio('ld.revenue', 'tp.distance_miles') }})::numeric(14, 4)
+        AS revenue_per_trip_mile,
 
     -- housekeeping
     GREATEST(ld.loaded_at, tp.loaded_at, ev.loaded_at)              AS source_gold_loaded_at,

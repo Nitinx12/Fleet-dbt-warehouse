@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts.create_demo_password import create_demo_password
+
 ROOT = Path(__file__).resolve().parents[2]
 MAKEFILE = ROOT / "Makefile"
 
@@ -35,12 +37,31 @@ def test_help_documents_verify_target() -> None:
     assert "Run all non-destructive local quality checks." in help_output
 
 
-def test_help_documents_airflow_targets() -> None:
-    """Expose the supported local Airflow commands in help."""
+def test_local_stack_targets(tmp_path: Path) -> None:
+    """Expose the local stack commands and build fixtures on isolated Postgres."""
     help_output = _make("help")
+    dry_run = _make("--dry-run", "demo-local", "DEMO_PG_PORT=55433")
+    stop = _make("--dry-run", "demo-down")
 
-    assert "airflow-test" in help_output
-    assert "airflow-up" in help_output
+    for target in ("airflow-test", "airflow-up", "demo-local", "demo-down"):
+        assert target in help_output
+    assert "docker compose -p fleet-demo-55433" in dry_run
+    assert "scripts/create_demo_password.py" in dry_run
+    assert "DEMO_PG_PASSWORD_FILE=" in dry_run
+    assert dry_run.index("up --detach --wait") < dry_run.index(" demo PG_HOST=")
+    assert 'PG_PORT="55433"' in dry_run
+    assert "PG_DBNAME=fleet_dev" in dry_run
+    assert "load_fixtures.py" in dry_run
+    assert "publish-marts" not in dry_run
+    assert "docker compose -p fleet-demo-55432" in stop
+    assert "stop postgres" in stop
+
+    password_file = tmp_path / "fixture-password"
+    create_demo_password(password_file)
+    original = password_file.read_text(encoding="ascii")
+    create_demo_password(password_file)
+    assert len(original) >= 32
+    assert original == password_file.read_text(encoding="ascii")
 
 
 def test_contracts_check_is_a_documented_read_only_target() -> None:

@@ -92,9 +92,9 @@ SELECT
     ROUND(
         (EXTRACT(EPOCH FROM (actual_datetime - scheduled_datetime)) / 60.0)::NUMERIC,
         2
-    )                                                               AS delay_minutes,
+    )::numeric(10, 2)                                               AS delay_minutes,
     detention_minutes::NUMERIC(10, 2)                               AS detention_minutes,
-    ROUND(detention_minutes / 60.0, 2)                              AS detention_hours,
+    ROUND(detention_minutes / 60.0, 2)::numeric(10, 2)              AS detention_hours,
     on_time_flag,
     location_city,
     location_state,

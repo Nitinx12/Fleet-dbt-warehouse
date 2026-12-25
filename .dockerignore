@@ -18,6 +18,7 @@ htmlcov/
 # Secrets and local config
 .env
 .env.*
+.devcontainer/.demo-state/
 !.env.example
 
 # Generated pipeline and dbt artifacts
