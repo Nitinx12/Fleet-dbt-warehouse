@@ -40,3 +40,8 @@ airflow/webserver_config.py
 # Documentation not needed in the image
 docs
 *.md
+
+# .NET build output and packages
+**/bin/
+**/obj/
+**/*.nupkg

@@ -14,6 +14,8 @@ MAKEFLAGS += --warn-undefined-variables --no-builtin-rules
 
 # Configuration
 UV ?= uv
+DOTNET ?= dotnet
+API_VERSION ?= 0.1.0
 DEMO_PG_PASSWORD_FILE ?=
 PSQL ?= psql
 ENV ?= dev
@@ -423,6 +425,33 @@ dashboard-check: dashboard-test ## Alias for dashboard-test.
 ASK_EVAL_ARGS ?=
 ask-eval: check-version ## Run golden questions against a live model; not run in CI.
 	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt python -m dashboard.ask.eval $(ASK_EVAL_ARGS)
+
+## API
+.PHONY: api-build api-test api-test-integration api-pack api-docker-build api-run
+API_SLN = api/Fleet.DataPipeline.Api.sln
+API_CLIENT_PROJECT = client/Fleet.DataPipeline.Client/Fleet.DataPipeline.Client.csproj
+API_PROJECT = api/Fleet.DataPipeline.Api/Fleet.DataPipeline.Api.csproj
+
+api-build: ## Restore and build the read-only .NET API solution.
+	$(Q)$(call require_cmd,$(DOTNET),Install the .NET 8 SDK and put dotnet on PATH.)
+	$(Q)"$(DOTNET)" restore "$(API_SLN)"
+	$(Q)"$(DOTNET)" build "$(API_SLN)" --no-restore -c Release
+
+api-test: api-build ## Run the .NET API, query and client tests.
+	$(Q)"$(DOTNET)" test "$(API_SLN)" --no-build -c Release
+
+api-test-integration: api-build ## Run .NET tests including optional warehouse-backed checks.
+	$(Q)FLEET_API_INTEGRATION=1 "$(DOTNET)" test "$(API_SLN)" --no-build -c Release
+
+api-pack: api-build ## Pack the Fleet.DataPipeline.Client NuGet package.
+	$(Q)"$(DOTNET)" pack "$(API_CLIENT_PROJECT)" --no-build -c Release -o artifacts -p:PackageVersion="$(API_VERSION)"
+
+api-docker-build: ## Build the non-root API image locally.
+	$(Q)$(call require_cmd,docker,Install Docker and put docker on PATH.)
+	$(Q)docker build -f api/Dockerfile -t fleet-data-pipeline-api:local .
+
+api-run: api-build ## Serve the read-only API locally on port 8080.
+	$(Q)"$(DOTNET)" run --project "$(API_PROJECT)" --no-build -c Release
 
 ## Notebooks
 .PHONY: notebooks

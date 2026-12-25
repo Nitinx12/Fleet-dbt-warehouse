@@ -47,3 +47,13 @@ dbt/.user.yml
 *.tfplan
 *.auto.tfvars
 crash.log
+
+# .NET
+**/bin/
+**/obj/
+**/TestResults/
+**/artifacts/
+*.nupkg
+*.snupkg
+*.user
+*.suo

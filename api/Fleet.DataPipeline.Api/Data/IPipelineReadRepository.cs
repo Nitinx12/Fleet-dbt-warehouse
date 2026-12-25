@@ -1,0 +1,18 @@
+// Read-only data access contract used by the API endpoints.
+
+using Fleet.DataPipeline.Api.Models;
+
+namespace Fleet.DataPipeline.Api.Data;
+
+public interface IPipelineReadRepository
+{
+    Task<bool> CheckHealthAsync(CancellationToken cancellationToken);
+
+    Task<PagedResult<TruckCostMonthly>> GetTruckCostMonthlyAsync(
+        TruckCostQuery query,
+        CancellationToken cancellationToken);
+
+    Task<PagedResult<PipelineRun>> GetPipelineRunsAsync(
+        PipelineRunQuery query,
+        CancellationToken cancellationToken);
+}
