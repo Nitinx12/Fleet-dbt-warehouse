@@ -231,7 +231,8 @@ airflow-test: check-version ## Run Airflow orchestration tests.
 		airflow/tests/test_commads.py airflow/tests/test_notify.py airflow/tests/test_redact.py \
 		airflow/tests/test_templates.py airflow/tests/test_prefilght.py \
 		airflow/tests/test_finalize_audit.py airflow/tests/test_audit_reader.py \
-		airflow/tests/test_callbacks.py airflow/tests/test_summary.py airflow/tests/test_watchdog.py
+		airflow/tests/test_callbacks.py airflow/tests/test_summary.py airflow/tests/test_watchdog.py \
+		airflow/tests/test_weekly_report.py
 
 airflow-up: ## Start the local Airflow stack.
 	$(Q)$(AIRFLOW_COMPOSE) up -d --build

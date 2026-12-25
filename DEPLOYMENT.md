@@ -481,5 +481,5 @@ Fix these in the repo, then delete the entry and its TODO marker above. Ordered 
 | 10 | `.devcontainer/devcontainer.json` references a missing root compose file, a non-existent `airflow-webserver` service and a non-existent `airflow/requirements.txt`. | Fix or delete it. Until then use `make airflow-up`. |
 | 11 | The airflow requirements file is misspelled in the repo (`requirments-airflow.txt`). | Rename it and update `airflow/Dockerfile` and any references. |
 | 12 | `make ci` is only a local alias for `verify` (lint + pytest + browser smoke); GitHub Actions is the real pipeline. | Rename the alias or document it in `make help`. |
-| 13 | Snapshots exist for customers, drivers and trucks, but facts and marts still use current-state SCD1 dimensions; the weekly report DAG remains a skeleton. | Approve payload policy and implement `fleet_report_weekly`; wire SCD2 only as a separate dimension change. |
+| 13 | Snapshots exist for customers, drivers and trucks, but facts and marts still use current-state SCD1 dimensions. | Wire SCD2 as a separate dimension change. |
 | 14 | Scheduling is still cron and task dependencies; manifest-keyed asset outlets publish lineage but do not trigger downstream DAGs. | Keep asset keys in sync with `make dbt-asset-keys-check`; treat event-driven scheduling as roadmap, not a deployment blocker. |

@@ -272,7 +272,7 @@
     "how": "parse pytest collect-only totals"
   },
   "tests.collected.combined": {
-    "value": 257,
+    "value": 260,
     "source": "python -m pytest --collect-only -q",
     "how": "add tests/ and airflow/tests collections"
   },
@@ -282,7 +282,7 @@
     "how": "parse pytest collect-only totals"
   },
   "airflow.tests.total": {
-    "value": 44,
+    "value": 47,
     "source": "PYTHONPATH=airflow python -m pytest --collect-only -q airflow/tests",
     "how": "parse pytest collect-only totals"
   },
@@ -472,7 +472,7 @@
     "how": "parse SELECT aliases of the audit view"
   },
   "meta.inputs_digest": {
-    "value": "7e005cb4c9db2b8f32d4c8e92535ada677b5a329264ad9913f89ae5e8da3f7df",
+    "value": "5eab2ab841cc5f7a3577989ea58d84aa8555a6cfaaf6541832acd013140a9fa3",
     "source": "site/scripts/site_facts.py",
     "how": "hash tracked bytes of every declared input"
   },

@@ -449,11 +449,11 @@ flowchart TD
 | dbt tasks | No automatic retry, 60 min timeout, strict `run` → `test` stage ordering. |
 | Publish task | 1 retry with 10 min delay, 90 min timeout. |
 | Failure handling | Task failures log to `audit.error_log` via SQL triggers; DAG failure closes the batch as `FAILED`, emits `pg_notify`, and sends one redacted notification. |
-| Other DAGs | `fleet_watchdog` (every 15 min) is implemented and observational; `fleet_batch_cleanup` (every 15 min) calls `control.fail_stale_batches()` only when `FLEET_STALE_CLEANUP_ENABLED=true` (default `false`, max age 6 hours); `fleet_report_weekly` remains a skeleton. |
+| Other DAGs | `fleet_watchdog` probes stream health every 15 minutes. `fleet_batch_cleanup` calls `control.fail_stale_batches()` every 15 minutes when enabled (default `false`, max age 6 hours). `fleet_report_weekly` logs the prior completed week’s sales and delivery metrics using a read-only dbt macro. |
 | dbt assets | `silver_run`, `gold_dims_run`, `gold_facts_run` and `marts_run` publish manifest-keyed asset outlets loaded from committed `airflow/assets/dbt_asset_keys.json`. CI runs `make dbt-asset-keys-check` after `make dbt-parse ENV=ci`. |
 | Scheduling model | Cron and task dependencies still drive execution; assets publish lineage and are not event-driven triggers. |
 
-All commands are built as argv arrays (`uv run --no-sync python scripts/<name>.py …`) with identifier validation and no shell interpolation; dbt commands add `--target`, `--select`, `--indirect-selection cautious` and explicit exclusions.
+Airflow runs commands as argv arrays without shell interpolation. The daily DAG uses the audited Python runners. The weekly DAG invokes a dbt macro with the selected target and the reporting week’s date boundaries.
 
 ---
 
@@ -516,7 +516,7 @@ flowchart LR
 | Gate | Tool / command | What it protects |
 |---|---|---|
 | Python lint/format | `make lint-fast` (ruff) | PEP 8, import and formatting consistency. |
-| Python tests | `make py-test`, `py-unit`, `py-integration`, `py-smoke` | 203 root tests plus 44 Airflow tests (247 combined) covering ingestion, fixture, publish, audit, connection and Makefile behavior; integration tests use throwaway `fleet_it_*` databases built from `sql/scripts/01..07`. |
+| Python tests | `make py-test`, `py-unit`, `py-integration`, `py-smoke` | 213 root tests plus 47 Airflow tests (260 combined) cover ingestion, fixtures, publishing, audit, connections and the Makefile. Integration tests use throwaway `fleet_it_*` databases built from `sql/scripts/01..07`. |
 | Python coverage | `make py-cov` (`COV_MIN=80`) and `make py-cov-report` | pytest-cov on `scripts` and `utils`; measured TOTAL is 84.96%. |
 | Contract alignment | `make contracts-check` | Index ↔ contract file ↔ dbt source ↔ bronze table name alignment. |
 | dbt parse | `make dbt-parse ENV=dev` / `ENV=ci` | Project YAML, refs and macro resolution without querying the warehouse. |
@@ -539,7 +539,6 @@ This document describes the implemented system. The following gaps are known and
 - `SOURCE_MODE=live|csv|fixture` is a stated design rule but is not implemented as a unified switch; fixture loading is a separate guarded script and there is no CSV path.
 - `contracts-check` validates names/index only, not column-level drift; runtime ingestion does check contract columns.
 - `generate_schema_name` uses the custom schema verbatim outside CI, so `dev` and `prod` both resolve `silver`/`gold`/`marts`; `DBT_DEV_SCHEMA` only applies to nodes without a custom schema. Use a throwaway `PG_DBNAME` for local experiments.
-- `fleet_watchdog`, `fleet_batch_cleanup` and manifest-keyed dbt assets are implemented; `fleet_report_weekly` remains a skeleton pending payload approval.
 - The Kafka speed layer is implemented and opt-in; reconciliation is observational and never fails the daily DAG.
 - There is no production data rollback: an image rollback redeploys code but does not rewind warehouse, `audit`/`control` or Databricks state.
 - There is no scheduled backup/restore process with defined retention and a tested restore.
