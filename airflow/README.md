@@ -38,13 +38,12 @@ This is the operational README: setup, commands, task flow, and troubleshooting.
 | Daily schedule | `0 2 * * *` (02:00 IST = 20:30 UTC previous day) |
 | Pipeline name in `control.pipeline` | `fleet_daily` |
 | Main DAG id | `fleet_daily_load` |
-| Weekly DAG id | `fleet_report_weekly` (deliberate skeleton) |
+| Weekly DAG id | `fleet_report_weekly` (Monday 09:00 IST by default) |
 | Watchdog DAG id | `fleet_watchdog` (15-minute stream health probe) |
 | Cleanup DAG id | `fleet_batch_cleanup` (opt-in 15-minute stale-batch check) |
 | DAGs at creation | paused (`AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=true`) |
 
-> **Scope warning:** `fleet_report_weekly` still raises `NotImplementedError`
-> until its payload policy is approved. `fleet_watchdog` is observational: it
+> `fleet_watchdog` is observational. It
 > writes `audit.stream_health`, alerts on lag/freshness breaches and never
 > opens or closes `control.batch`. `fleet_batch_cleanup` is opt-in and only
 > fails `RUNNING` batches older than six hours when enabled.
@@ -139,7 +138,7 @@ airflow/
 ├── dags/
 │   ├── fleet_dbt_daily.py           # fleet_daily_load: ingest -> dbt -> publish
 │   ├── fleet_batch_cleanup.py      # opt-in stale-batch cleanup
-│   ├── fleet_report_weekly.py      # fleet_report_weekly (skeleton)
+│   ├── fleet_report_weekly.py      # previous completed week's fleet summary
 │   └── fleet_watchdog.py           # fleet_watchdog (stream health probe)
 ├── helpers/
 │   ├── scripts/                    # shared code imported by the DAGs
@@ -373,6 +372,20 @@ intended. Production operations additionally require `ENV=prod CONFIRM=yes`.
 
 ---
 
+## Weekly fleet report
+
+`fleet_report_weekly` logs total loads, revenue, completed deliveries, and
+on-time delivery rate for the previous completed Monday–Sunday week in
+`Asia/Kolkata`. The `weekly_fleet_report` dbt macro reads the daily sales and
+delivery marts. The delivery metrics use `DELIVERY` events, and the on-time
+rate uses the total on-time events divided by the total with a known on-time
+flag. The task logs an explicit no-data result for an empty week and `N/A`
+for a rate with no known flags.
+
+Trigger a local preview with
+`make airflow-dag-trigger AIRFLOW_DAG_ID=fleet_report_weekly CONFIRM=yes`
+and open the `report_weekly_fleet` task log for the result.
+
 ## Helpers and templates
 
 | Helper | Used by | Purpose |
@@ -432,7 +445,7 @@ make contracts-check
 make dbt-parse ENV=ci && make dbt-asset-keys-check
 ```
 
-Direct pytest invocation collects all 44 Airflow tests, while `make airflow-test`
+Direct pytest invocation collects all 47 Airflow tests, while `make airflow-test`
 runs the subset listed in the Makefile:
 
 ```bash
@@ -441,7 +454,7 @@ PYTHONPATH=airflow uv run --no-sync pytest airflow/tests
 
 `PYTHONPATH=airflow` is required outside the image so `helpers.*` imports
 resolve; inside the containers the full path is set by the `Dockerfile`. The
-root suite collects 203 tests, so the combined Python/Airflow total is 247.
+root suite collects 213 tests, so the combined Python/Airflow total is 260.
 
 ---
 
@@ -456,7 +469,7 @@ root suite collects 203 tests, so the combined Python/Airflow total is 247.
 | UI or API unhealthy | `AIRFLOW_BASE_URL`, `AIRFLOW_PORT`, and `logs airflow-api-server` |
 | Tasks fail to reach the warehouse | Use a container-reachable host, not `localhost`, in `.env` |
 | Contract or dbt test failure | Fix the contract/data logic; do not weaken the test or blindly retry |
-| Weekly task fails immediately | Expected: `fleet_report_weekly` is still a deliberate skeleton |
+| Weekly task fails | Check the `report_weekly_fleet` log for dbt errors and verify both daily marts exist |
 | `fleet_batch_cleanup` does nothing | `FLEET_STALE_CLEANUP_ENABLED` defaults to `false`; check the flag and batch age |
 | Watchdog reports no health | Check `control.stream` is `ENABLED` and Kafka is reachable |
 | Stream breach alert received | Inspect `audit.stream_health` and replay/reset the speed layer; gold remains authoritative |

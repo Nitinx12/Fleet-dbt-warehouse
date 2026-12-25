@@ -18,6 +18,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Changed
 
+- `fleet_report_weekly` logs loads, revenue, completed deliveries, and on-time delivery rate for the previous completed week. Empty weeks produce an explicit no-data summary.
 - Incremental extraction includes both endpoints of each contract's lookback. Bronze preserves the ingestion time of identical rows. Each table load reports source and bronze key differences and payload checksums to audit.
 - A full load with an empty extract is ignored instead of clearing bronze, so a failed source read cannot wipe the landing table.
 - Reconcile distinct stream and Gold delivery IDs by scheduled UTC date. Keep

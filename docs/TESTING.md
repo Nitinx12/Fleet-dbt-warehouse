@@ -139,10 +139,10 @@ with the stream stack running.
 
 `make airflow-test` runs the DAG and orchestration files with
 `PYTHONPATH=airflow`. Some DAG tests require the Airflow Task SDK installed in
-the Airflow image, not in the local venv. Direct collection finds 44 tests;
-combined with the root suite this is 247 collected Python tests.
+the Airflow image, not in the local venv. Direct collection finds 47 tests.
+Combined with the root suite this is 260 collected Python tests.
 `airflow/tests/test_run_dbt.py` exists but is not in the Make target; running
-`PYTHONPATH=airflow pytest airflow/tests` collects all 44.
+`PYTHONPATH=airflow pytest airflow/tests` collects all 47.
 
 | File | Coverage |
 |---|---|
@@ -150,6 +150,7 @@ combined with the root suite this is 247 collected Python tests.
 | `test_audit_reader.py` | Audit readers are SELECT-only; ingestion gate reports missing tasks. |
 | `test_callbacks.py` | Failure callbacks and batch finalisation before notification. |
 | `test_commads.py` | dbt argv construction, shell-free publish and stream launcher argv. |
+| `test_weekly_report.py` | Completed reporting week boundaries in India time and isolated dbt artifacts. |
 | `test_dag_integrity.py` | DAG module import and DAG metadata when Airflow SDK is available. |
 | `test_daily_dag_structure.py` | Daily task IDs, pools, retries, contract gating and stage order. |
 | `test_finalize_audit.py` | Finalizer calls only `control.finish_batch`; rerun start-batch shape. |
