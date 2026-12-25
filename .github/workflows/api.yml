@@ -1,0 +1,104 @@
+name: Data Pipeline API
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_VERSION: "8.0.x"
+  API_VERSION: "0.1.0"
+  IMAGE_NAME: ghcr.io/nitinx12/fleet-data-pipeline-api
+
+jobs:
+  build-test:
+    name: Build, test and pack
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Build
+        run: make api-build
+      - name: Test
+        run: make api-test
+      - name: Pack client NuGet package
+        run: make api-pack API_VERSION=${{ env.API_VERSION }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fleet-data-pipeline-client
+          path: artifacts/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Publish image and NuGet package
+    needs: build-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: fleet-data-pipeline-client
+          path: artifacts
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push API image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: api/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ env.API_VERSION }}
+            ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+      - name: Smoke test published image
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f fleet-api-smoke >/dev/null 2>&1 || true' EXIT
+          docker run -d --name fleet-api-smoke -p 18080:8080 "${IMAGE_NAME}:${API_VERSION}"
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:18080/swagger/v1/swagger.json >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18080/swagger/v1/swagger.json | grep -q '"/pipeline/runs"'
+          status="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/health)"
+          test "$status" = "503" # no database in smoke; the API boots and fails closed
+      - name: Push NuGet package to GitHub Packages
+        run: |
+          set -euo pipefail
+          dotnet nuget add source "https://nuget.pkg.github.com/nitinx12/index.json" \
+            --name github \
+            --username "${{ github.actor }}" \
+            --password "${{ secrets.GITHUB_TOKEN }}" \
+            --store-password-in-clear-text
+          dotnet nuget push "artifacts/*.nupkg" --source github --skip-duplicate

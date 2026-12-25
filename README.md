@@ -23,6 +23,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
   <img src="https://img.shields.io/badge/Databricks-Delta-FF3621?logo=databricks&logoColor=white" alt="Databricks Delta">
   <img src="https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white" alt="Streamlit">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
+  <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white" alt=".NET 8">
 </p>
 
 <p align="center">
@@ -47,6 +48,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 | **Serving copy** | ![Databricks](https://img.shields.io/badge/Databricks-FF3621?logo=databricks&logoColor=white) ![Delta Lake](https://img.shields.io/badge/Delta%20Lake-00ADD4?logo=deltalake&logoColor=white) |
 | **Orchestration** | ![Airflow](https://img.shields.io/badge/Airflow-3.3.2-017CEE?logo=apacheairflow&logoColor=white) ![Celery](https://img.shields.io/badge/Celery-37814A?logo=celery&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-7.4-DC382D?logo=redis&logoColor=white) |
 | **Presentation** | ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white) |
+| **Read-only API** | ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white) ![Npgsql](https://img.shields.io/badge/Npgsql-4169E1?logo=postgresql&logoColor=white) ![Swagger](https://img.shields.io/badge/Swagger-85EA2D?logo=swagger&logoColor=black) |
 | **Infra & dev tooling** | ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Docker Compose](https://img.shields.io/badge/Compose-2496ED?logo=docker&logoColor=white) ![Terraform](https://img.shields.io/badge/Terraform-844FBA?logo=terraform&logoColor=white) ![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white) ![Ruff](https://img.shields.io/badge/Ruff-D7FF64?logo=ruff&logoColor=black) ![Make](https://img.shields.io/badge/Makefile-6D00CC?logo=gnu&logoColor=white) ![Shell](https://img.shields.io/badge/Shell-4EAA25?logo=gnubash&logoColor=white) |
 | **CI, delivery & quality** | ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?logo=githubactions&logoColor=white) ![GHCR](https://img.shields.io/badge/GHCR-181717?logo=github&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white) ![Gitleaks](https://img.shields.io/badge/Gitleaks-8.30.1-C8302F?logo=git&logoColor=white) |
 
@@ -62,6 +64,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 - The opt-in Kafka/Spark speed layer writes only `realtime.*` and `audit.stream_health`.
 - A read-only Streamlit/Plotly dashboard renders `control.v_batch_current` with freshness SLAs and trust scores; `DASHBOARD_DEMO=1 make dashboard` boots it from fixtures.
 - **Ask the pipeline** answers pipeline-health questions with guarded read-only `SELECT`s over only allowlisted audit/control/realtime views; shown SQL, safe errors, recorded suggestions, replay and live modes are supported.
+- A read-only .NET 8 API serves `/health`, `/marts/truck-cost-monthly` and `/pipeline/runs` with parameterised queries, pagination and `decimal` money; a small NuGet client package wraps it.
 
 ## Project at a glance
 
@@ -297,6 +300,12 @@ The Databricks platform objects (Unity Catalog catalog, `marts` schema, SQL ware
 ├── site/                                   # project-site facts and scripts
 │   ├── facts.json                          # generated site facts with provenance
 │   └── scripts/                            # site render/check/facts + embedded audit JSON
+├── api/                                    # read-only .NET 8 API (Npgsql, Swagger, Dockerfile, tests)
+│   ├── Dockerfile                          # multi-stage non-root API image
+│   ├── Fleet.DataPipeline.Api.sln          # API, client and test projects
+│   ├── Fleet.DataPipeline.Api/             # minimal API endpoints and read-only repository
+│   └── Fleet.DataPipeline.Api.Tests/       # xUnit endpoint, query, client and optional DB tests
+├── client/                                 # Fleet.DataPipeline.Client NuGet library
 ├── dashboard/                              # read-only batch-health dashboard
 │   ├── app.py                              # navigation shell; pages receive DataFrames
 │   ├── contracts/views.yml                 # allowlisted views, columns and TTLs
@@ -425,6 +434,40 @@ make clean                                                      # remove caches 
 ```
 
 </details>
+
+## Read-only data pipeline API
+
+`api/` hosts an ASP.NET Core .NET 8 service that only reads from the warehouse. It uses Npgsql with `default_transaction_read_only=on` and `SET TRANSACTION READ ONLY` on every request, explicit parameterised queries, fixed sort whitelists, pagination (`page` >= 1, `pageSize` 1–200) and `decimal` for all monetary columns. Swagger is available at `/swagger`.
+
+| Endpoint | Source | Notes |
+|---|---|---|
+| `/health` | `SELECT 1` | `200 {"status":"healthy"}`; `503 {"status":"unhealthy"}` when the warehouse is unreachable |
+| `/marts/truck-cost-monthly` | `<FLEET_MARTS_SCHEMA>.mart_truck_cost_monthly` | Filters: `monthKey`, `truckKey`, `truckId`, `monthStartDateFrom`, `sort` (`month_desc`, `cost_desc`, `truck_asc`) |
+| `/pipeline/runs` | `audit.v_batch_summary` | Filters: `pipelineName`, `status`, `sort` (`started_desc`, `started_asc`, `batch_desc`); excludes `error_message` and `triggered_by` |
+
+Configuration comes from environment variables only:
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `FLEET_DB_CONNECTION` | Full Npgsql connection string; read-only options are enforced on top | unset |
+| `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD`, `PG_DBNAME` | Connection parts used when `FLEET_DB_CONNECTION` is unset | `localhost`, `5432`, `postgres`, empty, `fleet_dev` |
+| `FLEET_MARTS_SCHEMA` | Validated plain SQL identifier for the marts schema | `ci__marts` (local fixture schema) |
+
+For the local fixture schema `ci__marts` set `PG_DBNAME` to the fixture database and leave `FLEET_MARTS_SCHEMA` at its default; for the governed warehouse set `FLEET_MARTS_SCHEMA=marts`. No PII columns or write endpoints are exposed.
+
+The `Fleet.DataPipeline.Client` NuGet library (`client/`, version `0.1.0`) wraps the three endpoints with typed responses and `decimal` money. Build, test and run locally:
+
+```bash
+make api-build                 # restore and build the .NET solution
+make api-test                  # run the .NET unit/endpoint/client tests
+make api-test-integration      # optional warehouse-backed check
+make api-pack                  # pack Fleet.DataPipeline.Client 0.1.0 into artifacts/
+make api-docker-build          # build the non-root API image locally
+make api-run                   # serve the API on port 8080
+docker run --rm -p 8080:8080 -e PG_HOST -e PG_PORT -e PG_USER -e PG_PASSWORD -e PG_DBNAME -e FLEET_MARTS_SCHEMA fleet-data-pipeline-api:local
+```
+
+`.github/workflows/api.yml` builds, tests and packs the client on pull requests; pushes to `main` publish `ghcr.io/nitinx12/fleet-data-pipeline-api:0.1.0` (plus an immutable `sha-<commit>` tag) and the `0.1.0` package to GitHub Packages.
 
 ## Author, contact and license
 
