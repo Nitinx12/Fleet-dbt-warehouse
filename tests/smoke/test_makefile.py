@@ -35,12 +35,22 @@ def test_help_documents_verify_target() -> None:
     assert "Run all non-destructive local quality checks." in help_output
 
 
-def test_help_documents_airflow_targets() -> None:
-    """Expose the supported local Airflow commands in help."""
+def test_local_stack_targets() -> None:
+    """Expose the local stack commands and build fixtures on isolated Postgres."""
     help_output = _make("help")
+    dry_run = _make("--dry-run", "demo-local", "DEMO_PG_PORT=55433")
+    stop = _make("--dry-run", "demo-down")
 
-    assert "airflow-test" in help_output
-    assert "airflow-up" in help_output
+    for target in ("airflow-test", "airflow-up", "demo-local", "demo-down"):
+        assert target in help_output
+    assert "docker compose -p fleet-fixture" in dry_run
+    assert dry_run.index("up --detach --wait") < dry_run.index(" demo PG_HOST=")
+    assert 'PG_PORT="55433"' in dry_run
+    assert "PG_DBNAME=fleet_dev" in dry_run
+    assert "load_fixtures.py" in dry_run
+    assert "publish-marts" not in dry_run
+    assert "docker compose -p fleet-fixture" in stop
+    assert "stop postgres" in stop
 
 
 def test_contracts_check_is_a_documented_read_only_target() -> None:

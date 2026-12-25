@@ -90,13 +90,13 @@ SELECT
     parts_cost::NUMERIC(12, 2)                                      AS parts_cost,
     total_cost::NUMERIC(12, 2)                                      AS total_cost,
     -- labour + parts, only when both are known
-    (labour_cost + parts_cost)                                      AS calculated_total_cost,
+    (labour_cost + parts_cost)::numeric(12, 2)                      AS calculated_total_cost,
     -- does the source total agree with labour + parts (within 1 cent)?
     CASE
         WHEN total_cost IS NULL OR labour_cost IS NULL OR parts_cost IS NULL THEN NULL
         ELSE ABS(total_cost - (labour_cost + parts_cost)) <= 0.01
     END                                                             AS is_total_cost_consistent,
-    ROUND(labour_cost / NULLIF(labour_hours, 0), 2)                 AS labour_cost_per_hour,
+    ROUND(labour_cost / NULLIF(labour_hours, 0), 2)::numeric(12, 2) AS labour_cost_per_hour,
     facility_location,
     downtime_hours::NUMERIC(8, 2)                                   AS downtime_hours,
     service_description,

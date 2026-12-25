@@ -148,10 +148,10 @@ CREATE INDEX IF NOT EXISTS ix_stream_health_stream_time
 CREATE INDEX IF NOT EXISTS ix_stream_health_source_time
     ON audit.stream_health (source, observed_at DESC);
 
-CREATE TRIGGER trg_stream_health_append_only
+CREATE OR REPLACE TRIGGER trg_stream_health_append_only
     BEFORE UPDATE OR DELETE ON audit.stream_health
     FOR EACH ROW EXECUTE FUNCTION audit.prevent_modification();
-CREATE TRIGGER trg_stream_health_no_truncate
+CREATE OR REPLACE TRIGGER trg_stream_health_no_truncate
     BEFORE TRUNCATE ON audit.stream_health
     FOR EACH STATEMENT EXECUTE FUNCTION audit.prevent_modification();
 

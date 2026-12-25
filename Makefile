@@ -105,9 +105,11 @@ help: ## Show this help and available configuration.
 		END { while ((group = next_group()) != "") { printed_group[group] = 1; print_group(group); } printf "\\nConfiguration: ENV=dev|ci|prod (default dev), SELECT=<dbt selector>, EXCLUDE=<resource type>, CONFIRM=yes, V=1, AIRFLOW_DAG_ID=fleet_daily_load, AIRFLOW_RUN_ID=<run id>\\n"; }' "$(firstword $(MAKEFILE_LIST))"
 
 ## Demo
-.PHONY: demo
+.PHONY: demo demo-local demo-down demo-codespaces-setup
 DEMO_DB ?= fleet_dev
 DEMO_SCHEMA_PREFIX ?= ci_demo_
+DEMO_PG_PORT ?= 55432
+DEMO_COMPOSE = COMPOSE_DISABLE_ENV_FILE=1 DEMO_PG_PORT="$(DEMO_PG_PORT)" docker compose -p fleet-fixture -f .devcontainer/compose.yml
 demo: check-tools install ## Build a zero-credential fixture demo in fleet_dev.
 	$(Q)printf '%s\n' "==> Fixture demo: bronze in $(DEMO_DB), dbt schemas $(DEMO_SCHEMA_PREFIX)*"
 	$(Q)env \
@@ -123,6 +125,24 @@ demo: check-tools install ## Build a zero-credential fixture demo in fleet_dev.
 		DBT_TARGET=ci DBT_SCHEMA_PREFIX="$(DEMO_SCHEMA_PREFIX)" FIXTURE_LOAD=1 \
 		$(MAKE) -e ENV=ci CONFIRM=yes EXCLUDE=unit_test \
 		env-check contracts-check db-init-audit load-fixtures dbt-deps dbt-build
+
+demo-local: check-tools ## Start local Postgres and run the fixture demo.
+	$(Q)$(call require_cmd,$(PSQL),Install the PostgreSQL client and put psql on PATH.)
+	$(Q)$(call require_cmd,docker,Install Docker with the Compose plugin and start the Docker engine.)
+	$(Q)$(DEMO_COMPOSE) up --detach --wait
+	$(Q)$(MAKE) demo PG_HOST=127.0.0.1 PG_PORT="$(DEMO_PG_PORT)" PG_USER=postgres PG_PASSWORD=postgres PG_DBNAME=fleet_dev DB_USER=postgres DB_NAME=fleet_dev DEMO_DB=fleet_dev
+
+demo-down: ## Stop the demo Postgres service and keep its data.
+	$(Q)$(DEMO_COMPOSE) stop postgres
+
+demo-codespaces-setup: ## Install the tools and locked dependencies for Codespaces.
+	$(Q)sudo apt-get update
+	$(Q)sudo apt-get install -y --no-install-recommends postgresql-client
+	$(Q)if ! command -v "$(UV)" >/dev/null 2>&1; then \
+		curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh; \
+		sudo install "$$HOME/.local/bin/uv" /usr/local/bin/uv; \
+	fi
+	$(Q)$(MAKE) install
 
 ## Setup
 .PHONY: check-tools install setup

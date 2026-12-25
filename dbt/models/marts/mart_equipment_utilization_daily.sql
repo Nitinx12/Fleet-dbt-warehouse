@@ -125,21 +125,26 @@ SELECT
     -- measures
     g.trips_count,
     g.distance_miles,
-    g.duration_hours,
-    g.fuel_gallons_used,
-    g.idle_hours,
+    g.duration_hours::numeric(16, 4)                                AS duration_hours,
+    g.fuel_gallons_used::numeric(16, 4)                             AS fuel_gallons_used,
+    g.idle_hours::numeric(16, 4)                                    AS idle_hours,
     g.mpg_miles,
-    g.mpg_gallons,
+    g.mpg_gallons::numeric(16, 4)                                   AS mpg_gallons,
     g.speed_miles,
-    g.speed_hours,
+    g.speed_hours::numeric(16, 4)                                   AS speed_hours,
     g.mpg_inconsistent_trips,
 
     -- row-level ratios (non-additive)
-    {{ mart_ratio('g.mpg_miles', 'g.mpg_gallons', 2) }}             AS fleet_mpg,
-    {{ mart_ratio('g.speed_miles', 'g.speed_hours', 2) }}           AS avg_speed_mph,
-    {{ mart_ratio('g.idle_hours', 'g.duration_hours') }}            AS idle_share,
-    {{ mart_ratio('g.distance_miles', 'g.trips_count', 2) }}        AS avg_trip_miles,
-    {{ mart_ratio('g.duration_hours', 'g.trips_count', 2) }}        AS avg_trip_hours,
+    ({{ mart_ratio('g.mpg_miles', 'g.mpg_gallons', 2) }})::numeric(10, 2)
+        AS fleet_mpg,
+    ({{ mart_ratio('g.speed_miles', 'g.speed_hours', 2) }})::numeric(10, 2)
+        AS avg_speed_mph,
+    ({{ mart_ratio('g.idle_hours', 'g.duration_hours') }})::numeric(6, 4)
+        AS idle_share,
+    ({{ mart_ratio('g.distance_miles', 'g.trips_count', 2) }})::numeric(14, 2)
+        AS avg_trip_miles,
+    ({{ mart_ratio('g.duration_hours', 'g.trips_count', 2) }})::numeric(14, 2)
+        AS avg_trip_hours,
 
     -- housekeeping
     g.source_gold_loaded_at,

@@ -128,19 +128,21 @@ SELECT
     g.loads_with_unknown_charges,
     g.weight_lbs,
     g.pieces,
-    g.revenue,
-    g.fuel_surcharge,
-    g.accessorial_charges,
-    g.total_charges,
-    g.revenue_excl_cancelled,
-    g.total_charges_excl_cancelled,
+    g.revenue::numeric(18, 2)                                       AS revenue,
+    g.fuel_surcharge::numeric(16, 4)                                AS fuel_surcharge,
+    g.accessorial_charges::numeric(18, 2)                           AS accessorial_charges,
+    g.total_charges::numeric(18, 4)                                 AS total_charges,
+    g.revenue_excl_cancelled::numeric(18, 2)                        AS revenue_excl_cancelled,
+    g.total_charges_excl_cancelled::numeric(18, 4)                  AS total_charges_excl_cancelled,
     g.loads_count * r.typical_distance_miles                        AS total_typical_miles,
 
     -- row-level ratios (non-additive)
-    {{ mart_ratio('g.revenue', 'g.loads_count', 2) }}               AS avg_revenue_per_load,
-    {{ mart_ratio('g.cancelled_loads', 'g.loads_count') }}          AS cancellation_rate,
-    {{ mart_ratio('g.revenue', 'g.loads_count * r.typical_distance_miles') }}
-                                                                    AS revenue_per_typical_mile,
+    ({{ mart_ratio('g.revenue', 'g.loads_count', 2) }})::numeric(14, 2)
+        AS avg_revenue_per_load,
+    ({{ mart_ratio('g.cancelled_loads', 'g.loads_count') }})::numeric(6, 4)
+        AS cancellation_rate,
+    ({{ mart_ratio('g.revenue', 'g.loads_count * r.typical_distance_miles') }})::numeric(14, 4)
+        AS revenue_per_typical_mile,
 
     -- housekeeping
     g.source_gold_loaded_at,

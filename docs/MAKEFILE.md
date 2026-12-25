@@ -46,6 +46,9 @@ Database and ingestion:
 
 Demo:
   demo                 Build a zero-credential fixture demo in fleet_dev.
+  demo-codespaces-setup Install the tools and locked dependencies for Codespaces.
+  demo-down            Stop the demo Postgres service and keep its data.
+  demo-local           Start local Postgres and run the fixture demo.
 
 Deployment:
   deploy               Deploy IMAGE_REF by digest; requires CONFIRM=yes.

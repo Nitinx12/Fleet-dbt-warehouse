@@ -186,27 +186,27 @@ SELECT
     -- trips
     COALESCE(tp.trips_count, 0)                                     AS trips_count,
     tp.distance_miles,
-    tp.duration_hours,
-    tp.trip_fuel_gallons,
-    tp.idle_hours,
+    tp.duration_hours::numeric(16, 4)                               AS duration_hours,
+    tp.trip_fuel_gallons::numeric(16, 4)                            AS trip_fuel_gallons,
+    tp.idle_hours::numeric(16, 4)                                   AS idle_hours,
     tp.mpg_miles,
-    tp.mpg_gallons,
+    tp.mpg_gallons::numeric(16, 4)                                  AS mpg_gallons,
 
     -- delivery events
     COALESCE(ev.delivery_events_count, 0)                           AS delivery_events_count,
     COALESCE(ev.on_time_events, 0)                                  AS on_time_events,
     COALESCE(ev.late_events, 0)                                     AS late_events,
     COALESCE(ev.on_time_known_events, 0)                            AS on_time_known_events,
-    ev.delay_minutes_sum,
+    ev.delay_minutes_sum::numeric(18, 2)                            AS delay_minutes_sum,
     COALESCE(ev.delay_minutes_count, 0)                             AS delay_minutes_count,
     COALESCE(ev.detention_events, 0)                                AS detention_events,
-    ev.detention_minutes,
-    ev.detention_hours,
+    ev.detention_minutes::numeric(18, 2)                            AS detention_minutes,
+    ev.detention_hours::numeric(18, 2)                              AS detention_hours,
 
     -- fuel
     COALESCE(fu.fuel_purchases_count, 0)                            AS fuel_purchases_count,
-    fu.fuel_gallons_purchased,
-    fu.fuel_cost,
+    fu.fuel_gallons_purchased::numeric(16, 4)                       AS fuel_gallons_purchased,
+    fu.fuel_cost::numeric(18, 2)                                    AS fuel_cost,
     COALESCE(fu.fuel_cost_inconsistent_purchases, 0)                AS fuel_cost_inconsistent_purchases,
 
     -- safety
@@ -215,17 +215,20 @@ SELECT
     COALESCE(sa.injury_incidents, 0)                                AS injury_incidents,
     COALESCE(sa.preventable_incidents, 0)                           AS preventable_incidents,
     COALESCE(sa.claims_count, 0)                                    AS claims_count,
-    sa.damage_cost,
-    sa.claim_amount,
+    sa.damage_cost::numeric(18, 2)                                  AS damage_cost,
+    sa.claim_amount::numeric(18, 2)                                 AS claim_amount,
 
     -- row-level ratios (non-additive)
-    {{ mart_ratio('tp.mpg_miles', 'tp.mpg_gallons', 2) }}           AS fleet_mpg,
-    {{ mart_ratio('ev.on_time_events', 'ev.on_time_known_events') }} AS on_time_rate,
-    {{ mart_ratio('ev.delay_minutes_sum', 'ev.delay_minutes_count', 2) }}
-                                                                    AS avg_delay_minutes,
-    {{ mart_ratio('fu.fuel_cost', 'fu.fuel_gallons_purchased') }}   AS avg_fuel_price_per_gallon,
-    {{ mart_ratio('COALESCE(sa.incidents_count, 0) * 1000000.0', 'tp.distance_miles', 4) }}
-                                                                    AS incidents_per_million_miles,
+    ({{ mart_ratio('tp.mpg_miles', 'tp.mpg_gallons', 2) }})::numeric(10, 2)
+        AS fleet_mpg,
+    ({{ mart_ratio('ev.on_time_events', 'ev.on_time_known_events') }})::numeric(6, 4)
+        AS on_time_rate,
+    ({{ mart_ratio('ev.delay_minutes_sum', 'ev.delay_minutes_count', 2) }})::numeric(14, 2)
+        AS avg_delay_minutes,
+    ({{ mart_ratio('fu.fuel_cost', 'fu.fuel_gallons_purchased') }})::numeric(12, 4)
+        AS avg_fuel_price_per_gallon,
+    ({{ mart_ratio('COALESCE(sa.incidents_count, 0) * 1000000.0', 'tp.distance_miles', 4) }})::numeric(14, 4)
+        AS incidents_per_million_miles,
 
     -- housekeeping
     GREATEST(tp.loaded_at, ev.loaded_at, fu.loaded_at, sa.loaded_at) AS source_gold_loaded_at,

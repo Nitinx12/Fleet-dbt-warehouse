@@ -1,0 +1,20 @@
+# Loopback-only PostgreSQL for the fixture demo.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: fleet_dev
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:${DEMO_PG_PORT:-55432}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "fleet_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+volumes:
+  postgres-data:
