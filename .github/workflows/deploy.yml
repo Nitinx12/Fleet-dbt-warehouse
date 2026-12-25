@@ -109,7 +109,7 @@ jobs:
 
   smoke-staging:
     name: Smoke staging
-    if: github.event_name == 'workflow_run' && vars.STAGING_ENABLED == 'true'
+    if: github.event_name == 'workflow_run'
     needs:
       - resolve-image
       - deploy-staging

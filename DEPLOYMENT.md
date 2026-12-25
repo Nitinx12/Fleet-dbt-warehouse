@@ -42,7 +42,7 @@ Staging and production are configured only by the `.env` on each host and the Gi
 ### 3.1 Production release
 
 1. Confirm CI and Gitleaks are green on the intended commit.
-2. Confirm that exact SHA already ran on staging: the `deploy.yml` run for that SHA shows `deploy-staging` and `smoke-staging` succeeded, but only when the `STAGING_ENABLED` repository variable is `true`. Do not promote a SHA that never passed staging. **TODO:** the workflow does not enforce this today; add a check in `resolve-image` for production dispatches.
+2. Confirm that exact SHA already ran on staging: the `deploy.yml` run for that SHA shows `deploy-staging` and `smoke-staging` succeeded. Do not promote a SHA that never passed staging. **TODO:** the workflow does not enforce this today; add a check in `resolve-image` for production dispatches.
 3. Review the diff for things that need action *before* deploy:
    - changes to the SQL bootstrap scripts (`02`–`07`) → follow 3.3;
    - a changed `AIRFLOW_VERSION` → take a metadata backup first (3.4) and read the Airflow rollback note in 3.2;
