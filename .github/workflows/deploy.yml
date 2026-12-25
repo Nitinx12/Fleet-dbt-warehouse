@@ -88,7 +88,7 @@ jobs:
 
   deploy-staging:
     name: Deploy staging
-    if: github.event_name == 'workflow_run'
+    if: github.event_name == 'workflow_run' && vars.STAGING_ENABLED == 'true'
     needs:
       - resolve-image
     runs-on: ubuntu-latest

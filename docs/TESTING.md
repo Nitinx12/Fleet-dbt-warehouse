@@ -251,8 +251,9 @@ plus a `-stream` suffix, run in-image smoke checks and push
 `ghcr.io/<owner>/<repo>:sha-<commit>` and `...:sha-<commit>-stream` only on
 `main`.
 
-`deploy.yml` runs on successful CI completion for `main` and deploys staging,
-then runs read-only smoke checks. Production uses `workflow_dispatch` with a
+`deploy.yml` runs on successful CI completion for `main` and deploys staging
+only when the `STAGING_ENABLED` repository variable is `true`, then runs
+read-only smoke checks. Production uses `workflow_dispatch` with a
 commit SHA, requires the `production` environment approval, and resolves the
 same GHCR tag to a digest before deploying that digest. Staging and production
 deployments call `scripts/deploy.sh` over SSH and pull the image by digest; no
@@ -273,6 +274,10 @@ Configure these repository secrets before deployment:
 
 Create GitHub environments named `staging` and `production`. Add required
 reviewers to `production` so the manual approval gate is enforced by GitHub.
+Set the `STAGING_ENABLED` repository variable to `true` to enable staging
+deploys (Settings -> Secrets and variables -> Actions -> Variables tab, or
+the organization variable); while it is unset or not `true`, the staging
+jobs are skipped.
 The remote hosts need Docker Compose, a populated `.env`, and network access to
 GHCR. The compose file reads `AIRFLOW_IMAGE` so the deploy can pin a digest.
 
