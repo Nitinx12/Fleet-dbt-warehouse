@@ -516,7 +516,7 @@ flowchart LR
 | Gate | Tool / command | What it protects |
 |---|---|---|
 | Python lint/format | `make lint-fast` (ruff) | PEP 8, import and formatting consistency. |
-| Python tests | `make py-test`, `py-unit`, `py-integration`, `py-smoke` | 213 root tests plus 47 Airflow tests (260 combined) cover ingestion, fixtures, publishing, audit, connections and the Makefile. Integration tests use throwaway `fleet_it_*` databases built from `sql/scripts/01..07`. |
+| Python tests | `make py-test`, `py-unit`, `py-integration`, `py-smoke` | 214 root tests plus 47 Airflow tests (261 combined) cover ingestion, fixtures, publishing, audit, connections and the Makefile. Integration tests use throwaway `fleet_it_*` databases built from `sql/scripts/01..08`. |
 | Python coverage | `make py-cov` (`COV_MIN=80`) and `make py-cov-report` | pytest-cov on `scripts` and `utils`; measured TOTAL is 84.96%. |
 | Contract alignment | `make contracts-check` | Index ↔ contract file ↔ dbt source ↔ bronze table name alignment. |
 | dbt parse | `make dbt-parse ENV=dev` / `ENV=ci` | Project YAML, refs and macro resolution without querying the warehouse. |
@@ -543,7 +543,7 @@ This document describes the implemented system. The following gaps are known and
 - There is no production data rollback: an image rollback redeploys code but does not rewind warehouse, `audit`/`control` or Databricks state.
 - There is no scheduled backup/restore process with defined retention and a tested restore.
 - CI tests on Python 3.12 while the image and production run Python 3.13.
-- The committed `.devcontainer/devcontainer.json` points at a non-existent root compose file, service and requirements file; use `make airflow-up` instead.
+- The Codespaces dev container prepares the development tools for `make demo-local`. The fixture demo uses a dedicated PostgreSQL 16 container and runs without Airflow.
 
 ---
 

@@ -46,6 +46,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Fixed
 
+- Fixture reruns can reapply the audit bootstrap and build incrementally with the declared numeric precision.
+
 - An over-long question now fails with the specific `QUESTION_TOO_LONG` reason and its own safe message, raised before any model call, instead of the generic `MODEL_BUSY`.
 - Ask now computes timestamps in UTC: the demo DuckDB connection sets `TimeZone = 'UTC'` and the live read-only transaction sets `SET LOCAL TIME ZONE 'UTC'`, so `date_trunc('day', ...)` returns the UTC day instead of the server-local day; the QA day-boundary test runs under `TZ=UTC` and `TZ=Asia/Kolkata`.
 - The source generator now floors every new incremental cursor at the control watermark (`max(MAX(cursor), watermark)+1 day`), so a source that was restored behind an advanced watermark no longer strands rows that the strict `>` extraction bound skips; `execute()` applies inserts in foreign-key order so a partial failure cannot orphan a source row, and `bulk_delete` refuses tables that other rows reference.
@@ -59,6 +61,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - Made the KPI change-marker test independent of `DASHBOARD_DEMO`, which is intentionally enabled in the dashboard CI workflow.
 
 ### Added
+
+- Run the fixture pipeline on a laptop or in GitHub Codespaces with `make demo-local` and a dedicated PostgreSQL 16 service. `make demo-down` stops the service and keeps the demo data.
 
 - **Ask the pipeline:** standalone read-only dashboard page that turns an untrusted question into one model-written `SELECT`, validates it with a fail-closed sqlglot guard against only the allowlisted `audit` / `control` / `realtime` views, runs it read-only with a row cap and statement timeout, and shows a deterministic caption, table, shape-based Plotly chart, SQL, guard badge, safe reason-coded errors and replay/live status. Includes provider-agnostic OpenAI-compatible `[llm]` configuration with `model`, `fallback_models`, `Retry-After`, short-429 retry and long-429 / 404 / 5xx fallback; no result rows are sent to the model. Three recorded suggestion chips work without an LLM; live mode uses `dashboard_ro`, demo replays fixtures in in-memory DuckDB. Per-session question cap, UTC-to-IST rendering, offline tests, at least 15 golden questions, optional `make ask-eval`, `openai` / `sqlglot` / `duckdb`, and documentation. No SQL migrations, new grants, PII, marts/silver/gold/bronze access, or batch gating.
 

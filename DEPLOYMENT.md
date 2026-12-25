@@ -158,6 +158,10 @@ Take a backup before any release that changes schema, bumps `AIRFLOW_VERSION`, o
 
 ### 4.1 First-time local setup
 
+For the fixture pipeline on a laptop or GitHub Codespaces, follow [Run the fixture pipeline](README.md#run-the-fixture-pipeline). `make demo-local` starts a dedicated PostgreSQL 16 service locally and runs the existing `make demo` pipeline in `fleet_dev`, with dbt using the `ci` target and the `ci_demo_` schema prefix. Stop the service with `make demo-down` and rerun `make demo-local` to reuse its data.
+
+For a connection to live sources from a development machine, use the following setup.
+
 ```bash
 cp .env.example .env          # fill real values; never commit .env
 make install                  # uv sync --frozen
@@ -480,7 +484,6 @@ Fix these in the repo, then delete the entry and its TODO marker above. Ordered 
 | 7 | **Host drift:** `AIRFLOW_IMAGE` is not persisted (section 10). | Persist the digest on the host. |
 | 8 | **UI exposed on all interfaces,** no documented TLS/auth/rotation (section 11). | Bind to localhost behind a proxy or VPN; document rotation. |
 | 9 | `.dockerignore` does not exclude `.vscode`. | Add `.vscode/`. |
-| 10 | `.devcontainer/devcontainer.json` references a missing root compose file, a non-existent `airflow-webserver` service and a non-existent `airflow/requirements.txt`. | Fix or delete it. Until then use `make airflow-up`. |
 | 11 | The airflow requirements file is misspelled in the repo (`requirments-airflow.txt`). | Rename it and update `airflow/Dockerfile` and any references. |
 | 12 | `make ci` is only a local alias for `verify` (lint + pytest + browser smoke); GitHub Actions is the real pipeline. | Rename the alias or document it in `make help`. |
 | 13 | Snapshots exist for customers, drivers and trucks, but facts and marts still use current-state SCD1 dimensions. | Wire SCD2 as a separate dimension change. |

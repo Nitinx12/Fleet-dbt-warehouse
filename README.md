@@ -56,7 +56,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 
 - 12 source tables (9 MySQL, 3 MongoDB) feed 28 dbt models: 12 silver, 9 gold and 7 marts.
 - 5 approved marts publish to Databricks; `mart_driver_scorecard_monthly` is excluded because it carries a driver display name.
-- 366 schema tests (the generic tests declared in YAML) plus 1 singular SQL test make 367 data tests (every dbt test in the manifest), all at 0 warn, packed into 403 manifest entries (398 manifest nodes plus 5 dbt unit tests, which run model SQL against tiny fixed inputs); 260 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
+- 366 schema tests (the generic tests declared in YAML) plus 1 singular SQL test make 367 data tests (every dbt test in the manifest), all at 0 warn, packed into 403 manifest entries (398 manifest nodes plus 5 dbt unit tests, which run model SQL against tiny fixed inputs); 261 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
 - `fleet_daily_load` runs at `0 2 * * *` in `Asia/Kolkata`, with batches and watermarks in `control.*` and `audit.*`.
 - PII is reduced early: license numbers hashed, dates of birth banded, fuel cards masked, one driver mart excluded.
 - The opt-in Kafka/Spark speed layer writes only `realtime.*` and `audit.stream_health`.
@@ -73,7 +73,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 | dbt tests | 367 data tests (366 schema + 1 singular), 403 manifest entries (398 nodes + 5 unit tests), 0 warn | `dbt/target/manifest.json` |
 | dbt snapshots / unit tests | 3 snapshots, 5 unit tests | `dbt/target/manifest.json` |
 | Published marts | 5 of 6 `mart_*` models | `scripts/publish_marts.py` |
-| Python/Airflow tests | 260 collected (213 + 47) | pytest collection |
+| Python/Airflow tests | 261 collected (214 + 47) | pytest collection |
 | Dashboard tests | 468 | `make dashboard-test` |
 | CI jobs | 15 | `.github/workflows/` |
 <!-- facts:end -->
@@ -81,7 +81,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 ## Data quality and testing
 
 <!-- facts:start:quality -->
-Schema tests are the generic tests declared in YAML; data tests are every dbt test in the manifest, that is the schema tests plus the 1 singular SQL test. 367 dbt tests split 138 silver, 168 gold and 51 marts, plus 9 snapshot tests and 1 singular test, inside 403 manifest entries (398 nodes + 5 unit tests) at 0 warn severity; all contracts are enforced and all relationships are error severity. Python has 213 collected tests and Airflow 47; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 15 jobs. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
+Schema tests are the generic tests declared in YAML; data tests are every dbt test in the manifest, that is the schema tests plus the 1 singular SQL test. 367 dbt tests split 138 silver, 168 gold and 51 marts, plus 9 snapshot tests and 1 singular test, inside 403 manifest entries (398 nodes + 5 unit tests) at 0 warn severity; all contracts are enforced and all relationships are error severity. Python has 214 collected tests and Airflow 47; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 15 jobs. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
 <!-- facts:end -->
 
 ## Architecture
@@ -344,6 +344,19 @@ The Databricks platform objects (Unity Catalog catalog, `marts` schema, SQL ware
 ```
 
 </details>
+
+## Run the fixture pipeline
+
+On a laptop, start Docker with the Compose plugin and install GNU Make, Bash, [uv](https://docs.astral.sh/uv/getting-started/installation/) and the PostgreSQL client (psql). On Windows, run the commands in a Bash environment such as WSL. In GitHub Codespaces, open the repository and wait for the dev container setup to finish. Codespaces usage is subject to your included quota.
+
+Run from the repository root in either environment.
+
+```bash
+make demo-local
+make demo-down  # Stop Postgres when finished and keep the demo data.
+```
+
+The demo loads bundled fixtures into PostgreSQL and builds the dbt models and marts. It uses a dedicated PostgreSQL 16 container on loopback port 55432 with a password generated on first run. Keep the generated password file at `.devcontainer/.demo-state/postgres-password` with the demo database volume. The demo needs no `.env` or cloud credentials. For a busy port, add `DEMO_PG_PORT=55433` to both commands.
 
 ## Makefile
 

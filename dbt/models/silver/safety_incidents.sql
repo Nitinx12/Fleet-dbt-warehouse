@@ -103,7 +103,7 @@ SELECT
     vehicle_damage_cost::NUMERIC(12, 2)                             AS vehicle_damage_cost,
     cargo_damage_cost::NUMERIC(12, 2)                               AS cargo_damage_cost,
     -- vehicle + cargo, only when both are known
-    (vehicle_damage_cost + cargo_damage_cost)                       AS total_damage_cost,
+    (vehicle_damage_cost + cargo_damage_cost)::numeric(12, 2)       AS total_damage_cost,
     claim_amount::NUMERIC(12, 2)                                    AS claim_amount,
     -- NULL claim = unknown; 0 = no claim filed
     CASE WHEN claim_amount IS NULL THEN NULL ELSE claim_amount > 0 END AS has_claim,

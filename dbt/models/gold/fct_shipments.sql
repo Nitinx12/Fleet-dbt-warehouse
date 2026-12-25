@@ -128,11 +128,12 @@ SELECT
     fuel_gallons_used::NUMERIC(10, 4)                               AS fuel_gallons_used,
     idle_time_hours::NUMERIC(10, 4)                                 AS idle_time_hours,
     average_mpg::NUMERIC(10, 4)                                     AS average_mpg,
-    calculated_mpg,
+    calculated_mpg::numeric(10, 4)                                  AS calculated_mpg,
     is_mpg_consistent,
-    idle_share_of_duration,
-    ROUND(actual_distance_miles / NULLIF(actual_duration_hours, 0), 2)
-                                                                    AS average_speed_mph,
+    idle_share_of_duration::numeric(6, 4)                           AS idle_share_of_duration,
+    ROUND(
+        actual_distance_miles / NULLIF(actual_duration_hours, 0), 2
+    )::numeric(10, 2)                                               AS average_speed_mph,
 
     source_loaded_at                                                AS silver_loaded_at,
     {{ gold_build_timestamp() }}                                    AS gold_loaded_at

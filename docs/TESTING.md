@@ -140,7 +140,7 @@ with the stream stack running.
 `make airflow-test` runs the DAG and orchestration files with
 `PYTHONPATH=airflow`. Some DAG tests require the Airflow Task SDK installed in
 the Airflow image, not in the local venv. Direct collection finds 47 tests.
-Combined with the root suite this is 260 collected Python tests.
+Combined with the root suite this is 261 collected Python tests.
 `airflow/tests/test_run_dbt.py` exists but is not in the Make target; running
 `PYTHONPATH=airflow pytest airflow/tests` collects all 47.
 

@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+/.devcontainer/.demo-state/
 .streamlit/secrets.toml
 
 
