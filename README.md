@@ -437,7 +437,7 @@ make clean                                                      # remove caches 
 
 ## Read-only data pipeline API
 
-`api/` hosts an ASP.NET Core .NET 8 service that only reads from the warehouse. It uses Npgsql with `default_transaction_read_only=on` and `SET TRANSACTION READ ONLY` on every request, explicit parameterised queries, fixed sort whitelists, pagination (`page` >= 1, `pageSize` 1–200) and `decimal` for all monetary columns. Swagger is available at `/swagger`.
+`api/` hosts an ASP.NET Core .NET 8 service that only reads from the warehouse. It uses Npgsql with `default_transaction_read_only=on` and `SET TRANSACTION READ ONLY` on every request, explicit parameterised queries, fixed sort whitelists, pagination (`page` >= 1, `pageSize` 1–200) and `decimal` for all monetary columns. Swagger is available at `/swagger`, and `/` redirects to `/swagger` in Development. Warehouse failures return a generic 503 body while the full exception is logged on the server.
 
 | Endpoint | Source | Notes |
 |---|---|---|
@@ -450,10 +450,34 @@ Configuration comes from environment variables only:
 | Variable | Purpose | Default |
 |---|---|---|
 | `FLEET_DB_CONNECTION` | Full Npgsql connection string; read-only options are enforced on top | unset |
-| `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD`, `PG_DBNAME` | Connection parts used when `FLEET_DB_CONNECTION` is unset | `localhost`, `5432`, `postgres`, empty, `fleet_dev` |
-| `FLEET_MARTS_SCHEMA` | Validated plain SQL identifier for the marts schema | `ci__marts` (local fixture schema) |
+| `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD`, `PG_DBNAME` | Connection parts used when `FLEET_DB_CONNECTION` is unset | `localhost`, `5432`, `postgres`, empty, `fleet_warehouse` |
+| `FLEET_MARTS_SCHEMA` | Validated plain SQL identifier for the marts schema | `marts` |
 
-For the local fixture schema `ci__marts` set `PG_DBNAME` to the fixture database and leave `FLEET_MARTS_SCHEMA` at its default; for the governed warehouse set `FLEET_MARTS_SCHEMA=marts`. No PII columns or write endpoints are exposed.
+The defaults target the governed warehouse (`fleet_warehouse` with `marts` and `audit` schemas). For a prefixed CI or demo build, set `PG_*` to that database and `FLEET_MARTS_SCHEMA` to its prefixed marts schema (for example `ci_demo_marts`). No PII columns or write endpoints are exposed.
+
+### Local API setup
+
+1. Install the .NET 8 SDK and start PostgreSQL. A local PostgreSQL 18 server listening on `localhost:5432` hosts `fleet_warehouse` with the populated `marts` and `audit` schemas; `make demo-local` is an alternative Docker fixture on port 55432.
+2. Copy `.env.example` to `.env` and set `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD` and `PG_DBNAME` to match that server. The API reads environment variables only; `make api-run` exports the `PG_*` and `FLEET_MARTS_SCHEMA` values from `.env` (via `-include .env` in the Makefile) so Npgsql gets the password required by SCRAM-SHA-256 authentication. If you launch with `dotnet run` or Docker instead of Make, pass those variables explicitly (see the `docker run` example below).
+3. Check the environment and the two source objects before starting the API:
+
+```bash
+make env-check
+PGPASSWORD="<PG_PASSWORD>" psql -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DBNAME" \
+  -c "SELECT count(*) FROM marts.mart_truck_cost_monthly;" \
+  -c "SELECT count(*) FROM audit.v_batch_summary;"
+```
+
+4. Start and verify the API:
+
+```bash
+make api-run
+curl -i http://localhost:8080/health
+curl -i http://localhost:8080/marts/truck-cost-monthly?page=1\&pageSize=2
+curl -i http://localhost:8080/pipeline/runs?page=1\&pageSize=2
+```
+
+`GET /` redirects (302) to `/swagger` in Development. `/health` returns `200 {"status":"healthy"}` when the warehouse is reachable and `503 {"status":"unhealthy"}` otherwise. Any warehouse error is logged with its full exception on the server, while HTTP responses stay free of internal details.
 
 The `Fleet.DataPipeline.Client` NuGet library (`client/`, version `0.1.0`) wraps the three endpoints with typed responses and `decimal` money. Build, test and run locally:
 
