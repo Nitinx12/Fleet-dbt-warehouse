@@ -94,6 +94,8 @@ make stream-test
 make stream-test-integration
 ```
 
-Unit tests require no broker. Integration tests use the local Kafka profile and a
+Unit tests require no broker. The Spark tests use Java 21, matching the stream
+image. Set `JAVA_HOME` to the Java installation directory or put `java` on `PATH`.
+Integration tests use the local Kafka profile and a
 throwaway `fleet_it_*` database; they are skipped unless
 `RUN_STREAM_INTEGRATION=1` and the stack is already running.
