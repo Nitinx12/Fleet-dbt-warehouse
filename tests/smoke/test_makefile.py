@@ -52,6 +52,15 @@ def test_backfill_target_passes_table_and_dates_to_ingestion() -> None:
     )
 
 
+def test_stream_test_uses_docker_on_windows_without_java() -> None:
+    """Keep the complete unit selection on both the Windows fallback and host paths."""
+    dry_run = _make("--dry-run", "stream-test", "OS=Windows_NT")
+    assert "command -v java" in dry_run
+    assert "--target stream-tests" in dry_run
+    assert "--network none" in dry_run
+    assert dry_run.count("-m pytest kafka/tests/unit -m unit") == 2
+
+
 def test_local_stack_targets(tmp_path: Path) -> None:
     """Expose the local stack commands and build fixtures on isolated Postgres."""
     help_output = _make("help")

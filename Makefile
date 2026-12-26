@@ -350,8 +350,16 @@ stream-reset: check-version ## Drop checkpoints and truncate realtime; requires 
 	$(Q)$(call require_cmd,docker,Install Docker and Docker Compose.)
 	$(Q)CONFIRM="$(CONFIRM)" $(KAFKA_COMPOSE) run --rm stream-job python scripts/stream_admin.py reset
 
-stream-test: check-version ## Run Kafka-free streaming unit tests.
-	$(Q)PYTHONPATH=kafka "$(UV)" run --frozen --group kafka --group spark pytest kafka/tests/unit -m unit
+stream-test: check-version ## Run Kafka-free streaming unit tests, using Docker on Windows without Java.
+	$(Q)if [[ "$(MAKE_HOST)" == *Windows* || "$${OS:-}" == Windows_NT || "$${OSTYPE:-}" == msys* || "$${OSTYPE:-}" == cygwin* ]] \
+		&& ! command -v java >/dev/null 2>&1 \
+		&& { [ -z "$${JAVA_HOME:-}" ] || [ ! -x "$$JAVA_HOME/bin/java.exe" ]; }; then \
+		$(call require_cmd,docker,Install Docker to run the streaming suite on Windows without Java.); \
+		MSYS_NO_PATHCONV=1 docker build --file kafka/Dockerfile --target stream-tests --tag fleet-stream:unit .; \
+		MSYS_NO_PATHCONV=1 docker run --rm --network none --entrypoint /opt/venv/bin/python fleet-stream:unit -m pytest kafka/tests/unit -m unit; \
+	else \
+		PYTHONPATH=kafka "$(UV)" run --frozen --group kafka --group spark python -m pytest kafka/tests/unit -m unit; \
+	fi
 
 stream-test-integration: check-version ## Run streaming tests that need the local Kafka stack.
 	$(Q)PYTHONPATH=kafka "$(UV)" run --frozen --group kafka --group spark pytest kafka/tests/integration -m integration

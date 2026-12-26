@@ -272,6 +272,8 @@ flowchart TD
 
 Fixture loading is double-guarded: `FIXTURE_LOAD=1` and `PG_DBNAME` must be `fleet_dev` or `fleet_it_*`. CI sets `DBT_SCHEMA_PREFIX=ci_pr_<n>_`, so dbt layer schemas are prefixed and never collide with production.
 
+On Windows without Java, `make stream-test` builds the dedicated streaming test image and runs the complete unit suite in Docker with networking disabled. Start Docker before running that target. Windows installations with Java can use the same local `uv` command as CI.
+
 ### 5.2 `deploy.yml`
 
 | Job | Trigger | Environment | Key inputs | Command |

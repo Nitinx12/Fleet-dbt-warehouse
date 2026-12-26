@@ -26,6 +26,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - Silver protects driver licenses, birth dates and fuel cards before Gold joins drivers and events.
 - Airflow enables stale-batch recovery by default and starts the cleanup DAG unpaused on new installations.
 - `make backfill` lands one historical source date range without changing the daily watermark.
+- Windows uses the Java-enabled Docker image for `make stream-test` when Java is unavailable locally.
 - Reconcile distinct stream and Gold delivery IDs by scheduled UTC date. Keep
   status, cause, and stage evidence separate and report the recorded cutoff.
 - `make ask-eval` now honours `ASK_EVAL_ARGS` (for example `ASK_EVAL_ARGS="--max-calls 5"`, default 20): every provider attempt including retries and fallback models spends one call, the run stops at the first 429 instead of retrying or falling back, a spent budget stops the run with `MODEL_CALL_BUDGET`, and a failed check prints the model SQL plus expected versus actual columns; credentials are never logged.
