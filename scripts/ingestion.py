@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from pymongo import ReadPreference
 from pymongo.errors import PyMongoError
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -93,6 +96,10 @@ class Stats:
     source_rows: int
     bronze_rows: int
     watermark: str | None
+
+
+class DeleteSafetyError(ValueError):
+    """The evidence cannot safely authorize the pending deletes."""
 
 
 def _scalar(value: str) -> Any:
@@ -329,19 +336,23 @@ def _watermark(pg: Engine, spec: Source) -> str | None:
         ).scalar()
 
 
-def _advance_watermark(pg: Engine, spec: Source, batch_id: int, value: str) -> None:
-    """Move the watermark forward only after the bronze write succeeded."""
+def _advance_watermark(pg: Engine, spec: Source, batch_id: int, value: str) -> bool:
+    """Advance a checkpoint unless the source maximum fell after a deletion."""
     with pg.begin() as conn:
-        conn.execute(
+        advance = conn.execute(
             text(
-                "SELECT control.advance_watermark(:source_table_id, :batch_id, :value)"
+                "SELECT control.advance_watermark(:source_table_id, :batch_id, :value) "
+                "WHERE NOT control.watermark_is_regression("
+                ":watermark_type, control.get_watermark(:source_table_id), :value)"
             ),
             {
                 "source_table_id": spec.source_table_id,
                 "batch_id": batch_id,
                 "value": value,
+                "watermark_type": spec.watermark_type,
             },
         )
+        return advance.fetchone() is not None
 
 
 def _lower_as(lower: str, watermark_type: str | None) -> Any:
@@ -513,13 +524,19 @@ def _extract_mongo(
     return upper, _rows(collection.find(bounds, projection))
 
 
-def _chunks(rows: list[dict[str, Any]], size: int) -> Any:
+def _chunks[Item](rows: list[Item], size: int) -> Iterator[list[Item]]:
     """Yield insert-sized slices so one statement never carries a whole table."""
     for index in range(0, len(rows), size):
         yield rows[index : index + size]
 
 
-def _write_bronze(pg: Engine, spec: Source, rows: list[dict[str, Any]]) -> int:
+def _write_bronze(
+    pg: Engine,
+    spec: Source,
+    rows: list[dict[str, Any]],
+    *,
+    replace_snapshot: bool = True,
+) -> int:
     """Apply changed rows and preserve full-snapshot membership atomically."""
     if spec.load_type == "FULL" and not rows:
         # an empty extract is a failed read, not a delete
@@ -542,7 +559,7 @@ def _write_bronze(pg: Engine, spec: Source, rows: list[dict[str, Any]]) -> int:
     else:
         conflict += " DO NOTHING"
     with pg.begin() as conn:
-        if spec.load_type == "FULL":
+        if spec.load_type == "FULL" and replace_snapshot:
             conn.execute(
                 text(
                     f"CREATE TEMP TABLE fleet_full_input (LIKE {target} INCLUDING DEFAULTS "
@@ -574,6 +591,186 @@ def _write_bronze(pg: Engine, spec: Source, rows: list[dict[str, Any]]) -> int:
     return len(rows)
 
 
+def _key_membership(columns: Sequence[str]) -> str:
+    """Build a bound key predicate for single or composite contract keys."""
+    return f"({', '.join(columns)}) IN :keys"
+
+
+def _key_values(keys: Sequence[tuple[Any, ...]], columns: Sequence[str]) -> list[Any]:
+    """Bind scalar single-column keys and row values for composite keys."""
+    return [key[0] for key in keys] if len(columns) == 1 else list(keys)
+
+
+def _missing_keys(
+    spec: Source,
+    landed: set[tuple[Any, ...]],
+    source: Sequence[tuple[Any, ...]],
+    count: int,
+) -> set[tuple[Any, ...]]:
+    """Require a complete, nonempty scan before treating absent keys as candidates."""
+    if len(source) != count or any(None in key for key in source):
+        raise DeleteSafetyError(f"{spec.target}: incomplete source key scan")
+    if not source:
+        return set()
+    return landed.difference(source)
+
+
+def _confirmed_missing_keys(
+    mysql: Engine, mongo: Any, spec: Source, landed: set[tuple[Any, ...]]
+) -> set[tuple[Any, ...]]:
+    """Compare all source keys and corroborate absences independently of the cursor."""
+    if spec.system == "mysql":
+        source = f"`{spec.schema}`.`{spec.table}`"
+        columns = [f"`{column}`" for column in spec.pk]
+        with (
+            mysql.connect().execution_options(
+                isolation_level="REPEATABLE READ"
+            ) as conn,
+            conn.begin(),
+        ):
+            count = conn.execute(text(f"SELECT COUNT(*) FROM {source}")).scalar_one()
+            keys = conn.execute(text(f"SELECT {', '.join(columns)} FROM {source}"))
+            missing = _missing_keys(spec, landed, [tuple(key) for key in keys], count)
+            lookup = text(
+                f"SELECT 1 FROM {source} WHERE {_key_membership(columns)} LIMIT 1"
+            ).bindparams(bindparam("keys", expanding=True))
+            for chunk in _chunks(list(missing), CHUNK_SIZE):
+                if conn.execute(lookup, {"keys": _key_values(chunk, columns)}).first():
+                    raise DeleteSafetyError(
+                        f"{spec.target}: contradictory source key scan"
+                    )
+        return missing
+
+    collection = mongo.client[spec.schema][spec.table].with_options(
+        read_preference=ReadPreference.PRIMARY
+    )
+    projection = dict.fromkeys(spec.pk, 1)
+    if "_id" not in spec.pk:
+        projection["_id"] = 0
+    count = collection.count_documents({})
+    with collection.find({}, projection) as docs:
+        source_keys = [tuple(doc.get(column) for column in spec.pk) for doc in docs]
+    missing = _missing_keys(spec, landed, source_keys, count)
+    if collection.count_documents({}) != count:
+        raise DeleteSafetyError(f"{spec.target}: source count changed during key scan")
+    for chunk in _chunks(list(missing), CHUNK_SIZE):
+        if len(spec.pk) == 1:
+            predicate = {spec.pk[0]: {"$in": _key_values(chunk, spec.pk)}}
+        else:
+            predicate = {"$or": [dict(zip(spec.pk, key, strict=True)) for key in chunk]}
+        if collection.find_one(predicate, projection) is not None:
+            raise DeleteSafetyError(f"{spec.target}: contradictory source key scan")
+    return missing
+
+
+def _apply_source_deletions(
+    pg: Engine, batch_id: int, candidates: Sequence[tuple[Source, set[tuple[Any, ...]]]]
+) -> int:
+    """Apply all confirmed deletes and append key-only evidence atomically."""
+    try:
+        limit = Decimal(os.environ.get("INGEST_MAX_DELETE_PCT", "5"))
+    except InvalidOperation as error:
+        raise ValueError("INGEST_MAX_DELETE_PCT must be between 0 and 100") from error
+    if not limit.is_finite() or not 0 <= limit <= 100:
+        raise ValueError("INGEST_MAX_DELETE_PCT must be between 0 and 100")
+    removed = 0
+    with pg.begin() as conn:
+        conn.execute(
+            text(
+                "SELECT pg_advisory_xact_lock(hashtextextended('fleet_source_deletions', 0))"
+            )
+        )
+        plans = []
+        for spec, keys in sorted(candidates, key=lambda item: item[0].target):
+            if not keys:
+                continue
+            target = f"bronze.{spec.target}"
+            conn.execute(text(f"LOCK TABLE {target} IN SHARE ROW EXCLUSIVE MODE"))
+            before = conn.execute(text(f"SELECT COUNT(*) FROM {target}")).scalar_one()
+            predicate = _key_membership(spec.pk)
+            count = text(f"SELECT COUNT(*) FROM {target} WHERE {predicate}").bindparams(
+                bindparam("keys", expanding=True)
+            )
+            key_batches = [
+                _key_values(chunk, spec.pk) for chunk in _chunks(list(keys), CHUNK_SIZE)
+            ]
+            pending = sum(
+                conn.execute(count, {"keys": batch}).scalar_one()
+                for batch in key_batches
+            )
+            if pending * 100 > limit * before:
+                raise DeleteSafetyError(
+                    f"{spec.target}: delete limit exceeded ({pending}/{before})"
+                )
+            plans.append((spec, key_batches))
+
+        for spec, key_batches in plans:
+            target = f"bronze.{spec.target}"
+            delete = text(
+                f"WITH removed AS (DELETE FROM {target} "
+                f"WHERE {_key_membership(spec.pk)} RETURNING {', '.join(spec.pk)}) "
+                "INSERT INTO audit.source_key_deletions (batch_id, landing_table, business_key) "
+                "SELECT :batch_id, :table, to_jsonb(removed) FROM removed"
+            ).bindparams(bindparam("keys", expanding=True))
+            for keys in key_batches:
+                removed += conn.execute(
+                    delete,
+                    {
+                        "batch_id": batch_id,
+                        "table": spec.target,
+                        "keys": keys,
+                    },
+                ).rowcount
+    return removed
+
+
+def _finalize_source_deletions(
+    pg: Engine, mysql: Engine, mongo: Any, sources: Sequence[Source], batch_id: int
+) -> int:
+    """Reconcile keys only after all selected source extracts succeeded."""
+    candidates = []
+    with pg.connect() as conn:
+        tasks = conn.execute(
+            text(
+                "SELECT DISTINCT ON (task_id) task_id, status, rows_processed "
+                "FROM audit.task_run_log WHERE batch_id = :batch_id "
+                "ORDER BY task_id, task_log_id DESC"
+            ),
+            {"batch_id": batch_id},
+        )
+        extracted = {
+            task: rows for task, status, rows in tasks if status == "SUCCEEDED"
+        }
+        for spec in sources:
+            task = f"ingest_{spec.target}"
+            if task not in extracted:
+                raise DeleteSafetyError(
+                    f"{spec.target}: successful extract required before deletion"
+                )
+            if not extracted[task] and spec.load_type == "FULL":
+                continue
+            rows = conn.execute(
+                text(f"SELECT {', '.join(spec.pk)} FROM bronze.{spec.target}")
+            )
+            landed = {tuple(row) for row in rows}
+            candidates.append(
+                (spec, _confirmed_missing_keys(mysql, mongo, spec, landed))
+            )
+    removed = _apply_source_deletions(pg, batch_id, candidates)
+    log.info("batch %s removed %s confirmed source keys", batch_id, removed)
+    for spec in sources:
+        _log_recon(
+            pg,
+            mysql,
+            mongo,
+            batch_id,
+            spec,
+            extracted[f"ingest_{spec.target}"],
+            _watermark(pg, spec),
+        )
+    return removed
+
+
 def _count_bronze(pg: Engine, spec: Source) -> int:
     """Rows currently in the bronze table."""
     with pg.connect() as conn:
@@ -600,8 +797,6 @@ def _log_recon(
     mongo: Any,
     batch_id: int,
     spec: Source,
-    source_rows: int,
-    bronze_rows: int,
     extracted: int,
     watermark: str | None,
 ) -> None:
@@ -641,12 +836,7 @@ def _log_recon(
         )
         return
 
-    if source_rows != bronze_rows:
-        comparison["status"] = "MISMATCH"
-    comparison["message"] += (
-        f", extracted={extracted}, watermark={watermark or '-'}, "
-        f"ingestion_counts={source_rows}/{bronze_rows}"
-    )
+    comparison["message"] += f", extracted={extracted}, watermark={watermark or '-'}"
     audit.log_reconciliation(
         batch_id,
         [
@@ -686,27 +876,23 @@ def _ingest_one(
             types = {column: "text" for column in spec.columns}
             source_rows = int(mongo.client[spec.schema][spec.table].count_documents({}))
 
+        if spec.load_type == "FULL" and len(rows) != source_rows:
+            raise DeleteSafetyError(f"{spec.target}: incomplete full extract")
         _ensure_bronze(pg, spec, types)
-        extracted = _write_bronze(pg, spec, rows)
+        if not source_rows and _count_bronze(pg, spec):
+            raise DeleteSafetyError(
+                f"{spec.target}: source is empty with existing landed rows"
+            )
+        extracted = _write_bronze(pg, spec, rows, replace_snapshot=False)
         del rows
 
-        watermark = None
+        watermark = lower
         if spec.load_type == "INCREMENTAL" and upper is not None:
-            watermark = _watermark_text(upper)
-            _advance_watermark(pg, spec, batch_id, watermark)
+            candidate = _watermark_text(upper)
+            if _advance_watermark(pg, spec, batch_id, candidate):
+                watermark = candidate
 
         bronze_rows = _count_bronze(pg, spec)
-        _log_recon(
-            pg,
-            mysql,
-            mongo,
-            batch_id,
-            spec,
-            source_rows,
-            bronze_rows,
-            extracted,
-            watermark,
-        )
         task.rows_processed = extracted
 
     return Stats(
@@ -794,6 +980,7 @@ def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--source", choices=("mysql", "mongo"))
     parser.add_argument("--table")
     parser.add_argument("--batch-id", type=int)
+    parser.add_argument("--finalize-deletes", action="store_true")
     parser.add_argument("--airflow-dag-id", default=DAG_ID)
     parser.add_argument("--airflow-run-id")
     args = parser.parse_args(argv)
@@ -801,6 +988,8 @@ def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--table requires --source")
     if args.batch_id is not None and args.batch_id <= 0:
         parser.error("--batch-id must be positive")
+    if args.finalize_deletes and (args.batch_id is None or args.source):
+        parser.error("--finalize-deletes requires --batch-id without a source filter")
     return args
 
 
@@ -864,20 +1053,33 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     stats: list[Stats] = []
     try:
-        for spec in sources:
-            stats.append(
-                _ingest_one(
-                    pg, mysql, mongo, spec, batch_id, run_id, args.airflow_dag_id
+        if not args.finalize_deletes:
+            for spec in sources:
+                stats.append(
+                    _ingest_one(
+                        pg, mysql, mongo, spec, batch_id, run_id, args.airflow_dag_id
+                    )
                 )
-            )
+        if owns_batch or args.finalize_deletes:
+            removed = _finalize_source_deletions(pg, mysql, mongo, sources, batch_id)
+            if removed and stats:
+                stats = [
+                    replace(result, bronze_rows=_count_bronze(pg, spec))
+                    for result, spec in zip(stats, sources, strict=True)
+                ]
         if owns_batch:
             _finish_batch(pg, batch_id, "SUCCEEDED")
-        _report(pg, batch_id, stats)
+        if stats:
+            _report(pg, batch_id, stats)
         log.info("batch %s SUCCEEDED", batch_id)
         return 0
     except (OSError, PyMongoError, SQLAlchemyError, TypeError, ValueError) as error:
-        message = audit.error_summary(error, "ingestion")
-        log.error("ingestion failed (%s)", type(error).__name__)
+        message = (
+            str(error)
+            if isinstance(error, DeleteSafetyError)
+            else audit.error_summary(error, "ingestion")
+        )
+        log.error("%s", message)
         audit.log_error(
             component="INGESTION",
             layer="bronze",

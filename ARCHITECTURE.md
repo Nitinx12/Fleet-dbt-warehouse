@@ -160,8 +160,9 @@ flowchart TD
 | Aspect | Behavior |
 |---|---|
 | Extraction | MySQL and Mongo include both endpoints from the saved watermark minus the contract lookback through the captured maximum cursor. Mongo projects the contract columns and applies string bounds. |
-| FULL load | Stage the full extract, remove absent keys and upsert changed rows in one bronze transaction. An empty extract is ignored, so a failed read cannot clear bronze. |
+| FULL load | Upsert changed rows after validating the extract count. Batch-wide key reconciliation handles deletes after ingestion, using a separate complete source scan. |
 | INCREMENTAL load | Upsert by contract primary key. A null-safe comparison of non-key columns guards each update. |
+| Hard deletes | MySQL and MongoDB key reconciliation confirms absences outside the cursor window. Empty extracts cannot authorize deletes. If any table would lose more than `INGEST_MAX_DELETE_PCT` of its landed rows, the batch fails and no deletes commit. Otherwise bronze deletes and the corresponding append-only audit keys commit together. |
 | Watermark | Ingestion advances the checkpoint after the bronze transaction commits and before the reconciliation scan. The control function rejects regressions. |
 | Bronze idempotency | Replaying identical inputs preserves each row's values and `_ingested_at`. |
 | Batch | Airflow supplies dag id/run id; standalone scripts open their own `fleet_daily` batch. Only one `RUNNING` batch per pipeline is allowed. |
@@ -226,6 +227,8 @@ Macros and variables:
 | `gold_date_start` / `gold_date_end` | `2015-01-01` / `2035-12-31` | `dim_date` range. |
 
 Fact/mart reprocessing is deliberately wider than a single run: a late bronze arrival or a changed silver row is re-keyed and propagated forward through `silver_loaded_at` → `gold_loaded_at` → `source_gold_loaded_at` → `mart_loaded_at`.
+
+After a new bronze deletion, incremental silver, fact and mart models reconcile their full result sets and remove keys that no longer exist. Silver clears references to confirmed deleted parents that are absent from bronze. Existing relationship tests still reject unexplained references. Gold uses the Unknown dimension member when a surviving event can no longer resolve its dimension key.
 
 ### 5.4 Mart publication
 

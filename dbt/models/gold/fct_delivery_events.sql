@@ -1,6 +1,7 @@
+-- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_deletes',
     unique_key           = 'event_key',
     on_schema_change     = 'fail',
     indexes              = [
@@ -58,10 +59,10 @@ SELECT
     trip_id,                                                        -- degenerate dimensions (no FK to other facts)
     resolved_load_id                                                AS load_id,
 
-    {{ gold_key('facility_id') }}                                   AS facility_key,
-    {{ gold_key('trip_driver_id') }}                                AS driver_key,
-    {{ gold_key('trip_truck_id') }}                                 AS truck_key,
-    {{ gold_key('load_customer_id') }}                              AS customer_key,
+    {{ gold_dimension_key('event.facility_id', 'dim_facilities', 'facility_key') }}                                   AS facility_key,
+    {{ gold_dimension_key('event.trip_driver_id', 'dim_drivers', 'driver_key') }}                                AS driver_key,
+    {{ gold_dimension_key('event.trip_truck_id', 'dim_equipment', 'equipment_key', 'Truck') }}                                 AS truck_key,
+    {{ gold_dimension_key('event.load_customer_id', 'dim_customers', 'customer_key') }}                              AS customer_key,
     {{ gold_date_key('scheduled_datetime') }}                       AS scheduled_date_key,
     {{ gold_date_key('actual_datetime') }}                          AS actual_date_key,
 
@@ -79,4 +80,4 @@ SELECT
 
     source_loaded_at                                                AS silver_loaded_at,
     {{ gold_build_timestamp() }}                                    AS gold_loaded_at
-FROM events
+FROM events AS event

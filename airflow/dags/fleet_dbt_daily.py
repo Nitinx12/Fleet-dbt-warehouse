@@ -32,6 +32,7 @@ from helpers.scripts.commads import (
     build_ingest_command,
     build_publish_command,
     build_stream_reconcile_command,
+    finalize_ingestion_argv,
     run_command,
 )
 from helpers.scripts.dbt_assets import load_asset_keys
@@ -138,13 +139,17 @@ def ingest_table(source: str, table: str, batch_id: int) -> None:
 @task(
     task_id="ingest_done",
     retries=0,
-    execution_timeout=timedelta(minutes=5),
+    execution_timeout=INGESTION_TIMEOUT,
     on_failure_callback=on_task_failure,
 )
 def ingest_done(batch_id: int) -> None:
-    """Require a successful audit record for every contract source table."""
-    batch_id, _, _, _ = _active_batch(batch_id)
+    """Apply confirmed deletes after every source task succeeds."""
+    batch_id, dag_id, run_id, _ = _active_batch(batch_id)
     assert_ingestion_complete(batch_id, set(INGEST_AUDIT_TASKS))
+    run_command(
+        finalize_ingestion_argv(batch_id, dag_id, run_id),
+        int(INGESTION_TIMEOUT.total_seconds()),
+    )
 
 
 @task(retries=0, execution_timeout=DBT_TIMEOUT, on_failure_callback=on_task_failure)

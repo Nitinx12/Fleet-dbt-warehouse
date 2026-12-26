@@ -1,6 +1,7 @@
+-- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_deletes',
     unique_key           = 'fuel_purchase_id',
     on_schema_change     = 'fail',
     indexes              = [{'columns': ['fuel_purchase_id'], 'unique': true}],
@@ -80,9 +81,9 @@ validated AS (
 )
 SELECT
     fuel_purchase_id,
-    trip_id,
-    truck_id,
-    driver_id,
+    {{ preserve_active_reference('validated.trip_id', 'mysql__trips', 'trip_id') }} AS trip_id,
+    {{ preserve_active_reference('validated.truck_id', 'mysql__trucks', 'truck_id') }} AS truck_id,
+    {{ preserve_active_reference('validated.driver_id', 'mysql__drivers', 'driver_id') }} AS driver_id,
     purchase_date,
     location_city,
     location_state,

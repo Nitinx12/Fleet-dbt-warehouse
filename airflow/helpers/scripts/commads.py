@@ -60,6 +60,19 @@ def ingest_argv(
     ]
 
 
+def finalize_ingestion_argv(batch_id: int, dag_id: str, run_id: str) -> list[str]:
+    """Return the argv for the batch-wide delete guard and commit."""
+    return _base("ingestion.py") + [
+        "--finalize-deletes",
+        "--batch-id",
+        str(batch_id),
+        "--airflow-dag-id",
+        dag_id,
+        "--airflow-run-id",
+        run_id,
+    ]
+
+
 def dbt_argv(
     command: str,
     selectors: Sequence[str],

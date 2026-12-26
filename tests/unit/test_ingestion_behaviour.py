@@ -422,7 +422,7 @@ def test_counts_and_reconciliation_are_recorded(
         "log_reconciliation",
         lambda _batch, rows, **_kwargs: seen.extend(rows),
     )
-    ingestion._log_recon(pg, mysql, None, 4, _spec(), 10, 9, 8, "2026-01-02")
+    ingestion._log_recon(pg, mysql, None, 4, _spec(), 8, "2026-01-02")
     assert seen[0]["status"] == "MISMATCH"
     assert seen[0]["source_row_count"] == 10
     assert "extracted=8" in seen[0]["message"]
@@ -441,7 +441,7 @@ def test_mongo_content_scan_covers_keys_outside_the_extracted_window(
     monkeypatch.setattr(
         ingestion.audit, "log_reconciliation", lambda _, rows, **kw: seen.extend(rows)
     )
-    ingestion._log_recon(pg, None, mongo, 4, spec, 1, 1, 0, "2026-01-02")
+    ingestion._log_recon(pg, None, mongo, 4, spec, 0, "2026-01-02")
     assert collection.find_calls == [
         ({}, {"id": 1, "updated_at": 1, "amount": 1, "_id": 0})
     ]
@@ -465,13 +465,12 @@ def test_ingest_one_runs_extract_write_and_audit(
     monkeypatch.setattr(
         ingestion,
         "_write_bronze",
-        lambda *_a: seen.append("write") or 1,
+        lambda *_a, **_kw: seen.append("write") or 1,
     )
     monkeypatch.setattr(
-        ingestion, "_advance_watermark", lambda *_a: seen.append("advance")
+        ingestion, "_advance_watermark", lambda *_a: seen.append("advance") or True
     )
     monkeypatch.setattr(ingestion, "_count_bronze", lambda *_a: 3)
-    monkeypatch.setattr(ingestion, "_log_recon", lambda *_a: seen.append("recon"))
 
     class Task:
         rows_processed: int | None = None
@@ -487,7 +486,7 @@ def test_ingest_one_runs_extract_write_and_audit(
 
     stats = ingestion._ingest_one(None, None, None, spec, 5, "run", "dag")
 
-    assert seen == ["ensure", "write", "advance", "recon"]
+    assert seen == ["ensure", "write", "advance"]
     assert task.rows_processed == 1
     assert stats == ingestion.Stats(
         "mysql__loads", "INCREMENTAL", 1, 3, 3, "2026-01-02 00:00:00"
@@ -619,12 +618,15 @@ def test_main_completes_a_owned_batch(
             calls.append("ingest") or ingestion.Stats("t", "FULL", 1, 1, 1, None)
         ),
     )
+    monkeypatch.setattr(
+        ingestion, "_finalize_source_deletions", lambda *_a: calls.append("delete")
+    )
     monkeypatch.setattr(ingestion, "_finish_batch", lambda *_a: calls.append("finish"))
     monkeypatch.setattr(ingestion, "_report", lambda *_a: calls.append("report"))
 
     assert ingestion.main([]) == 0
 
-    assert calls == ["ingest", "finish", "report"]
+    assert calls == ["ingest", "delete", "finish", "report"]
     assert mongo.closed and pg.disposed and mysql.disposed
 
 

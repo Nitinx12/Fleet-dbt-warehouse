@@ -12,7 +12,8 @@
 #}
 
 {% macro mart_watermark(column='source_gold_loaded_at') -%}
-    (SELECT COALESCE(MAX({{ column }}), '1900-01-01'::TIMESTAMPTZ) FROM {{ this }})
+    (case when {{ source_deletion_pending() }} then '-infinity'::timestamptz
+        else (select coalesce(max({{ column }}), '1900-01-01'::timestamptz) from {{ this }}) end)
 {%- endmacro %}
 
 

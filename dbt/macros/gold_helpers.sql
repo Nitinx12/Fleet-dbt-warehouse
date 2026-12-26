@@ -15,6 +15,16 @@
 {%- endmacro %}
 
 
+{% macro gold_dimension_key(column, dimension, key, equipment_type=none) -%}
+    coalesce((
+        select dim.{{ key }}
+        from {{ ref(dimension) }} as dim
+        where dim.{{ key }} = {{ gold_key(column) }}
+        {% if equipment_type %}and dim.equipment_type = '{{ equipment_type }}'{% endif %}
+    ), {{ gold_unknown_key() }})
+{%- endmacro %}
+
+
 {% macro gold_build_timestamp() -%}
     CURRENT_TIMESTAMP
 {%- endmacro %}
@@ -60,8 +70,11 @@
    use delete+insert, and it protects against silver models that commit out of order. #}
 {% macro gold_watermark() -%}
     (
-        SELECT COALESCE(MAX(silver_loaded_at), '1900-01-01'::TIMESTAMPTZ)
-               - INTERVAL '{{ var("gold_lookback_hours", 3) }} hours'
-        FROM {{ this }}
+        case when {{ source_deletion_pending() }} then '-infinity'::timestamptz
+        else (
+            select coalesce(max(silver_loaded_at), '1900-01-01'::timestamptz)
+                - interval '{{ var("gold_lookback_hours", 3) }} hours'
+            from {{ this }}
+        ) end
     )
 {%- endmacro %}

@@ -997,6 +997,9 @@ unit_tests:
       macros:
         is_incremental: false
     given:
+      - input: source('ingestion_audit', 'v_latest_source_deletion')
+        format: sql
+        rows: select null::timestamptz as deleted_at
       - input: source('bronze', 'mongo__delivery_events')
         rows:
           - event_id: UTC-EARLIER

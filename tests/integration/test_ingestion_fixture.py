@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from uuid import uuid4
 
@@ -167,3 +168,64 @@ def test_empty_full_extract_keeps_bronze(postgres_engine: Engine) -> None:
             text(f"SELECT other_id FROM bronze.{spec.target}")
         ).scalar_one()
     assert value == "value"
+
+
+def test_confirmed_source_deletes_are_audited_and_guarded_as_one_batch(
+    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reject all pending deletes when any source crosses the table limit."""
+    pg = postgres_engine
+    mysql = _source("hard_delete_mysql")
+    mongo = replace(_source("hard_delete_mongo", load_type="FULL"), system="mongo")
+    keys = {(str(index),) for index in range(20)}
+    for spec in (mysql, mongo):
+        ingestion._ensure_bronze(pg, spec, dict.fromkeys(spec.columns, "text"))
+        ingestion._write_bronze(
+            pg, spec, [{"contract_id": key, "other_id": None} for (key,) in keys]
+        )
+
+    ingestion._ensure_registry(pg, [])
+    batch = ingestion._start_batch(pg, "confirmed_source_deletes")
+    removed = {("0",)}
+    monkeypatch.delenv("INGEST_MAX_DELETE_PCT", raising=False)
+    try:
+        with pytest.raises(ValueError, match="hard_delete_mongo.*delete limit"):
+            ingestion._apply_source_deletions(
+                pg, batch, [(mysql, removed), (mongo, removed | {("1",)})]
+            )
+        assert all(ingestion._count_bronze(pg, spec) == 20 for spec in (mysql, mongo))
+        with pg.connect() as connection:
+            assert (
+                connection.execute(
+                    text(
+                        "select count(*) from audit.source_key_deletions where batch_id = :id"
+                    ),
+                    {"id": batch},
+                ).scalar_one()
+                == 0
+            )
+
+        assert ingestion._apply_source_deletions(pg, batch, [(mysql, removed)]) == 1
+        monkeypatch.setenv("INGEST_MAX_DELETE_PCT", "10")
+        deletions = [(mysql, removed), (mongo, removed | {("1",)})]
+        assert ingestion._apply_source_deletions(pg, batch, deletions) == 2
+        assert ingestion._apply_source_deletions(pg, batch, deletions) == 0
+        with pg.connect() as connection:
+            observed = connection.execute(
+                text(
+                    "select landing_table, business_key from audit.source_key_deletions "
+                    "where batch_id = :id order by landing_table, business_key"
+                ),
+                {"id": batch},
+            ).all()
+        assert observed == [
+            (mongo.target, {"contract_id": "0"}),
+            (mongo.target, {"contract_id": "1"}),
+            (mysql.target, {"contract_id": "0"}),
+        ]
+        assert [ingestion._count_bronze(pg, spec) for spec in (mysql, mongo)] == [
+            19,
+            18,
+        ]
+    finally:
+        ingestion._finish_batch(pg, batch, "FAILED")

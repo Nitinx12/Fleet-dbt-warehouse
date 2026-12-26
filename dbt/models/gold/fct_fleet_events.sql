@@ -1,6 +1,7 @@
+-- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_deletes',
     unique_key           = 'event_key',
     on_schema_change     = 'fail',
     indexes              = [
@@ -69,7 +70,7 @@ WITH events AS (
         silver_loaded_at
     FROM {{ ref('fuel_purchases') }}
     {% if is_incremental() %}
-    WHERE silver_loaded_at > (
+    WHERE {{ source_deletion_pending() }} OR silver_loaded_at > (
         SELECT COALESCE(MAX(silver_loaded_at), '1900-01-01'::TIMESTAMPTZ)
         FROM {{ this }} WHERE event_category = 'Fuel'
     )
@@ -110,7 +111,7 @@ WITH events AS (
         silver_loaded_at
     FROM {{ ref('maintenance_records') }}
     {% if is_incremental() %}
-    WHERE silver_loaded_at > (
+    WHERE {{ source_deletion_pending() }} OR silver_loaded_at > (
         SELECT COALESCE(MAX(silver_loaded_at), '1900-01-01'::TIMESTAMPTZ)
         FROM {{ this }} WHERE event_category = 'Maintenance'
     )
@@ -151,7 +152,7 @@ WITH events AS (
         silver_loaded_at
     FROM {{ ref('safety_incidents') }}
     {% if is_incremental() %}
-    WHERE silver_loaded_at > (
+    WHERE {{ source_deletion_pending() }} OR silver_loaded_at > (
         SELECT COALESCE(MAX(silver_loaded_at), '1900-01-01'::TIMESTAMPTZ)
         FROM {{ this }} WHERE event_category = 'Safety'
     )
@@ -172,8 +173,8 @@ SELECT
     source_record_id,
     trip_id,                                                        -- degenerate dimension
 
-    {{ gold_key('truck_id') }}                                      AS truck_key,
-    {{ gold_key('driver_id') }}                                     AS driver_key,
+    {{ gold_dimension_key('event.truck_id', 'dim_equipment', 'equipment_key', 'Truck') }}                                      AS truck_key,
+    {{ gold_dimension_key('event.driver_id', 'dim_drivers', 'driver_key') }}                                     AS driver_key,
     {{ gold_date_key('event_datetime') }}                           AS event_date_key,
 
     COALESCE(event_type, 'Unknown')                                 AS event_type,
@@ -205,4 +206,4 @@ SELECT
 
     silver_loaded_at,
     {{ gold_build_timestamp() }}                                    AS gold_loaded_at
-FROM keyed
+FROM keyed AS event
