@@ -7,7 +7,7 @@ namespace Fleet.DataPipeline.Api.Configuration;
 
 public sealed partial class DatabaseOptions
 {
-    public const string DefaultMartsSchema = "ci__marts";
+    public const string DefaultMartsSchema = "marts";
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.CultureInvariant)]
     private static partial Regex SchemaNamePattern();
@@ -48,7 +48,7 @@ public sealed partial class DatabaseOptions
             Host = configuration["PG_HOST"] ?? "localhost",
             Port = ushort.TryParse(configuration["PG_PORT"], out var port) ? port : (ushort)5432,
             Username = configuration["PG_USER"] ?? "postgres",
-            Database = configuration["PG_DBNAME"] ?? "fleet_dev",
+            Database = configuration["PG_DBNAME"] ?? "fleet_warehouse",
             Timeout = 5,
             CommandTimeout = 15,
         };

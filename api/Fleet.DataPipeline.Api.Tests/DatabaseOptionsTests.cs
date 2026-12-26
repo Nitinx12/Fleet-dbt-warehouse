@@ -60,9 +60,22 @@ public sealed class DatabaseOptionsTests
     }
 
     [Fact]
-    public void EmptyMartsSchemaFallsBackToFixtureDefault()
+    public void EmptyMartsSchemaFallsBackToWarehouseDefault()
     {
         var options = new DatabaseOptions(Config(new() { ["FLEET_MARTS_SCHEMA"] = "  " }));
-        Assert.Equal(DatabaseOptions.DefaultMartsSchema, options.MartsSchema);
+        Assert.Equal("marts", options.MartsSchema);
+    }
+
+    [Fact]
+    public void UsesWarehouseDefaultsWhenPgEnvironmentIsAbsent()
+    {
+        var options = new DatabaseOptions(Config(new Dictionary<string, string?>()));
+        var builder = new NpgsqlConnectionStringBuilder(options.ConnectionString);
+
+        Assert.Equal("localhost", builder.Host);
+        Assert.Equal((ushort)5432, builder.Port);
+        Assert.Equal("postgres", builder.Username);
+        Assert.Equal("fleet_warehouse", builder.Database);
+        Assert.Equal("marts", options.MartsSchema);
     }
 }

@@ -31,6 +31,8 @@ DB_NAME ?= fleet_warehouse
 PG_HOST ?= localhost
 PG_PORT ?= 5432
 PG_PASSWORD ?=
+FLEET_DB_CONNECTION ?=
+FLEET_MARTS_SCHEMA ?= marts
 DATABRICKS_HOST ?=
 DATABRICKS_TOKEN ?=
 PYTHON_VERSION_FILE ?= .python-version
@@ -38,6 +40,9 @@ VENV_MARKER ?= .venv/pyvenv.cfg
 VENV_STAMP ?= .venv/.installed
 
 -include .env
+
+# Export warehouse connection settings so child processes (the .NET API, dbt, psql) use .env values.
+export PG_HOST PG_PORT PG_USER PG_PASSWORD PG_DBNAME FLEET_DB_CONNECTION FLEET_MARTS_SCHEMA
 
 DBT_SELECT = $(if $(strip $(SELECT)),--select "$(SELECT)",)
 DBT_EXCLUDE = $(if $(strip $(EXCLUDE)),--exclude-resource-type "$(EXCLUDE)",)
