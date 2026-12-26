@@ -161,6 +161,110 @@ def test_same_watermark_date_reaches_sales_mart(sales_after_changes: dict) -> No
     assert sales_after_changes[20190515] == (2, Decimal(275))
 
 
+def test_silver_protects_driver_and_fuel_pii_before_gold_joins(
+    postgres_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Protect the materialized fields while keeping the downstream driver and cost joins."""
+    pg = postgres_engine
+    fixtures = [
+        load_fixtures._read_fixture(path)
+        for path in sorted(load_fixtures.SAMPLES_DIR.glob("*.sample.json"))
+    ]
+    load_fixtures._expand_fixtures(fixtures)
+    for fixture in fixtures:
+        load_fixtures._land_fixture(pg, fixture)
+    by_table = {fixture.spec.table: fixture for fixture in fixtures}
+    drivers = by_table["drivers"]
+    fuel = by_table["fuel_purchases"]
+    with pg.connect() as conn:
+        birthday, future = conn.execute(
+            text("select (current_date - interval '30 years')::date, current_date + 1")
+        ).one()
+    driver = dict(
+        drivers.rows[0],
+        driver_id="pii-demo",
+        license_number=" ab-123 ",
+        date_of_birth=birthday,
+    )
+    ingestion._write_bronze(
+        pg,
+        drivers.spec,
+        [
+            driver,
+            dict(
+                driver,
+                driver_id="pii-unknown",
+                date_of_birth=future,
+                license_number=" ",
+            ),
+        ],
+        replace_snapshot=False,
+    )
+    cards = {
+        "pii-long": " 12345678 ",
+        "pii-short": "1234",
+        "pii-blank": " ",
+        "pii-null": None,
+    }
+    sample = dict(fuel.rows[0], driver_id="pii-demo", total_cost=100)
+    ingestion._write_bronze(
+        pg,
+        fuel.spec,
+        [
+            dict(sample, fuel_purchase_id=key, fuel_card_number=card)
+            for key, card in cards.items()
+        ],
+    )
+    _project(tmp_path, monkeypatch, pg, "ci_pii")
+    monkeypatch.setenv("GOLD_PII_SALT", "fixture-only")
+    _run_models(tmp_path, "+mart_driver_scorecard_monthly")
+
+    with pg.connect() as conn:
+        assert (
+            conn.execute(
+                text(
+                    "select count(*) from information_schema.columns where table_schema = 'ci_pii_silver' "
+                    "and (table_name, column_name) in (('drivers','license_number'), ('drivers','date_of_birth'), "
+                    "('fuel_purchases','fuel_card_number'))"
+                )
+            ).scalar_one()
+            == 0
+        )
+        assert conn.execute(
+            text(
+                "select s.age_band, g.age_band, g.age_years, s.license_number_hash = g.license_number_hash, "
+                "s.license_number_hash = encode(sha256(convert_to('AB123fixture-only', 'UTF8')), 'hex') "
+                "from ci_pii_silver.drivers s join ci_pii_gold.dim_drivers g using (driver_id) "
+                "where driver_id = 'pii-demo'"
+            )
+        ).one() == ("25-34", "25-34", 30, True, True)
+        assert conn.execute(
+            text(
+                "select age_band, license_number_hash from ci_pii_silver.drivers where driver_id = 'pii-unknown'"
+            )
+        ).one() == ("Unknown", None)
+        observed = conn.execute(
+            text(
+                "select s.fuel_purchase_id, s.fuel_card_masked, g.fuel_card_masked "
+                "from ci_pii_silver.fuel_purchases s join ci_pii_gold.fct_fleet_events g "
+                "on s.fuel_purchase_id = g.source_record_id and g.event_category = 'Fuel' "
+                "join ci_pii_gold.dim_drivers d using (driver_key) where d.driver_id = 'pii-demo'"
+            )
+        )
+        assert {key: (s, g) for key, s, g in observed} == {
+            "pii-long": ("****5678", "****5678"),
+            "pii-short": ("****", "****"),
+            "pii-blank": (None, None),
+            "pii-null": (None, None),
+        }
+        assert conn.execute(
+            text(
+                "select sum(fuel_purchases_count), sum(fuel_cost) from ci_pii_marts.mart_driver_scorecard_monthly "
+                "where driver_id = 'pii-demo'"
+            )
+        ).one() == (len(cards), Decimal(100 * len(cards)))
+
+
 def test_multi_trip_equipment_marts_keep_each_trip_and_remove_old_groups(
     postgres_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

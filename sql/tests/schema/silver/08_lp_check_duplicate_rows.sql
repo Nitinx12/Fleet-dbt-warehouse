@@ -29,7 +29,7 @@ DECLARE
 
     -- Check 2: additional business keys (a table may have several)
     v_business_keys  CONSTANT JSONB  := '[
-        {"table": "drivers",              "columns": ["license_number"], "normalize": true},
+        {"table": "drivers",              "columns": ["license_number_hash"], "normalize": false},
         {"table": "trucks",               "columns": ["vin"],            "normalize": true},
         {"table": "trailers",             "columns": ["vin"],            "normalize": true},
         {"table": "trips",                "columns": ["load_id"]},

@@ -52,7 +52,7 @@ cleaned AS (
         gallons::NUMERIC(10, 4)                                  AS gallons,
         price_per_gallon::NUMERIC(10, 4)                         AS price_per_gallon,
         total_cost::NUMERIC(12, 2)                               AS total_cost,
-        {{ clean_string('fuel_card_number') }}                   AS fuel_card_number,
+        {{ gold_mask_tail(clean_string('fuel_card_number')) }}  AS fuel_card_masked,
         {{ clean_timestamp('loaded_at') }}                       AS loaded_at,
         _ingested_at
     FROM deduplicated
@@ -74,7 +74,7 @@ validated AS (
         CASE WHEN gallons          >= 0 THEN gallons          END    AS gallons,
         CASE WHEN price_per_gallon >= 0 THEN price_per_gallon END    AS price_per_gallon,
         CASE WHEN total_cost       >= 0 THEN total_cost       END    AS total_cost,
-        fuel_card_number,
+        fuel_card_masked,
         loaded_at,
         _ingested_at
     FROM cleaned
@@ -97,7 +97,7 @@ SELECT
         WHEN total_cost IS NULL OR gallons IS NULL OR price_per_gallon IS NULL THEN NULL
         ELSE ABS(total_cost - ROUND(gallons * price_per_gallon, 2)) <= 0.01
     END                                                             AS is_total_cost_consistent,
-    fuel_card_number,
+    fuel_card_masked,
     loaded_at,
     _ingested_at,
     CURRENT_TIMESTAMP                                               AS silver_loaded_at

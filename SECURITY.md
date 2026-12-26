@@ -38,10 +38,10 @@ Run `bash helpers/protect_env.sh --check`, `make env-check`, and `make contracts
 
 | Value | Required handling |
 |---|---|
-| `drivers.license_number` | Hashed; raw value does not reach marts. |
-| `drivers.date_of_birth` | Converted to an age attribute; not present in marts. |
+| `drivers.license_number` | Silver hashes the normalized license number. Gold uses the same hash. |
+| `drivers.date_of_birth` | Silver derives the age and age band from a validated birth date. |
 | `drivers.first_name`, `last_name` | Postgres only; the driver scorecard is excluded from publication. |
-| `fuel_purchases.fuel_card_number` | Masked to the last four digits. |
+| `fuel_purchases.fuel_card_number` | Silver masks the card. Gold uses that masked value. |
 | `safety_incidents.description` | Excluded from gold and published marts. |
 
 The publication allowlist contains five non-PII marts. Any new `serve: true` model carrying a PII-tagged column must be blocked from publication.

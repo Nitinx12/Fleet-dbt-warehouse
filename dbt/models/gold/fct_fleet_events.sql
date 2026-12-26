@@ -29,7 +29,7 @@
 -- Additive: gallons, event_cost, labour_hours, labour_cost, parts_cost, downtime_hours,
 --           vehicle/cargo damage, claim_amount. Non-additive: price_per_gallon (use
 --           SUM(event_cost) / SUM(gallons)), labour_cost_per_hour, odometer_reading.
--- PII: fuel_card_number is masked to its last 4 characters; the incident free-text description
+-- PII: the fuel card mask comes from Silver; the incident free-text description
 --      is intentionally excluded.
 --
 -- Incremental: each category has its own watermark, so one silver table loading later than
@@ -48,7 +48,7 @@ WITH events AS (
         NULL::TEXT                                  AS service_description,
         location_city,
         location_state,
-        fuel_card_number,
+        fuel_card_masked,
         gallons,
         price_per_gallon,
         NULL::NUMERIC                               AS odometer_reading,
@@ -89,7 +89,7 @@ WITH events AS (
         service_description,
         facility_location                           AS location_city,
         NULL::TEXT                                  AS location_state,
-        NULL::TEXT                                  AS fuel_card_number,
+        NULL::TEXT                                  AS fuel_card_masked,
         NULL::NUMERIC                               AS gallons,
         NULL::NUMERIC                               AS price_per_gallon,
         odometer_reading,
@@ -130,7 +130,7 @@ WITH events AS (
         NULL::TEXT                                  AS service_description,
         location_city,
         location_state,
-        NULL::TEXT                                  AS fuel_card_number,
+        NULL::TEXT                                  AS fuel_card_masked,
         NULL::NUMERIC                               AS gallons,
         NULL::NUMERIC                               AS price_per_gallon,
         NULL::NUMERIC                               AS odometer_reading,
@@ -182,7 +182,7 @@ SELECT
     service_description,
     location_city,
     location_state,
-    {{ gold_mask_tail('fuel_card_number') }}                        AS fuel_card_masked,
+    fuel_card_masked,
 
     gallons::NUMERIC(10, 4)                                         AS gallons,
     price_per_gallon::NUMERIC(10, 4)                                AS price_per_gallon,

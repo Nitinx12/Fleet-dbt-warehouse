@@ -48,7 +48,7 @@
     CASE
         WHEN {{ column }} IS NULL THEN NULL
         ELSE ENCODE(
-            SHA256(CONVERT_TO(CAST({{ column }} AS TEXT) || '{{ salt }}', 'UTF8')),
+            SHA256(CONVERT_TO(CAST({{ column }} AS TEXT) || '{{ salt | replace("'", "''") }}', 'UTF8')),
             'hex'
         )
     END

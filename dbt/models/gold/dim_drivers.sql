@@ -9,13 +9,6 @@
 
 -- SCD Type 1: one current row per driver, attributes overwritten, no history kept.
 --
--- PII handling:
---   * license_number  -> SHA-256 hash (license_number_hash), salted with GOLD_PII_SALT, joinable but unreadable
---   * date_of_birth   -> dropped; age_years / age_band are kept
---   * first/last name -> dropped; full_name is kept as the display name
---
--- age_years and tenure_years are recomputed here from the silver dates. Silver is incremental,
--- so its stored values only refresh when a row is re-ingested and would drift for unchanged rows.
 
 WITH drivers AS (
     SELECT
@@ -23,9 +16,10 @@ WITH drivers AS (
         full_name,
         hire_date,
         termination_date,
-        license_number,
+        license_number_hash,
         license_state,
-        date_of_birth,
+        age_years,
+        age_band,
         home_terminal,
         employment_status,
         is_active,
@@ -42,9 +36,10 @@ derived AS (
         full_name,
         hire_date,
         termination_date,
-        license_number,
+        license_number_hash,
         license_state,
-        date_of_birth,
+        age_years,
+        age_band,
         home_terminal,
         employment_status,
         is_active,
@@ -53,7 +48,6 @@ derived AS (
         years_experience,
         tenure_years,
         silver_loaded_at,
-        EXTRACT(YEAR FROM AGE(CURRENT_DATE, date_of_birth))::INT    AS age_years_current,
         -- a terminated driver with no valid termination date has unknown tenure
         CASE
             WHEN employment_status = 'Terminated' AND termination_date IS NULL THEN NULL
@@ -70,18 +64,10 @@ modelled AS (
         COALESCE(full_name, 'Unknown')                              AS full_name,
         hire_date,
         termination_date,
-        {{ gold_hash_pii('license_number') }}                       AS license_number_hash,
+        license_number_hash,
         license_state,
-        age_years_current                                           AS age_years,
-        CASE
-            WHEN age_years_current IS NULL THEN 'Unknown'
-            WHEN age_years_current < 25    THEN '18-24'
-            WHEN age_years_current < 35    THEN '25-34'
-            WHEN age_years_current < 45    THEN '35-44'
-            WHEN age_years_current < 55    THEN '45-54'
-            WHEN age_years_current < 65    THEN '55-64'
-            ELSE '65+'
-        END                                                         AS age_band,
+        age_years,
+        age_band,
         COALESCE(home_terminal, 'Unknown')                          AS home_terminal,
         COALESCE(employment_status, 'Unknown')                      AS employment_status,
         is_active,

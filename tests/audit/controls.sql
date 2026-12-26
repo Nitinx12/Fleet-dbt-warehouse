@@ -22,22 +22,36 @@ from audit.reconciliation_results
 group by status
 order by status;
 
-select count(*) filter (where s.license_number is not null) as silver_license_values,
-       count(*) filter (where s.date_of_birth is not null) as silver_birth_dates,
+select count(*) filter (where to_jsonb(s) ? 'license_number') as silver_rows_with_raw_license_column,
+       count(*) filter (where to_jsonb(s) ? 'date_of_birth') as silver_rows_with_birth_date_column,
+       count(*) filter (where to_jsonb(s)->>'license_number_hash' ~ '^[0-9a-f]{64}$') as silver_hashes,
        count(*) filter (where g.license_number_hash ~ '^[0-9a-f]{64}$') as gold_hashes,
-       count(*) filter (where g.license_number_hash = s.license_number) as raw_license_matches,
-       count(*) filter (where g.age_band is not null) as gold_age_bands
-from :"silver".drivers s join :"gold".dim_drivers g using (driver_id);
+       count(*) filter (where g.license_number_hash = nullif(regexp_replace(upper(trim(b.license_number)), '[^A-Z0-9]', '', 'g'), '')) as raw_license_matches,
+       count(*) filter (where g.license_number_hash is distinct from to_jsonb(s)->>'license_number_hash') as mismatched_hashes,
+       count(*) filter (where g.age_band is not null) as gold_age_bands,
+       count(*) filter (where g.age_band is distinct from to_jsonb(s)->>'age_band') as mismatched_age_bands
+from :"silver".drivers s
+join bronze.mysql__drivers b using (driver_id)
+left join :"gold".dim_drivers g using (driver_id);
 
-select count(*) filter (where s.fuel_card_number is not null) as silver_card_values,
+with source_cards as (
+    select fuel_purchase_id, nullif(trim(fuel_card_number), '') as card
+    from bronze.mysql__fuel_purchases
+), masks as (
+    select fuel_purchase_id, case
+        when length(card) <= 4 then repeat('*', length(card))
+        else repeat('*', length(card) - 4) || right(card, 4)
+    end as expected
+    from source_cards
+)
+select count(*) filter (where to_jsonb(s) ? 'fuel_card_number') as silver_rows_with_raw_card_column,
+       count(*) filter (where to_jsonb(s)->>'fuel_card_masked' is not null) as silver_masked_cards,
        count(*) filter (where g.fuel_card_masked is not null) as gold_masked_cards,
-       count(*) filter (where g.fuel_card_masked is distinct from
-           case when s.fuel_card_number = '' or s.fuel_card_number is null then null
-                when length(s.fuel_card_number) <= 4 then repeat('*', length(s.fuel_card_number))
-                else repeat('*', length(s.fuel_card_number) - 4) || right(s.fuel_card_number, 4) end
-       ) as incorrect_masks
+       count(*) filter (where to_jsonb(s)->>'fuel_card_masked' is distinct from m.expected) as incorrect_silver_masks,
+       count(*) filter (where g.fuel_card_masked is distinct from m.expected) as incorrect_gold_masks
 from :"silver".fuel_purchases s
-join :"gold".fct_fleet_events g on g.source_record_id = s.fuel_purchase_id and g.event_category = 'Fuel';
+join masks m using (fuel_purchase_id)
+left join :"gold".fct_fleet_events g on g.source_record_id = s.fuel_purchase_id and g.event_category = 'Fuel';
 
 select count(*) as safety_events,
        count(*) filter (where service_description is not null) as described_safety_events

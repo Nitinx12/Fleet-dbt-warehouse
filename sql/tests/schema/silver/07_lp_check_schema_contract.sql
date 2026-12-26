@@ -52,8 +52,8 @@ DECLARE
             "columns": {
                 "driver_id": "text", "first_name": "text", "last_name": "text",
                 "full_name": "text", "hire_date": "date", "termination_date": "date",
-                "license_number": "text", "license_state": "text",
-                "date_of_birth": "date", "age_years": "int", "home_terminal": "text",
+                "license_number_hash": "text", "license_state": "text",
+                "age_years": "int", "age_band": "text", "is_hire_date_consistent": "flag", "home_terminal": "text",
                 "employment_status": "text", "is_active": "flag",
                 "is_employment_consistent": "flag", "cdl_class": "text",
                 "years_experience": "num", "tenure_years": "num",
@@ -75,7 +75,7 @@ DECLARE
                 "location_city": "text", "location_state": "text",
                 "gallons": "num", "price_per_gallon": "num", "total_cost": "num",
                 "calculated_total_cost": "num", "is_total_cost_consistent": "flag",
-                "fuel_card_number": "text",
+                "fuel_card_masked": "text",
                 "loaded_at": "date", "_ingested_at": "date", "silver_loaded_at": "date"
             }
         },

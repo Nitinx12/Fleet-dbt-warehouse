@@ -22,7 +22,7 @@ The warehouse turns two operational source systems into governed, reusable BI ma
 | Every step is safe to run twice | Incremental upserts on business keys, dbt `delete+insert` with unique keys, watermark reprocessing windows, MERGE-based publishing, batch upserts. |
 | Dev and CI never touch production schemas | `ci` prefixes layer schemas with `DBT_SCHEMA_PREFIX`; fixture loading refuses databases outside `fleet_dev`/`fleet_it_*`; production needs `ENV=prod CONFIRM=yes`. |
 | Failures leave evidence | `control.batch` holds run state; `audit.*` holds append-only task, dbt, DQ, reconciliation and error records; `pg_notify('pipeline_failure', …)` fires on batch failure. |
-| Sensitive data stops at a layer | PII is retained only in `bronze`/selected `silver` models, hashed/masked or dropped in `gold`, and excluded from the Databricks publication allowlist. |
+| Sensitive data stops at a layer | Silver hashes licenses, bands birth dates and masks fuel cards. Gold uses those protected values. The Databricks publication allowlist excludes PII. |
 
 ---
 
@@ -503,10 +503,10 @@ flowchart LR
 
 | Value | Where it may exist | Required handling |
 |---|---|---|
-| `drivers.license_number` | bronze, silver, `dim_drivers` | Hashed with `gold_hash_pii()` into `license_number_hash`; raw value stops at gold. |
-| `drivers.date_of_birth` | bronze, silver, `dim_drivers` | Converted to `age_years`/`age_band`; never in a mart. |
+| `drivers.license_number` | Bronze | Hashed in silver with `gold_hash_pii()`. Gold uses the same hash. |
+| `drivers.date_of_birth` | Bronze | Silver derives `age_years` and `age_band` from the validated birth date. |
 | `drivers.first_name`, `last_name` | Postgres bronze/silver only | Dropped in gold except a controlled `full_name` display value; driver scorecard never leaves Postgres. |
-| `fuel_purchases.fuel_card_number` | bronze, silver | Masked to last four digits in `fct_fleet_events`; not published. |
+| `fuel_purchases.fuel_card_number` | Bronze | Silver masks the card and Gold reuses the mask. The published marts omit card values. |
 | `safety_incidents.description` | Postgres bronze/silver only | Excluded from gold and from every published mart. |
 
 - All credentials, tokens and the PII salt come from environment variables; `.env` is ignored and `.env.example` holds placeholders only.
