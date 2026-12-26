@@ -40,13 +40,13 @@ This is the operational README: setup, commands, task flow, and troubleshooting.
 | Main DAG id | `fleet_daily_load` |
 | Weekly DAG id | `fleet_report_weekly` (Monday 09:00 IST by default) |
 | Watchdog DAG id | `fleet_watchdog` (15-minute stream health probe) |
-| Cleanup DAG id | `fleet_batch_cleanup` (opt-in 15-minute stale-batch check) |
-| DAGs at creation | paused (`AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=true`) |
+| Cleanup DAG id | `fleet_batch_cleanup` (15-minute stale-batch check) |
+| DAGs at creation | Operational DAGs start paused. The cleanup DAG starts unpaused. |
 
 > `fleet_watchdog` is observational. It
 > writes `audit.stream_health`, alerts on lag/freshness breaches and never
-> opens or closes `control.batch`. `fleet_batch_cleanup` is opt-in and only
-> fails `RUNNING` batches older than six hours when enabled.
+> opens or closes `control.batch`. `fleet_batch_cleanup` fails `RUNNING`
+> batches older than the configured age. It is enabled by default with a six-hour limit.
 
 ---
 
@@ -78,7 +78,7 @@ Never commit `.env`. The image ships without credentials or secrets.
 | `MYSQL_POOL_SLOTS`, `MONGO_POOL_SLOTS` | Pool sizes created by `init.sh` (defaults `4` / `3`) |
 | `DBT_TARGET` | dbt target used by `dbt_stage` tasks (default `dev`) |
 | `FLEET_WEEKLY_REPORT_SCHEDULE` | Optional override of the weekly cron (default `0 9 * * 1`) |
-| `FLEET_STALE_CLEANUP_ENABLED` | Allow `fleet_batch_cleanup` to fail stale batches (default `false`) |
+| `FLEET_STALE_CLEANUP_ENABLED` | Allow `fleet_batch_cleanup` to fail stale batches (default `true`) |
 | `FLEET_STALE_BATCH_MAX_AGE_HOURS` | Maximum `RUNNING` batch age before cleanup (default `6`) |
 
 Generate a real Fernet key and put the value, unquoted, in `.env`:
@@ -137,7 +137,7 @@ airflow/
 │   └── dbt_asset_keys.json         # committed manifest-keyed dbt asset outlets
 ├── dags/
 │   ├── fleet_dbt_daily.py           # fleet_daily_load: ingest -> dbt -> publish
-│   ├── fleet_batch_cleanup.py      # opt-in stale-batch cleanup
+│   ├── fleet_batch_cleanup.py      # stale-batch cleanup
 │   ├── fleet_report_weekly.py      # previous completed week's fleet summary
 │   └── fleet_watchdog.py           # fleet_watchdog (stream health probe)
 ├── helpers/
@@ -425,7 +425,7 @@ batch end      ───────────────────►  con
 
 A failed task closes its batch through `finalize_audit.py` in the failure
 callback; `fleet_batch_cleanup` is the safety net for crashed workers when
-`FLEET_STALE_CLEANUP_ENABLED=true` (default `false`, max age 6 hours). Retry
+`FLEET_STALE_CLEANUP_ENABLED=true` (default `true`, max age 6 hours). Retry
 only transient connection errors — a contract or data-test failure stays broken
 until the data or logic is fixed.
 
@@ -470,7 +470,7 @@ root suite collects 213 tests, so the combined Python/Airflow total is 260.
 | Tasks fail to reach the warehouse | Use a container-reachable host, not `localhost`, in `.env` |
 | Contract or dbt test failure | Fix the contract/data logic; do not weaken the test or blindly retry |
 | Weekly task fails | Check the `report_weekly_fleet` log for dbt errors and verify both daily marts exist |
-| `fleet_batch_cleanup` does nothing | `FLEET_STALE_CLEANUP_ENABLED` defaults to `false`; check the flag and batch age |
+| `fleet_batch_cleanup` does nothing | Check scheduler and worker health, DAG pause state, the cleanup flag and batch age |
 | Watchdog reports no health | Check `control.stream` is `ENABLED` and Kafka is reachable |
 | Stream breach alert received | Inspect `audit.stream_health` and replay/reset the speed layer; gold remains authoritative |
 | Metadata needs a clean reset | `docker compose ... down -v` deletes `airflow-metadata` and all run history — destructive |

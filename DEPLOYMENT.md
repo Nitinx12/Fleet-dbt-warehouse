@@ -136,7 +136,7 @@ Take a backup before any release that changes schema, bumps `AIRFLOW_VERSION`, o
 - Retry only transient connection failures; never retry a contract or dbt data-test failure.
 - Failed tasks write `audit.error_log` through SQL triggers; failed batches emit `pg_notify('pipeline_failure', …)`.
 - Airflow failure templates instruct operators to clear the failed task so the same `control.batch` and run id are reused.
-- `fleet_batch_cleanup` runs every 15 minutes and calls `control.fail_stale_batches()` only when `FLEET_STALE_CLEANUP_ENABLED=true` (default `false`); `FLEET_STALE_BATCH_MAX_AGE_HOURS` defaults to 6. Call the function manually if a batch is stuck, then investigate the root cause.
+- `fleet_batch_cleanup` runs every 15 minutes and defaults to enabled. Its age limit defaults to 6 hours. After an outage, verify the scheduler and worker are healthy, confirm the cleanup DAG is unpaused, and check its task log for the number of expired batches closed. For installations with an existing paused DAG, unpause it once after deploying the fix. Set `FLEET_STALE_CLEANUP_ENABLED=false` for an explicit opt-out.
 - For hard deletion support, apply the additive audit changes in `06_audit_relationships.sql` before deploying the image. Review `audit.source_key_deletions` for the committed keys. If the delete guard fails, check the source query and row counts before authorizing a change to `INGEST_MAX_DELETE_PCT`.
 - Apply `05_control_watermarks.sql` before deploying batch-wide checkpointing. A source contract failure leaves the previous watermarks in place. Clear the failed ingestion task only after correcting the source input.
 
@@ -388,7 +388,7 @@ All configuration is environment-based; `.env` is ignored, `.env.example` holds 
 | Airflow | `AIRFLOW__CORE__FERNET_KEY`, `AIRFLOW__API__BASE_URL`, `AIRFLOW_DB_PASSWORD`, `AIRFLOW_ADMIN_USERNAME/PASSWORD/EMAIL`, `AIRFLOW_UID`, `AIRFLOW_PORT`, `AIRFLOW_IMAGE` | Compose, `init.sh` |
 | Alerting | `SMTP_*`, `ALERT_WEBHOOK_URL`, `ALERT_*` | Airflow notification helpers |
 | Fixture / tuning | `FIXTURE_LOAD`, `PUBLISH_*`, `DATABRICKS_MAX_ATTEMPTS`, pool slots | Fixture loader, publisher, Airflow pools |
-| Stale cleanup | `FLEET_STALE_CLEANUP_ENABLED` (default `false`), `FLEET_STALE_BATCH_MAX_AGE_HOURS` (default `6`) | `fleet_batch_cleanup` calls `control.fail_stale_batches` only when enabled |
+| Stale cleanup | `FLEET_STALE_CLEANUP_ENABLED` (default `true`), `FLEET_STALE_BATCH_MAX_AGE_HOURS` (default `6`) | `fleet_batch_cleanup` calls `control.fail_stale_batches` when enabled |
 | Source delete guard | `INGEST_MAX_DELETE_PCT` (default `5`) | Maximum percentage of landed rows a batch may delete from any source table. Check source completeness and investigate excess candidates before rerunning. |
 | Coverage / stats | `COV_MIN` (default `80`), `COV_REPORT`, `PIPELINE`, `PIPELINE_STATS_DAYS`, `PIPELINE_STATS_LIMIT`, `PIPELINE_STATS_FORMAT` | `make py-cov`, `make py-cov-report`, `make pipeline-stats` |
 

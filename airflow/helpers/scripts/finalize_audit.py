@@ -16,7 +16,7 @@ from .redact import redact
 
 def stale_cleanup_enabled() -> bool:
     """Return whether scheduled stale-batch cleanup is enabled."""
-    return os.getenv("FLEET_STALE_CLEANUP_ENABLED", "").strip().lower() in {
+    return os.getenv("FLEET_STALE_CLEANUP_ENABLED", "true").strip().lower() in {
         "1",
         "true",
         "yes",

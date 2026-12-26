@@ -24,6 +24,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 - Ingestion rejects duplicate business keys and values below declared source minima. Checkpoints advance together after the batch passes validation.
 - The utilization and truck-cost marts include every trip at its own equipment and dispatch grain. Reconciliation compares their measures with the complete trip input.
 - Silver protects driver licenses, birth dates and fuel cards before Gold joins drivers and events.
+- Airflow enables stale-batch recovery by default and starts the cleanup DAG unpaused on new installations.
 - Reconcile distinct stream and Gold delivery IDs by scheduled UTC date. Keep
   status, cause, and stage evidence separate and report the recorded cutoff.
 - `make ask-eval` now honours `ASK_EVAL_ARGS` (for example `ASK_EVAL_ARGS="--max-calls 5"`, default 20): every provider attempt including retries and fallback models spends one call, the run stops at the first 429 instead of retrying or falling back, a spent budget stops the run with `MODEL_CALL_BUDGET`, and a failed check prints the model SQL plus expected versus actual columns; credentials are never logged.

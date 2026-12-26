@@ -449,12 +449,12 @@ flowchart TD
 | Property | Value |
 |---|---|
 | DAG | `fleet_daily_load`, `0 2 * * *` `Asia/Kolkata` (02:00 IST = 20:30 UTC previous day), `start_date 2025-01-01`, `catchup=False`, `max_active_runs=1`, `dagrun_timeout=6h`. |
-| DAGs paused at creation | Yes; unpausing is a deliberate manual operations step. |
+| DAGs paused at creation | Operator-controlled DAGs start paused. The stale-batch safety net starts unpaused. |
 | Ingestion tasks | 2 retries, 5→30 min exponential backoff, 45 min execution timeout, pools `mysql_pool`/`mongo_pool`. |
 | dbt tasks | No automatic retry, 60 min timeout, strict `run` → `test` stage ordering. |
 | Publish task | 1 retry with 10 min delay, 90 min timeout. |
 | Failure handling | Task failures log to `audit.error_log` via SQL triggers; DAG failure closes the batch as `FAILED`, emits `pg_notify`, and sends one redacted notification. |
-| Other DAGs | `fleet_watchdog` probes stream health every 15 minutes. `fleet_batch_cleanup` calls `control.fail_stale_batches()` every 15 minutes when enabled (default `false`, max age 6 hours). `fleet_report_weekly` logs the prior completed week’s sales and delivery metrics using a read-only dbt macro. |
+| Other DAGs | `fleet_watchdog` probes stream health every 15 minutes. `fleet_batch_cleanup` calls `control.fail_stale_batches()` every 15 minutes when enabled (default `true`, max age 6 hours). `fleet_report_weekly` logs the prior completed week’s sales and delivery metrics using a read-only dbt macro. |
 | dbt assets | `silver_run`, `gold_dims_run`, `gold_facts_run` and `marts_run` publish manifest-keyed asset outlets loaded from committed `airflow/assets/dbt_asset_keys.json`. CI runs `make dbt-asset-keys-check` after `make dbt-parse ENV=ci`. |
 | Scheduling model | Cron and task dependencies still drive execution; assets publish lineage and are not event-driven triggers. |
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -20,13 +21,18 @@ from helpers.scripts.finalize_audit import (
     stale_cleanup_enabled,
 )
 
+log = logging.getLogger(__name__)
+
 
 @task(task_id="fail_stale_batches", retries=0, execution_timeout=timedelta(minutes=5))
 def fail_stale_batches() -> int:
     """Fail stale control batches only when the maintenance switch is enabled."""
     if not stale_cleanup_enabled():
+        log.info("Stale batch cleanup is disabled by configuration")
         return 0
-    return run_stale_cleanup()
+    closed = run_stale_cleanup()
+    log.info("Closed %s stale control batches", closed)
+    return closed
 
 
 with DAG(
@@ -35,6 +41,7 @@ with DAG(
     schedule="*/15 * * * *",
     start_date=pendulum.datetime(2025, 1, 1, tz="Asia/Kolkata"),
     catchup=False,
+    is_paused_upon_creation=False,
     max_active_runs=1,
     tags=["fleet", "maintenance"],
     doc_md="""# Fleet batch cleanup\n\nFails RUNNING control batches older than the configured maximum age when enabled.""",
