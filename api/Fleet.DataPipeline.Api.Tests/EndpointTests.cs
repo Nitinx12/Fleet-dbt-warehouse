@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Npgsql;
 using Xunit;
 
 namespace Fleet.DataPipeline.Api.Tests;
@@ -106,6 +108,50 @@ public sealed class EndpointTests : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task RootRedirectsToSwaggerInDevelopment()
+    {
+        using var client = _fixture.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+        });
+        var response = await client.GetAsync("/");
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal("/swagger", response.Headers.Location?.ToString());
+    }
+
+    [Fact]
+    public async Task RootIsNotFoundOutsideDevelopment()
+    {
+        using var client = _fixture.CreateFactory(builder => builder.UseEnvironment("Production")).CreateClient();
+        var response = await client.GetAsync("/");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task WarehouseFailuresLogFullExceptionWithoutLeakingDetails()
+    {
+        var logger = new CapturingLoggerProvider();
+        using var client = _fixture.CreateFactory(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IPipelineReadRepository>(new ThrowingRepository());
+            services.AddSingleton<ILoggerProvider>(logger);
+        })).CreateClient();
+
+        var response = await client.GetAsync("/marts/truck-cost-monthly");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal("{\"error\":\"Warehouse query failed.\"}", body);
+        Assert.DoesNotContain("sensitive-internal-detail", body, StringComparison.Ordinal);
+        Assert.Contains(logger.Entries, entry =>
+            entry.Level == LogLevel.Error &&
+            entry.Exception is not null &&
+            entry.Exception.Message.Contains("sensitive-internal-detail", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task SwaggerDocumentDescribesAllEndpoints()
     {
         using var client = _fixture.CreateClient();
@@ -174,4 +220,46 @@ internal sealed class FakeRepository(bool healthy) : IPipelineReadRepository
         new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero),
         new DateTimeOffset(2025, 1, 1, 0, 12, 20, TimeSpan.Zero), 12.345m,
         12, 0, 28, 0, 367, 0, 0m, 0, 0);
+}
+
+internal sealed class ThrowingRepository : IPipelineReadRepository
+{
+    public Task<bool> CheckHealthAsync(CancellationToken cancellationToken) =>
+        throw new NpgsqlException("sensitive-internal-detail");
+
+    public Task<PagedResult<TruckCostMonthly>> GetTruckCostMonthlyAsync(
+        TruckCostQuery query,
+        CancellationToken cancellationToken) =>
+        throw new NpgsqlException("sensitive-internal-detail");
+
+    public Task<PagedResult<PipelineRun>> GetPipelineRunsAsync(
+        PipelineRunQuery query,
+        CancellationToken cancellationToken) =>
+        throw new NpgsqlException("sensitive-internal-detail");
+}
+
+internal sealed class CapturingLoggerProvider : ILoggerProvider
+{
+    public List<(LogLevel Level, Exception? Exception)> Entries { get; } = [];
+
+    public ILogger CreateLogger(string categoryName) => new CapturingLogger(this);
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class CapturingLogger(CapturingLoggerProvider provider) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            provider.Entries.Add((logLevel, exception));
+    }
 }

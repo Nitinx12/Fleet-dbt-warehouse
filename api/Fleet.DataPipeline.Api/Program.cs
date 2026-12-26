@@ -28,6 +28,12 @@ var app = builder.Build();
 app.UseSwagger();
 app.UseSwaggerUI();
 
+app.MapGet("/", (IHostEnvironment environment) =>
+    environment.IsDevelopment()
+        ? Results.Redirect("/swagger")
+        : Results.NotFound())
+.ExcludeFromDescription();
+
 app.MapGet("/health", async (
     IPipelineReadRepository repository,
     CancellationToken cancellationToken,
@@ -41,7 +47,7 @@ app.MapGet("/health", async (
     }
     catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
     {
-        logger.LogWarning("Warehouse health check failed: {ErrorType}", ex.GetType().Name);
+        logger.LogError(ex, "Warehouse health check failed.");
         return Results.Json(new { status = "unhealthy" }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 })
@@ -67,7 +73,7 @@ app.MapGet("/marts/truck-cost-monthly", async (
     }
     catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
     {
-        logger.LogWarning("Truck cost query failed: {ErrorType}", ex.GetType().Name);
+        logger.LogError(ex, "Truck cost query failed.");
         return Results.Json(new { error = "Warehouse query failed." }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 })
@@ -94,7 +100,7 @@ app.MapGet("/pipeline/runs", async (
     }
     catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
     {
-        logger.LogWarning("Pipeline runs query failed: {ErrorType}", ex.GetType().Name);
+        logger.LogError(ex, "Pipeline runs query failed.");
         return Results.Json(new { error = "Warehouse query failed." }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 })
