@@ -135,6 +135,16 @@ def test_dotnet_fallback_when_not_on_path() -> None:
     assert "dotnet.exe" in completed.stdout.lower()
 
 
+def test_dashboard_test_uses_overlay_python() -> None:
+    """Run pytest through the requirements overlay interpreter."""
+    dry_run = _make("--dry-run", "dashboard-test")
+
+    assert (
+        "--with-requirements requirements.txt python -m pytest dashboard/tests"
+        in dry_run
+    )
+
+
 def test_destructive_targets_keep_the_confirmation_guard() -> None:
     """Require an explicit confirmation before destructive operations."""
     makefile = MAKEFILE.read_text(encoding="utf-8")

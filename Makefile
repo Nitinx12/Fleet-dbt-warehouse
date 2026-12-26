@@ -431,7 +431,7 @@ dashboard: check-tools ## Serve the read-only dashboard; set DASHBOARD_DEMO=1 fo
 
 dashboard-test: check-version ## Run dashboard unit and AppTest smoke tests.
 	$(Q)printf '%s\n' "==> Running dashboard tests"
-	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt pytest dashboard/tests
+	$(Q)"$(UV)" run --no-sync --with-requirements requirements.txt python -m pytest dashboard/tests
 
 dashboard-check: dashboard-test ## Alias for dashboard-test.
 

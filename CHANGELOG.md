@@ -46,6 +46,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Fixed
 
+- Dashboard test execution and documentation counts use the requirements overlay's Python so Streamlit imports resolve on Windows.
+- Local Spark tests use pytest's Python interpreter for worker processes.
 - Fixture reruns can reapply the audit bootstrap and build incrementally with the declared numeric precision.
 
 - An over-long question now fails with the specific `QUESTION_TOO_LONG` reason and its own safe message, raised before any model call, instead of the generic `MODEL_BUSY`.

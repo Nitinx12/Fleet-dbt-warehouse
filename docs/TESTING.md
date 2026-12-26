@@ -113,7 +113,8 @@ throwaway `fleet_it_*` Postgres). No real PII; sensitive values are obviously fa
 ## Dashboard suite — `dashboard/tests/`
 
 `make dashboard-test` overlays repo-root `requirements.txt` and runs 468 isolated
-tests outside the root `testpaths`. The suite covers the view allowlist, fail-closed
+tests outside the root `testpaths` using the overlay's Python interpreter. The
+suite covers the view allowlist, fail-closed
 contract guard, pure status/trust-score rules, AppTest boots of the navigation
 shell in demo mode, and Ask SQL safety, schema context, runner modes, model
 fallback/retry, recorded suggestions, charts, limits, page states, and offline
@@ -131,6 +132,8 @@ recorded fixtures but still calls the live model.
 lifecycle expansion, seeded faults, replay pacing, admin guards, watermark state,
 topic prefixes, realtime reset, watchdog lag/freshness probes, observational
 reconciliation status classification and static Spark window/detention logic.
+For the Spark tests, use Java 21 to match the stream image. Set `JAVA_HOME` to
+the Java installation directory or put `java` on `PATH` before running the suite.
 `make stream-test-integration` is reserved for the opt-in Kafka container and a
 throwaway `fleet_it_*` database; it stays skipped unless `RUN_STREAM_INTEGRATION=1`
 with the stream stack running.
@@ -140,7 +143,7 @@ with the stream stack running.
 `make airflow-test` runs the DAG and orchestration files with
 `PYTHONPATH=airflow`. Some DAG tests require the Airflow Task SDK installed in
 the Airflow image, not in the local venv. Direct collection finds 47 tests.
-Combined with the root suite this is 261 collected Python tests.
+Combined with the root suite, this is 263 collected Python tests.
 `airflow/tests/test_run_dbt.py` exists but is not in the Make target; running
 `PYTHONPATH=airflow pytest airflow/tests` collects all 47.
 
