@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -107,6 +109,30 @@ def test_notebooks_dry_run_executes_the_runner() -> None:
 
     assert "scripts/run_notebooks.py" in dry_run
     assert "--inplace" not in dry_run
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PATH fallback")
+def test_dotnet_fallback_when_not_on_path() -> None:
+    """Resolve the installed .NET SDK even with a stale Windows PATH."""
+    if shutil.which("dotnet") is None:
+        pytest.skip("dotnet is not installed")
+    env = os.environ.copy()
+    env["PATH"] = ";".join(
+        part
+        for part in env.get("PATH", "").split(";")
+        if part and "dotnet" not in part.lower()
+    )
+    completed = subprocess.run(
+        ["make", "-s", "--eval", "print-dotnet: ; @echo $(DOTNET)", "print-dotnet"],
+        cwd=ROOT,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert "dotnet.exe" in completed.stdout.lower()
 
 
 def test_destructive_targets_keep_the_confirmation_guard() -> None:

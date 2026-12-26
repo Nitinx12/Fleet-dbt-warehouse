@@ -252,7 +252,7 @@
     "how": "parse PUBLISHABLE_MARTS"
   },
   "tests.collected.total": {
-    "value": 214,
+    "value": 215,
     "source": "python -m pytest --collect-only -q",
     "how": "parse pytest collect-only totals"
   },
@@ -267,12 +267,12 @@
     "how": "parse pytest collect-only totals"
   },
   "tests.collected.smoke": {
-    "value": 20,
+    "value": 21,
     "source": "python -m pytest --collect-only -q",
     "how": "parse pytest collect-only totals"
   },
   "tests.collected.combined": {
-    "value": 261,
+    "value": 262,
     "source": "python -m pytest --collect-only -q",
     "how": "add tests/ and airflow/tests collections"
   },
@@ -472,7 +472,7 @@
     "how": "parse SELECT aliases of the audit view"
   },
   "meta.inputs_digest": {
-    "value": "f66be7a68758c7d41a6369e6fba4bf60e56b573ca94c2f1d88b2619f5a515af2",
+    "value": "1bba654ab3e20db10b9ee212ec2083025cb63a4303433b0fbb51f98d450ad2dd",
     "source": "site/scripts/site_facts.py",
     "how": "hash tracked bytes of every declared input"
   },

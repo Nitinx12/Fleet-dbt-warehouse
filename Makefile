@@ -15,6 +15,14 @@ MAKEFLAGS += --warn-undefined-variables --no-builtin-rules
 # Configuration
 UV ?= uv
 DOTNET ?= dotnet
+ifeq ($(OS),Windows_NT)
+DOTNET_FALLBACK := $(shell for p in "/c/Program Files/dotnet/dotnet.exe" "/c/Program Files (x86)/dotnet/dotnet.exe"; do [ -x "$$p" ] && printf '%s' "$$p" && break; done)
+ifneq ($(DOTNET_FALLBACK),)
+ifeq ($(shell command -v "$(DOTNET)" >/dev/null 2>&1 || echo missing),missing)
+DOTNET := $(DOTNET_FALLBACK)
+endif
+endif
+endif
 API_VERSION ?= 0.1.0
 DEMO_PG_PASSWORD_FILE ?=
 PSQL ?= psql
