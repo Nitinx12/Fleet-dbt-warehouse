@@ -345,8 +345,8 @@ The Databricks platform objects (Unity Catalog catalog, `marts` schema, SQL ware
 │   ├── Dockerfile                          # multi-stage non-root API image
 │   ├── Fleet.DataPipeline.Api.sln          # API, client and test projects
 │   ├── Fleet.DataPipeline.Api/             # minimal API endpoints and read-only repository
-│   └── Fleet.DataPipeline.Api.Tests/       # xUnit endpoint, query, client and optional DB tests
-├── client/                                 # Fleet.DataPipeline.Client NuGet library
+│   ├── Fleet.DataPipeline.Api.Tests/       # xUnit endpoint, query, client and optional DB tests
+│   └── client/                             # Fleet.DataPipeline.Client NuGet library
 ├── dashboard/                              # read-only batch-health dashboard
 │   ├── app.py                              # navigation shell; pages receive DataFrames
 │   ├── contracts/views.yml                 # allowlisted views, columns and TTLs

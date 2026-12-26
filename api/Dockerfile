@@ -4,10 +4,9 @@ WORKDIR /src
 COPY api/Fleet.DataPipeline.Api.sln api/Fleet.DataPipeline.Api.sln
 COPY api/Fleet.DataPipeline.Api/Fleet.DataPipeline.Api.csproj api/Fleet.DataPipeline.Api/
 COPY api/Fleet.DataPipeline.Api.Tests/Fleet.DataPipeline.Api.Tests.csproj api/Fleet.DataPipeline.Api.Tests/
-COPY client/Fleet.DataPipeline.Client/Fleet.DataPipeline.Client.csproj client/Fleet.DataPipeline.Client/
+COPY api/client/Fleet.DataPipeline.Client/Fleet.DataPipeline.Client.csproj api/client/Fleet.DataPipeline.Client/
 RUN dotnet restore api/Fleet.DataPipeline.Api.sln
 COPY api/ api/
-COPY client/ client/
 RUN dotnet publish api/Fleet.DataPipeline.Api/Fleet.DataPipeline.Api.csproj \
     -c Release --no-restore -o /app/publish /p:UseAppHost=false
 

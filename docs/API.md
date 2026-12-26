@@ -93,7 +93,7 @@ curl -i 'http://localhost:8080/marts/truck-cost-monthly?monthKey=202501&truckId=
 curl -i 'http://localhost:8080/pipeline/runs?pipelineName=fleet_daily&status=SUCCEEDED'
 ```
 
-.NET client (`Fleet.DataPipeline.Client` `0.1.0`, [client README](../client/Fleet.DataPipeline.Client/README.md)):
+.NET client (`Fleet.DataPipeline.Client` `0.1.0`, [client README](../api/client/Fleet.DataPipeline.Client/README.md)):
 
 ```csharp
 using var http = new HttpClient { BaseAddress = new Uri("http://localhost:8080") };

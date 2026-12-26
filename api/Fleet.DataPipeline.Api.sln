@@ -6,7 +6,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fleet.DataPipeline.Api", "F
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fleet.DataPipeline.Api.Tests", "Fleet.DataPipeline.Api.Tests\Fleet.DataPipeline.Api.Tests.csproj", "{9E1B7C55-2D6A-4F2D-9A7E-6C8E0F2B4D02}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fleet.DataPipeline.Client", "..\client\Fleet.DataPipeline.Client\Fleet.DataPipeline.Client.csproj", "{A3C8E5D1-7F4B-4E2A-B6C9-3D5F1A7C9B03}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fleet.DataPipeline.Client", "client\Fleet.DataPipeline.Client\Fleet.DataPipeline.Client.csproj", "{A3C8E5D1-7F4B-4E2A-B6C9-3D5F1A7C9B03}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

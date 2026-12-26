@@ -442,7 +442,7 @@ ask-eval: check-version ## Run golden questions against a live model; not run in
 ## API
 .PHONY: api-build api-test api-test-integration api-pack api-docker-build api-run
 API_SLN = api/Fleet.DataPipeline.Api.sln
-API_CLIENT_PROJECT = client/Fleet.DataPipeline.Client/Fleet.DataPipeline.Client.csproj
+API_CLIENT_PROJECT = api/client/Fleet.DataPipeline.Client/Fleet.DataPipeline.Client.csproj
 API_PROJECT = api/Fleet.DataPipeline.Api/Fleet.DataPipeline.Api.csproj
 
 api-build: ## Restore and build the read-only .NET API solution.
