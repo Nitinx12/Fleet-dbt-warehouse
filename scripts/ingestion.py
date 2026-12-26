@@ -8,7 +8,7 @@ import os
 import re
 import sys
 from collections.abc import Iterator, Sequence
-from contextlib import closing
+from contextlib import closing, nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -18,7 +18,7 @@ from typing import Any
 from pymongo import ReadPreference
 from pymongo.errors import PyMongoError
 from sqlalchemy import bindparam, text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # direct script run
@@ -84,6 +84,7 @@ class Source:
     pk: tuple[str, ...]
     columns: tuple[str, ...]
     lookback_days: int = 0
+    minimums: tuple[tuple[str, Decimal], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,10 @@ class Stats:
 
 class DeleteSafetyError(ValueError):
     """The evidence cannot safely authorize the pending deletes."""
+
+
+class IngestValidationError(ValueError):
+    """A source extract violates its business key or numeric contract."""
 
 
 def _scalar(value: str) -> Any:
@@ -171,6 +176,30 @@ def _ident(name: str, where: str) -> str:
     return name
 
 
+def _minimums(contract: dict[str, Any]) -> tuple[tuple[str, Decimal], ...]:
+    """Return the declared finite numeric bounds without changing source values."""
+    bounds = []
+    for column in contract["columns"]:
+        if "min" not in column:
+            continue
+        name = column["name"]
+        kind = column.get("staged_type", column.get("type", ""))
+        try:
+            minimum = Decimal(str(column["min"]))
+        except InvalidOperation as error:
+            raise ValueError(
+                f"{contract['source']}.{name}: invalid numeric minimum"
+            ) from error
+        if (
+            not isinstance(kind, str)
+            or not kind.startswith(("int", "decimal"))
+            or not minimum.is_finite()
+        ):
+            raise ValueError(f"{contract['source']}.{name}: invalid numeric minimum")
+        bounds.append((name, minimum))
+    return tuple(bounds)
+
+
 def _registry_row(contract: dict[str, Any]) -> dict[str, Any]:
     """Map a contract onto one control.source_table row."""
     system, schema, table = contract["source"].split(".")
@@ -211,6 +240,7 @@ def _registry_row(contract: dict[str, Any]) -> dict[str, Any]:
         "watermark_type": watermark_type,
         "pk": [_ident(k, contract["source"]) for k in contract["primary_key"]],
         "columns": [_ident(c["name"], contract["source"]) for c in contract["columns"]],
+        "minimums": _minimums(contract),
     }
 
 
@@ -286,6 +316,7 @@ def _ensure_registry(
                     watermark_type=row["watermark_type"],
                     pk=tuple(row["pk"]),
                     columns=tuple(row["columns"]),
+                    minimums=row["minimums"],
                 )
             )
     log.info("control registry ready: %s source tables", len(sources))
@@ -336,9 +367,11 @@ def _watermark(pg: Engine, spec: Source) -> str | None:
         ).scalar()
 
 
-def _advance_watermark(pg: Engine, spec: Source, batch_id: int, value: str) -> bool:
+def _advance_watermark(
+    pg: Engine | Connection, spec: Source, batch_id: int, value: str
+) -> bool:
     """Advance a checkpoint unless the source maximum fell after a deletion."""
-    with pg.begin() as conn:
+    with nullcontext(pg) if isinstance(pg, Connection) else pg.begin() as conn:
         advance = conn.execute(
             text(
                 "SELECT control.advance_watermark(:source_table_id, :batch_id, :value) "
@@ -353,6 +386,48 @@ def _advance_watermark(pg: Engine, spec: Source, batch_id: int, value: str) -> b
             },
         )
         return advance.fetchone() is not None
+
+
+def _stage_watermark(
+    pg: Engine, spec: Source, batch_id: int, value: str | None
+) -> None:
+    """Record the validated candidate for the current source task attempt."""
+    with pg.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO control.ingest_watermark_candidate "
+                "(batch_id, source_table_id, watermark_value) VALUES (:batch_id, :source_table_id, :value) "
+                "ON CONFLICT (batch_id, source_table_id) DO UPDATE "
+                "SET watermark_value = excluded.watermark_value"
+            ),
+            {
+                "batch_id": batch_id,
+                "source_table_id": spec.source_table_id,
+                "value": value,
+            },
+        )
+
+
+def _commit_watermarks(pg: Engine, sources: Sequence[Source], batch_id: int) -> None:
+    """Commit eligible source checkpoints together after the batch passed validation."""
+    with pg.begin() as conn:
+        candidates = conn.execute(
+            text(
+                "SELECT source_table_id, watermark_value FROM control.ingest_watermark_candidate "
+                "WHERE batch_id = :batch_id FOR UPDATE"
+            ),
+            {"batch_id": batch_id},
+        )
+        values = {source_id: value for source_id, value in candidates}
+        for spec in sources:
+            if (value := values.get(spec.source_table_id)) is not None:
+                _advance_watermark(conn, spec, batch_id, value)
+        conn.execute(
+            text(
+                "DELETE FROM control.ingest_watermark_candidate WHERE batch_id = :batch_id"
+            ),
+            {"batch_id": batch_id},
+        )
 
 
 def _lower_as(lower: str, watermark_type: str | None) -> Any:
@@ -530,6 +605,30 @@ def _chunks[Item](rows: list[Item], size: int) -> Iterator[list[Item]]:
         yield rows[index : index + size]
 
 
+def _validate_rows(spec: Source, rows: Sequence[dict[str, Any]]) -> None:
+    """Reject repeated keys and values below contract bounds before any upsert."""
+    seen = set()
+    for row in rows:
+        key = tuple(row.get(column) for column in spec.pk)
+        if None in key:
+            raise IngestValidationError(f"{spec.target}: null primary key")
+        if key in seen:
+            raise IngestValidationError(f"{spec.target}: duplicate primary key")
+        seen.add(key)
+        for column, minimum in spec.minimums:
+            value = row.get(column)
+            if value is None:
+                continue
+            try:
+                number = Decimal(str(value))
+            except InvalidOperation:
+                continue  # staging owns uncastable values
+            if not number.is_nan() and number < minimum:
+                raise IngestValidationError(
+                    f"{spec.target}.{column}: below contract minimum"
+                )
+
+
 def _write_bronze(
     pg: Engine,
     spec: Source,
@@ -610,9 +709,14 @@ def _missing_keys(
     """Require a complete, nonempty scan before treating absent keys as candidates."""
     if len(source) != count or any(None in key for key in source):
         raise DeleteSafetyError(f"{spec.target}: incomplete source key scan")
+    source_keys = set(source)
+    if len(source_keys) != count:
+        raise IngestValidationError(
+            f"{spec.target}: duplicate primary key in source key scan"
+        )
     if not source:
         return set()
-    return landed.difference(source)
+    return landed - source_keys
 
 
 def _confirmed_missing_keys(
@@ -724,10 +828,10 @@ def _apply_source_deletions(
     return removed
 
 
-def _finalize_source_deletions(
+def _finalize_ingestion(
     pg: Engine, mysql: Engine, mongo: Any, sources: Sequence[Source], batch_id: int
 ) -> int:
-    """Reconcile keys only after all selected source extracts succeeded."""
+    """Reconcile keys and commit checkpoints only after all source tasks succeed."""
     candidates = []
     with pg.connect() as conn:
         tasks = conn.execute(
@@ -757,6 +861,7 @@ def _finalize_source_deletions(
                 (spec, _confirmed_missing_keys(mysql, mongo, spec, landed))
             )
     removed = _apply_source_deletions(pg, batch_id, candidates)
+    _commit_watermarks(pg, sources, batch_id)
     log.info("batch %s removed %s confirmed source keys", batch_id, removed)
     for spec in sources:
         _log_recon(
@@ -878,6 +983,7 @@ def _ingest_one(
 
         if spec.load_type == "FULL" and len(rows) != source_rows:
             raise DeleteSafetyError(f"{spec.target}: incomplete full extract")
+        _validate_rows(spec, rows)
         _ensure_bronze(pg, spec, types)
         if not source_rows and _count_bronze(pg, spec):
             raise DeleteSafetyError(
@@ -886,11 +992,13 @@ def _ingest_one(
         extracted = _write_bronze(pg, spec, rows, replace_snapshot=False)
         del rows
 
-        watermark = lower
-        if spec.load_type == "INCREMENTAL" and upper is not None:
-            candidate = _watermark_text(upper)
-            if _advance_watermark(pg, spec, batch_id, candidate):
-                watermark = candidate
+        if spec.load_type == "INCREMENTAL":
+            _stage_watermark(
+                pg,
+                spec,
+                batch_id,
+                _watermark_text(upper) if upper is not None else None,
+            )
 
         bronze_rows = _count_bronze(pg, spec)
         task.rows_processed = extracted
@@ -901,7 +1009,7 @@ def _ingest_one(
         extracted=extracted,
         source_rows=source_rows,
         bronze_rows=bronze_rows,
-        watermark=watermark,
+        watermark=lower,
     )
 
 
@@ -980,7 +1088,7 @@ def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--source", choices=("mysql", "mongo"))
     parser.add_argument("--table")
     parser.add_argument("--batch-id", type=int)
-    parser.add_argument("--finalize-deletes", action="store_true")
+    parser.add_argument("--finalize-batch", action="store_true")
     parser.add_argument("--airflow-dag-id", default=DAG_ID)
     parser.add_argument("--airflow-run-id")
     args = parser.parse_args(argv)
@@ -988,8 +1096,8 @@ def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--table requires --source")
     if args.batch_id is not None and args.batch_id <= 0:
         parser.error("--batch-id must be positive")
-    if args.finalize_deletes and (args.batch_id is None or args.source):
-        parser.error("--finalize-deletes requires --batch-id without a source filter")
+    if args.finalize_batch and (args.batch_id is None or args.source):
+        parser.error("--finalize-batch requires --batch-id without a source filter")
     return args
 
 
@@ -1053,18 +1161,24 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     stats: list[Stats] = []
     try:
-        if not args.finalize_deletes:
+        if not args.finalize_batch:
             for spec in sources:
                 stats.append(
                     _ingest_one(
                         pg, mysql, mongo, spec, batch_id, run_id, args.airflow_dag_id
                     )
                 )
-        if owns_batch or args.finalize_deletes:
-            removed = _finalize_source_deletions(pg, mysql, mongo, sources, batch_id)
-            if removed and stats:
+        if owns_batch or args.finalize_batch:
+            removed = _finalize_ingestion(pg, mysql, mongo, sources, batch_id)
+            if stats:
                 stats = [
-                    replace(result, bronze_rows=_count_bronze(pg, spec))
+                    replace(
+                        result,
+                        bronze_rows=_count_bronze(pg, spec)
+                        if removed
+                        else result.bronze_rows,
+                        watermark=_watermark(pg, spec),
+                    )
                     for result, spec in zip(stats, sources, strict=True)
                 ]
         if owns_batch:
@@ -1076,7 +1190,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (OSError, PyMongoError, SQLAlchemyError, TypeError, ValueError) as error:
         message = (
             str(error)
-            if isinstance(error, DeleteSafetyError)
+            if isinstance(error, (DeleteSafetyError, IngestValidationError))
             else audit.error_summary(error, "ingestion")
         )
         log.error("%s", message)
@@ -1090,7 +1204,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         if owns_batch:
             _finish_batch(pg, batch_id, "FAILED", message)
-        return 1
+        return 2 if isinstance(error, IngestValidationError) else 1
     finally:
         mongo.client.close()
         pg.dispose()

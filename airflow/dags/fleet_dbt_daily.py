@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pendulum
+from airflow.exceptions import AirflowFailException
 from airflow.sdk import DAG, Asset, TaskGroup, TriggerRule, get_current_context, task
 
 DAG_DIRECTORY = Path(__file__).resolve().parent
@@ -133,7 +134,12 @@ def ingest_table(source: str, table: str, batch_id: int) -> None:
     """Land one source table through the existing ingestion script."""
     batch_id, dag_id, run_id, _ = _active_batch(batch_id)
     argv = build_ingest_command(source, table, batch_id, dag_id, run_id)
-    run_command(argv, int(INGESTION_TIMEOUT.total_seconds()))
+    try:
+        run_command(argv, int(INGESTION_TIMEOUT.total_seconds()))
+    except CommandError as error:
+        if error.returncode == 2:
+            raise AirflowFailException("Source contract validation failed") from error
+        raise
 
 
 @task(
@@ -143,7 +149,7 @@ def ingest_table(source: str, table: str, batch_id: int) -> None:
     on_failure_callback=on_task_failure,
 )
 def ingest_done(batch_id: int) -> None:
-    """Apply confirmed deletes after every source task succeeds."""
+    """Finish source reconciliation and checkpointing after every task succeeds."""
     batch_id, dag_id, run_id, _ = _active_batch(batch_id)
     assert_ingestion_complete(batch_id, set(INGEST_AUDIT_TASKS))
     run_command(

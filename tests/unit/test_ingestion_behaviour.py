@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Self
 
@@ -449,6 +450,23 @@ def test_mongo_content_scan_covers_keys_outside_the_extracted_window(
     assert "missing=0, extra=0, changed=1" in seen[0]["message"]
 
 
+def test_minimums_validate_mongo_numeric_strings_and_preserve_unbounded_values() -> (
+    None
+):
+    """Read declared minima and apply them without changing valid signed data."""
+    contract = ingestion.read_contract(
+        ingestion.CONTRACTS_DIR / "mongo__maintenance_records.yml"
+    )
+    bounds = ingestion._registry_row(contract)["minimums"]
+    assert ("parts_cost", Decimal(0)) in bounds
+    spec = replace(_spec(system="mongodb"), minimums=bounds)
+    row = {"id": "work-order", "parts_cost": "10.00", "longitude": "-73.98"}
+    ingestion._validate_rows(spec, [row])
+    assert row["longitude"] == "-73.98"
+    with pytest.raises(ingestion.IngestValidationError, match="parts_cost"):
+        ingestion._validate_rows(spec, [dict(row, parts_cost="-0.01")])
+
+
 def test_ingest_one_runs_extract_write_and_audit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -467,9 +485,7 @@ def test_ingest_one_runs_extract_write_and_audit(
         "_write_bronze",
         lambda *_a, **_kw: seen.append("write") or 1,
     )
-    monkeypatch.setattr(
-        ingestion, "_advance_watermark", lambda *_a: seen.append("advance") or True
-    )
+    monkeypatch.setattr(ingestion, "_stage_watermark", lambda *_a: seen.append("stage"))
     monkeypatch.setattr(ingestion, "_count_bronze", lambda *_a: 3)
 
     class Task:
@@ -486,10 +502,10 @@ def test_ingest_one_runs_extract_write_and_audit(
 
     stats = ingestion._ingest_one(None, None, None, spec, 5, "run", "dag")
 
-    assert seen == ["ensure", "write", "advance"]
+    assert seen == ["ensure", "write", "stage"]
     assert task.rows_processed == 1
     assert stats == ingestion.Stats(
-        "mysql__loads", "INCREMENTAL", 1, 3, 3, "2026-01-02 00:00:00"
+        "mysql__loads", "INCREMENTAL", 1, 3, 3, "2026-01-01 00:00:00"
     )
 
 
@@ -619,19 +635,26 @@ def test_main_completes_a_owned_batch(
         ),
     )
     monkeypatch.setattr(
-        ingestion, "_finalize_source_deletions", lambda *_a: calls.append("delete")
+        ingestion, "_finalize_ingestion", lambda *_a: calls.append("finalize") or 0
     )
     monkeypatch.setattr(ingestion, "_finish_batch", lambda *_a: calls.append("finish"))
     monkeypatch.setattr(ingestion, "_report", lambda *_a: calls.append("report"))
 
     assert ingestion.main([]) == 0
 
-    assert calls == ["ingest", "delete", "finish", "report"]
+    assert calls == ["ingest", "finalize", "finish", "report"]
     assert mongo.closed and pg.disposed and mysql.disposed
 
 
+@pytest.mark.parametrize(
+    ("error", "exit_code"),
+    [
+        (SQLAlchemyError("connection failed"), 1),
+        (ingestion.IngestValidationError("duplicate primary key"), 2),
+    ],
+)
 def test_main_fails_and_logs_without_closing_a_shared_batch(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, error: Exception, exit_code: int
 ) -> None:
     """A failed task logs an error but leaves the Airflow-owned batch open."""
     calls: list[str] = []
@@ -653,7 +676,7 @@ def test_main_fails_and_logs_without_closing_a_shared_batch(
     monkeypatch.setattr(
         ingestion,
         "_ingest_one",
-        lambda *_a: (_ for _ in ()).throw(SQLAlchemyError("x")),
+        lambda *_a: (_ for _ in ()).throw(error),
     )
     monkeypatch.setattr(
         ingestion,
@@ -669,7 +692,7 @@ def test_main_fails_and_logs_without_closing_a_shared_batch(
     )
     monkeypatch.setattr(ingestion, "_finish_batch", lambda *_a: calls.append("finish"))
 
-    assert ingestion.main(["--batch-id", "12"]) == 1
+    assert ingestion.main(["--batch-id", "12"]) == exit_code
 
     assert calls == ["error"]
     assert mongo.closed and pg.disposed and mysql.disposed

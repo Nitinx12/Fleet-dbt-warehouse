@@ -163,7 +163,7 @@ flowchart TD
 | FULL load | Upsert changed rows after validating the extract count. Batch-wide key reconciliation handles deletes after ingestion, using a separate complete source scan. |
 | INCREMENTAL load | Upsert by contract primary key. A null-safe comparison of non-key columns guards each update. |
 | Hard deletes | MySQL and MongoDB key reconciliation confirms absences outside the cursor window. Empty extracts cannot authorize deletes. If any table would lose more than `INGEST_MAX_DELETE_PCT` of its landed rows, the batch fails and no deletes commit. Otherwise bronze deletes and the corresponding append-only audit keys commit together. |
-| Watermark | Ingestion advances the checkpoint after the bronze transaction commits and before the reconciliation scan. The control function rejects regressions. |
+| Watermark | Source tasks record candidates after validation and the bronze write. The ingest barrier advances eligible checkpoints in one transaction after every selected source succeeds. A lower source maximum leaves the existing checkpoint in place. |
 | Bronze idempotency | Replaying identical inputs preserves each row's values and `_ingested_at`. |
 | Batch | Airflow supplies dag id/run id; standalone scripts open their own `fleet_daily` batch. Only one `RUNNING` batch per pipeline is allowed. |
 | Audit | Each table load scans source and bronze contract columns. `audit.reconciliation_results` records row counts, SHA-256 checksums and counts of missing, extra, changed and duplicate rows. A scan failure writes `RECON_SCAN_INCOMPLETE` to `audit.error_log`. Findings are observational. |

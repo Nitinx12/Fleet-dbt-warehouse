@@ -20,6 +20,9 @@ See [ARCHITECTURE.md](../ARCHITECTURE.md) for the source-contract boundary.
 
 - **MySQL** — `type` is the landed type in Postgres `bronze.mysql__*`.
 - **Mongo** — every raw value is a string; `staged_type` + `cast` describe what staging produces (`try_cast`, `flag`).
+- **Business keys** — `primary_key` identifies a record. An extract fails before landing if a key is null or appears more than once, including across write chunks.
+- **Numeric bounds** — `columns[].min` is an inclusive minimum, applied to MySQL numeric values and Mongo numeric strings. Use it for fields with a meaningful lower bound. A field with no declared minimum may contain signed values, including western longitudes. Staging retains responsibility for uncastable Mongo values.
+- **Checkpoints** — ingestion advances watermarks only after every selected source passes validation and the batch reaches its ingest barrier.
 
 ## Commands
 

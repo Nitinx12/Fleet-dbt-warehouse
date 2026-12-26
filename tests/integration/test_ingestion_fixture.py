@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
-from scripts import ingestion
+from scripts import ingestion, load_fixtures
 from scripts.ingestion import Source, _ensure_bronze_primary_key
 
 
@@ -229,3 +229,103 @@ def test_confirmed_source_deletes_are_audited_and_guarded_as_one_batch(
         ]
     finally:
         ingestion._finish_batch(pg, batch, "FAILED")
+
+
+@pytest.mark.parametrize(
+    "violation", ["duplicate primary key", "actual_distance_miles"]
+)
+def test_a_later_source_rejection_preserves_every_checkpoint(
+    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch, violation: str
+) -> None:
+    """Reject invalid extracts before writing them and keep the batch checkpoints intact."""
+    pg = postgres_engine
+    fixtures = {
+        name: load_fixtures._read_fixture(
+            load_fixtures.SAMPLES_DIR / f"mysql__{name}.sample.json"
+        )
+        for name in ("loads", "trips")
+    }
+    suffix = uuid4().hex[:12]
+    contracts = [
+        dict(
+            fixture.contract,
+            source=f"mysql.case_{suffix}.{name}",
+            landing_table=f"bronze.mysql__{name}_{suffix}",
+        )
+        for name, fixture in fixtures.items()
+    ]
+    loads, trips = ingestion._ensure_registry(pg, contracts)
+    original = date(2026, 1, 1)
+    candidate = date(2026, 1, 3)
+    prior = ingestion._start_batch(pg, f"prior_{uuid4().hex[:12]}")
+    for spec in (loads, trips):
+        ingestion._advance_watermark(pg, spec, prior, original.isoformat())
+    ingestion._finish_batch(pg, prior, "SUCCEEDED")
+
+    load = dict(fixtures["loads"].rows[0], load_date=candidate)
+    trip = dict(fixtures["trips"].rows[0], dispatch_date=candidate)
+    invalid = (
+        [trip, trip.copy()]
+        if violation == "duplicate primary key"
+        else [dict(trip, actual_distance_miles=-1)]
+    )
+    extracts = {"loads": [load], "trips": invalid}
+    monkeypatch.setattr(ingestion, "CHUNK_SIZE", 1)
+    monkeypatch.setattr(ingestion.audit, "get_postgres_engine", lambda: pg)
+    monkeypatch.setattr(
+        ingestion,
+        "_extract_mysql",
+        lambda _mysql, spec, _lower: (candidate, extracts[spec.table]),
+    )
+    monkeypatch.setattr(
+        ingestion, "_column_types", lambda _mysql, spec: fixtures[spec.table].types
+    )
+    monkeypatch.setattr(
+        ingestion, "_count_mysql", lambda _mysql, spec: len(extracts[spec.table])
+    )
+    monkeypatch.setattr(ingestion, "_confirmed_missing_keys", lambda *_a: set())
+    monkeypatch.setattr(ingestion, "_log_recon", lambda *_a: None)
+    run = f"invalid_{uuid4().hex[:12]}"
+    batch = ingestion._start_batch(pg, run)
+    try:
+        ingestion._ingest_one(pg, None, None, loads, batch, run)
+        with pytest.raises(ValueError, match=violation):
+            ingestion._ingest_one(pg, None, None, trips, batch, run)
+        assert [ingestion._watermark(pg, spec) for spec in (loads, trips)] == [
+            original.isoformat()
+        ] * 2
+        with pg.connect() as connection:
+            assert (
+                connection.execute(
+                    text("select to_regclass(:table)"),
+                    {"table": f"bronze.{trips.target}"},
+                ).scalar_one()
+                is None
+            )
+            assert (
+                connection.execute(
+                    text(
+                        "select count(*) from control.watermark_history where batch_id = :id"
+                    ),
+                    {"id": batch},
+                ).scalar_one()
+                == 0
+            )
+    finally:
+        ingestion._finish_batch(pg, batch, "FAILED")
+
+    extracts["trips"] = [trip]
+    retry = ingestion._start_batch(pg, run)
+    try:
+        assert retry == batch
+        for spec in (loads, trips):
+            ingestion._ingest_one(pg, None, None, spec, retry, run)
+        assert [ingestion._watermark(pg, spec) for spec in (loads, trips)] == [
+            original.isoformat()
+        ] * 2
+        ingestion._finalize_ingestion(pg, None, None, (loads, trips), retry)
+        assert [ingestion._watermark(pg, spec) for spec in (loads, trips)] == [
+            candidate.isoformat()
+        ] * 2
+    finally:
+        ingestion._finish_batch(pg, retry, "SUCCEEDED")

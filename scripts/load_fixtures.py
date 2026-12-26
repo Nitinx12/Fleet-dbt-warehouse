@@ -20,6 +20,7 @@ from scripts.ingestion import (
     Source,
     _ensure_bronze,
     _registry_row,
+    _validate_rows,
     _write_bronze,
     read_contract,
 )
@@ -91,6 +92,7 @@ def _source_spec(contract: dict[str, Any]) -> Source:
         watermark_type=row["watermark_type"],
         pk=tuple(str(name) for name in row["pk"]),
         columns=tuple(str(name) for name in row["columns"]),
+        minimums=row["minimums"],
     )
 
 
@@ -187,6 +189,7 @@ def _expand_fixtures(fixtures: list[Fixture]) -> None:
 
 def _land_fixture(pg: Engine, fixture: Fixture) -> int:
     """Land one expanded fixture through the normal bronze write path."""
+    _validate_rows(fixture.spec, fixture.rows)
     _ensure_bronze(pg, fixture.spec, fixture.types)
     written = _write_bronze(pg, fixture.spec, fixture.rows)
     LOG.info("loaded %s rows into bronze.%s", written, fixture.spec.target)

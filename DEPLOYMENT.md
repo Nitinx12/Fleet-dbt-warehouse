@@ -138,6 +138,7 @@ Take a backup before any release that changes schema, bumps `AIRFLOW_VERSION`, o
 - Airflow failure templates instruct operators to clear the failed task so the same `control.batch` and run id are reused.
 - `fleet_batch_cleanup` runs every 15 minutes and calls `control.fail_stale_batches()` only when `FLEET_STALE_CLEANUP_ENABLED=true` (default `false`); `FLEET_STALE_BATCH_MAX_AGE_HOURS` defaults to 6. Call the function manually if a batch is stuck, then investigate the root cause.
 - For hard deletion support, apply the additive audit changes in `06_audit_relationships.sql` before deploying the image. Review `audit.source_key_deletions` for the committed keys. If the delete guard fails, check the source query and row counts before authorizing a change to `INGEST_MAX_DELETE_PCT`.
+- Apply `05_control_watermarks.sql` before deploying batch-wide checkpointing. A source contract failure leaves the previous watermarks in place. Clear the failed ingestion task only after correcting the source input.
 
 ### 3.6 Verification checklist after a deploy
 

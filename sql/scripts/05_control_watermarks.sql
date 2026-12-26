@@ -245,6 +245,13 @@ $$;
 COMMENT ON FUNCTION control.reset_watermark(integer, text, text) IS
     'Logged manual rewind (or NULL = full reload). Use for backfills; never from the regular DAG path.';
 
+CREATE TABLE IF NOT EXISTS control.ingest_watermark_candidate (
+    batch_id bigint NOT NULL REFERENCES control.batch (batch_id),
+    source_table_id integer NOT NULL REFERENCES control.source_table (source_table_id),
+    watermark_value text,
+    PRIMARY KEY (batch_id, source_table_id)
+);
+
 COMMIT;
 
 SELECT table_name
