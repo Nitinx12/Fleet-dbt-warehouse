@@ -25,6 +25,13 @@ with measures(layer, subject, record_key, month, money, miles, gallons, logical_
            (null)::numeric, actual_distance_miles::numeric, fuel_gallons_used::numeric, 1::bigint
     from :"silver".trips
     union all
+    select 'silver (truck MPG input)', 'trip', trip_id::text,
+           date_trunc('month', dispatch_date::timestamp)::date,
+           null, actual_distance_miles, case
+               when fuel_gallons_used > 0 and actual_distance_miles is not null then fuel_gallons_used
+           end, 1
+    from :"silver".trips
+    union all
     select 'bronze', 'fuel', fuel_purchase_id::text,
            date_trunc('month', nullif(purchase_date::text, '')::timestamp)::date,
            (total_cost)::numeric, null::numeric, gallons::numeric, 1::bigint
@@ -76,7 +83,7 @@ with measures(layer, subject, record_key, month, money, miles, gallons, logical_
     left join :"gold".dim_date d on d.date_key = f.dispatch_date_key
     where has_trip
     union all
-    select 'gold (mart input)', 'trip', trip_id, d.month_start_date,
+    select 'gold (single-trip shipment input)', 'trip', trip_id, d.month_start_date,
            null, actual_distance_miles, fuel_gallons_used, 1
     from :"gold".fct_shipments f
     left join :"gold".dim_date d on d.date_key = f.dispatch_date_key
@@ -117,7 +124,7 @@ with measures(layer, subject, record_key, month, money, miles, gallons, logical_
     where v.record_count > 0
     union all
     select 'mart_equipment_utilization_daily', 'trip', mart_key::text, d.month_start_date,
-           null, distance_miles, mpg_gallons, trips_count
+           null, distance_miles, fuel_gallons_used, trips_count
     from :"marts".mart_equipment_utilization_daily m
     left join :"gold".dim_date d on d.date_key = m.dispatch_date_key
     union all

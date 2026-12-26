@@ -230,6 +230,8 @@ Fact/mart reprocessing is deliberately wider than a single run: a late bronze ar
 
 After a new bronze deletion, incremental silver, fact and mart models reconcile their full result sets and remove keys that no longer exist. Silver clears references to confirmed deleted parents that are absent from bronze. Existing relationship tests still reject unexplained references. Gold uses the Unknown dimension member when a surviving event can no longer resolve its dimension key.
 
+The utilization and truck-cost marts use individual silver trips to preserve each trip's dispatch date and equipment. They recompute the current groups, keep unchanged groups' publish timestamps, and remove groups that have lost their last row. Shipment revenue remains at the shipment grain.
+
 ### 5.4 Mart publication
 
 ```mermaid

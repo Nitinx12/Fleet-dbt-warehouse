@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 from dataclasses import replace
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -13,6 +14,36 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 from scripts import ingestion, load_fixtures
+
+
+def _project(
+    path: Path, monkeypatch: pytest.MonkeyPatch, pg: Engine, prefix: str
+) -> None:
+    dbt_dir = load_fixtures.ROOT / "dbt"
+    for directory in ("models", "macros"):
+        shutil.copytree(dbt_dir / directory, path / directory)
+    for filename in ("profiles.yml", "dbt_project.yml"):
+        shutil.copy(dbt_dir / filename, path / filename)
+    monkeypatch.setenv("PG_DBNAME", pg.url.database)
+    monkeypatch.setenv("DBT_SCHEMA_PREFIX", prefix)
+    monkeypatch.setenv("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
+
+
+def _run_models(project: Path, *selectors: str) -> None:
+    result = dbtRunner().invoke(
+        [
+            "run",
+            "--project-dir",
+            str(project),
+            "--profiles-dir",
+            str(project),
+            "--target",
+            "ci",
+            "--select",
+            *selectors,
+        ]
+    )
+    assert result.success, result.exception or result.result
 
 
 @pytest.fixture(scope="module")
@@ -130,6 +161,104 @@ def test_same_watermark_date_reaches_sales_mart(sales_after_changes: dict) -> No
     assert sales_after_changes[20190515] == (2, Decimal(275))
 
 
+def test_multi_trip_equipment_marts_keep_each_trip_and_remove_old_groups(
+    postgres_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A shipment contributes each trip to its own dispatch day and equipment."""
+    pg = postgres_engine
+    fixtures = {
+        fixture.spec.table: fixture
+        for fixture in (
+            load_fixtures._read_fixture(path)
+            for path in sorted(load_fixtures.SAMPLES_DIR.glob("*.sample.json"))
+        )
+    }
+    load_fixtures._expand_fixtures(list(fixtures.values()))
+    for fixture in fixtures.values():
+        load_fixtures._land_fixture(pg, fixture)
+    loads = fixtures["loads"]
+    trips = fixtures["trips"]
+    load = dict(
+        loads.rows[0], load_id="equipment-multi", load_date="2019-07-01", revenue=400
+    )
+    tractor_a, tractor_b = [r["truck_id"] for r in fixtures["trucks"].rows[:2]]
+    trailer_a, trailer_b = [r["trailer_id"] for r in fixtures["trailers"].rows[:2]]
+    first = dict(
+        trips.rows[0],
+        load_id=load["load_id"],
+        trip_id="equipment-trip-a",
+        truck_id=tractor_a,
+        trailer_id=trailer_a,
+        dispatch_date="2019-07-01",
+        actual_distance_miles=110,
+        fuel_gallons_used=11,
+    )
+    second = dict(
+        first,
+        trip_id="equipment-trip-b",
+        truck_id=tractor_b,
+        trailer_id=trailer_b,
+        dispatch_date="2019-07-02",
+        actual_distance_miles=230,
+        fuel_gallons_used=23,
+    )
+    ingestion._write_bronze(pg, loads.spec, [load])
+    ingestion._write_bronze(pg, trips.spec, [first, second])
+    _project(tmp_path, monkeypatch, pg, "ci_trips")
+
+    def check(expect_util: set[tuple], expect_cost: set[tuple]) -> datetime:
+        _run_models(tmp_path, "+assert_marts_reconcile_to_facts")
+        with pg.connect() as conn:
+            util = conn.execute(
+                text(
+                    "select dispatch_date_key, truck_id, trailer_id, trips_count, distance_miles, fuel_gallons_used "
+                    "from ci_trips_marts.mart_equipment_utilization_daily "
+                    "where dispatch_date_key in (20190701, 20190702)"
+                )
+            )
+            assert {tuple(row) for row in util} == expect_util
+            cost = conn.execute(
+                text(
+                    "select truck_id, trips_count, distance_miles, mpg_gallons "
+                    "from ci_trips_marts.mart_truck_cost_monthly where month_key = 201907"
+                )
+            )
+            assert {tuple(row) for row in cost} == expect_cost
+            assert conn.execute(
+                text(
+                    "select loads_count, revenue from ci_trips_marts.mart_sales_daily where load_date_key = 20190701"
+                )
+            ).one() == (1, Decimal(400))
+            assert (
+                conn.execute(
+                    text(
+                        "select count(*) from ci_trips_marts.assert_marts_reconcile_to_facts"
+                    )
+                ).scalar_one()
+                == 0
+            )
+            return conn.execute(
+                text(
+                    "select mart_loaded_at from ci_trips_marts.mart_equipment_utilization_daily "
+                    "where dispatch_date_key = 20190701"
+                )
+            ).scalar_one()
+
+    first_row = (20190701, tractor_a, trailer_a, 1, 110, Decimal(11))
+    first_publish = check(
+        {first_row, (20190702, tractor_b, trailer_b, 1, 230, Decimal(23))},
+        {(tractor_a, 1, 110, Decimal(11)), (tractor_b, 1, 230, Decimal(23))},
+    )
+    ingestion._write_bronze(
+        pg, trips.spec, [dict(second, truck_id=tractor_a, trailer_id=trailer_a)]
+    )
+    second_publish = check(
+        {first_row, (20190702, tractor_a, trailer_a, 1, 230, Decimal(23))},
+        {(tractor_a, 2, 340, Decimal(34))},
+    )
+    assert second_publish == first_publish
+
+
 def test_source_deletions_reach_incremental_marts(
     postgres_engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -157,32 +286,11 @@ def test_source_deletions_reach_incremental_marts(
     ingestion._ensure_registry(pg, [])
     batch = ingestion._start_batch(pg, "mart_source_deletion")
 
-    dbt_dir = load_fixtures.ROOT / "dbt"
-    for directory in ("models", "macros"):
-        shutil.copytree(dbt_dir / directory, tmp_path / directory)
-    for filename in ("profiles.yml", "dbt_project.yml"):
-        shutil.copy(dbt_dir / filename, tmp_path / filename)
-    monkeypatch.setenv("PG_DBNAME", pg.url.database)
-    monkeypatch.setenv("DBT_SCHEMA_PREFIX", "ci_delete")
-    monkeypatch.setenv("DBT_SEND_ANONYMOUS_USAGE_STATS", "false")
+    _project(tmp_path, monkeypatch, pg, "ci_delete")
     monkeypatch.setenv("INGEST_MAX_DELETE_PCT", "50")
 
     def build_marts() -> None:
-        result = dbtRunner().invoke(
-            [
-                "run",
-                "--project-dir",
-                str(tmp_path),
-                "--profiles-dir",
-                str(tmp_path),
-                "--target",
-                "ci",
-                "--select",
-                "+mart_sales_daily",
-                "+mart_truck_cost_monthly",
-            ]
-        )
-        assert result.success, result.exception or result.result
+        _run_models(tmp_path, "+mart_sales_daily", "+mart_truck_cost_monthly")
 
     def scalar(query: str, params: dict[str, str] | None = None) -> object:
         with pg.connect() as connection:

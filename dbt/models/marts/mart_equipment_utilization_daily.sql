@@ -1,7 +1,6 @@
--- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'reconcile_deletes',
+    incremental_strategy = 'reconcile_mart_groups',
     unique_key           = 'mart_key',
     on_schema_change     = 'fail',
     indexes              = [
@@ -16,7 +15,7 @@
 
 -- Fleet / equipment utilisation mart.
 -- Grain: one row per dispatch date x truck x trailer.
--- Source: fct_shipments (trip rows). Dimensions denormalised: dim_date, dim_equipment (truck and trailer roles).
+-- Source: one row per silver trip. Dimensions denormalised: dim_date, dim_equipment (truck and trailer roles).
 -- Additive: trips_count, distance_miles, duration_hours, fuel_gallons_used, idle_hours and the
 --           *_miles / *_gallons / *_hours inputs.
 -- Non-additive: fleet_mpg, avg_speed_mph, idle_share, avg_trip_*. When rolling up in BI use
@@ -31,23 +30,7 @@
     'tr.equipment_number', 'tr.trailer_type', 'tr.length_feet', 'tr.status', 'tr.age_band'
 ] %}
 
-WITH affected AS (
-    SELECT DISTINCT dispatch_date_key, truck_key, trailer_key
-    FROM {{ ref('fct_shipments') }}
-    WHERE trip_id IS NOT NULL
-    {% if is_incremental() %}
-    AND gold_loaded_at > {{ mart_watermark() }}
-
-    UNION
-
-    SELECT m.dispatch_date_key, m.truck_key, m.trailer_key
-    FROM {{ this }} AS m
-    LEFT JOIN {{ ref('dim_equipment') }} AS t  ON t.equipment_key = m.truck_key   AND t.equipment_type  = 'Truck'
-    LEFT JOIN {{ ref('dim_equipment') }} AS tr ON tr.equipment_key = m.trailer_key AND tr.equipment_type = 'Trailer'
-    WHERE m.dim_hash <> {{ mart_hash(dim_attrs) }}
-    {% endif %}
-),
-aggregated AS (
+WITH aggregated AS (
     SELECT
         f.dispatch_date_key,
         f.truck_key,
@@ -74,13 +57,8 @@ aggregated AS (
         COUNT(*) FILTER (WHERE f.is_mpg_consistent::BOOLEAN IS FALSE)
                                                                     AS mpg_inconsistent_trips,
 
-        MAX(f.gold_loaded_at)                                       AS source_gold_loaded_at
-    FROM {{ ref('fct_shipments') }} AS f
-    INNER JOIN affected AS a
-        ON  a.dispatch_date_key = f.dispatch_date_key
-        AND a.truck_key         = f.truck_key
-        AND a.trailer_key       = f.trailer_key
-    WHERE f.trip_id IS NOT NULL
+        MAX(f.trip_loaded_at)                                       AS source_gold_loaded_at
+    FROM ({{ equipment_trip_rows() }}) AS f
     GROUP BY f.dispatch_date_key, f.truck_key, f.trailer_key
 )
 SELECT
