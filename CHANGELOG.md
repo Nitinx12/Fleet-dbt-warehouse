@@ -46,6 +46,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Fixed
 
+- Spark applies the event-time range and watermark in the PostgreSQL query that feeds service windows and detention alerts.
 - The truck-cost API and .NET client preserve null truck and calendar attributes in monthly mart rows.
 - Fixture reruns can reapply the audit bootstrap and build incrementally with the declared numeric precision.
 

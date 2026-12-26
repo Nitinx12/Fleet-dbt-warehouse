@@ -82,16 +82,16 @@ def aggregate_windows(raw_df: Any, settings: Any) -> Any:
 
 def read_raw(spark: Any, start: datetime, end: datetime, cutoff: datetime) -> Any:
     """Read raw rows in a batch's event-time range, excluding late arrivals."""
-    where = (
-        f"event_time >= '{start.isoformat()}' "
+    query = (
+        "SELECT * FROM realtime.delivery_events_raw "
+        f"WHERE event_time >= '{start.isoformat()}' "
         f"AND event_time < '{end.isoformat()}' "
         f"AND event_time >= '{cutoff.isoformat()}'"
     )
     return (
         spark.read.format("jdbc")
         .option("url", jdbc_url())
-        .option("dbtable", "realtime.delivery_events_raw")
-        .option("where", where)
+        .option("query", query)
         .options(**jdbc_properties())
         .load()
     )
