@@ -275,7 +275,7 @@ def test_a_later_source_rejection_preserves_every_checkpoint(
     monkeypatch.setattr(
         ingestion,
         "_extract_mysql",
-        lambda _mysql, spec, _lower: (candidate, extracts[spec.table]),
+        lambda _mysql, spec, _lower, _window: (candidate, extracts[spec.table]),
     )
     monkeypatch.setattr(
         ingestion, "_column_types", lambda _mysql, spec: fixtures[spec.table].types

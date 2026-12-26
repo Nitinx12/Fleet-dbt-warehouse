@@ -190,6 +190,15 @@ make publish-marts ENV=dev
 
 All dbt targets call `scripts/run_dbt.py`, which records the invocation and dbt artifacts in `audit.*`. Use a throwaway `PG_DBNAME` for local dbt experiments: outside CI, `generate_schema_name` uses `silver`, `gold` and `marts` verbatim.
 
+For a historical gap, request one table with a date or timestamp cursor. Both days are inclusive and timestamp boundaries use UTC.
+
+```bash
+make backfill ENV=ci TABLE=loads FROM=2022-01-01 TO=2022-01-31
+make dbt-build ENV=ci
+```
+
+Backfill validates the selected rows and upserts them by the source contract key. The run leaves normal checkpoints and landed keys outside the range intact. Identical reruns preserve the bronze ingestion timestamp. The subsequent dbt build carries newly landed rows forward.
+
 ### 4.3 CI-equivalent fixture build
 
 ```bash

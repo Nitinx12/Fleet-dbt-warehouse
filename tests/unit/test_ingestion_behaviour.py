@@ -606,6 +606,41 @@ def test_arguments_and_selection_rules() -> None:
         ingestion._selected_contracts(contracts, "mongo", "drivers")
 
 
+def test_backfill_arguments_require_one_table_and_ordered_dates() -> None:
+    """Accept an inclusive window without requiring a separate source selector."""
+    args = ingestion._arguments(
+        ["--table", "loads", "--from", "2022-01-01", "--to", "2022-01-31"]
+    )
+    assert args.window.start == date(2022, 1, 1)
+    assert args.window.end == date(2022, 1, 31)
+    assert args.source is None
+    for arguments in (
+        ["--from", "2022-01-01", "--to", "2022-01-31"],
+        ["--table", "loads", "--from", "2022-01-01"],
+        ["--table", "loads", "--from", "2022-02-01", "--to", "2022-01-31"],
+        ["--table", "loads", "--from", "20220101", "--to", "2022-01-31"],
+    ):
+        with pytest.raises(SystemExit):
+            ingestion._arguments(arguments)
+
+
+def test_backfill_rejects_a_non_temporal_cursor_before_connecting(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Date windows require a source cursor with compatible semantics."""
+    _contract(tmp_path / "mysql__loads.yml", CONTRACT_YAML.replace("timestamp", "int"))
+    monkeypatch.setattr(ingestion, "CONTRACTS_DIR", tmp_path)
+    monkeypatch.setattr(
+        ingestion, "get_postgres_engine", lambda: pytest.fail("must not connect")
+    )
+    assert (
+        ingestion.main(
+            ["--table", "loads", "--from", "2022-01-01", "--to", "2022-01-02"]
+        )
+        == 1
+    )
+
+
 def test_main_completes_a_owned_batch(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

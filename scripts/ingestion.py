@@ -10,7 +10,7 @@ import sys
 from collections.abc import Iterator, Sequence
 from contextlib import closing, nullcontext
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -97,6 +97,19 @@ class Stats:
     source_rows: int
     bronze_rows: int
     watermark: str | None
+
+
+@dataclass(frozen=True)
+class BackfillWindow:
+    """A source date range with both calendar days included."""
+
+    start: date
+    end: date
+
+    @property
+    def end_exclusive(self) -> date:
+        """The first day outside the requested interval."""
+        return self.end + timedelta(days=1)
 
 
 class DeleteSafetyError(ValueError):
@@ -539,12 +552,20 @@ def _ensure_bronze_primary_key(connection: Any, spec: Source) -> None:
 
 
 def _extract_mysql(
-    mysql: Engine, spec: Source, lower: str | None
+    mysql: Engine, spec: Source, lower: str | None, window: BackfillWindow | None = None
 ) -> tuple[Any, list[dict[str, Any]]]:
     """Return (cursor upper bound, rows); FULL loads ignore the watermark."""
     columns = ", ".join(f"`{c}`" for c in spec.columns)
     source = f"`{spec.schema}`.`{spec.table}`"
     with mysql.connect() as conn:
+        if window is not None:
+            rows = conn.execute(
+                text(
+                    f"SELECT {columns} FROM {source} WHERE `{spec.cursor}` >= :start AND `{spec.cursor}` < :end"
+                ),
+                {"start": window.start, "end": window.end_exclusive},
+            ).mappings()
+            return None, [dict(row) for row in rows]
         if spec.load_type != "INCREMENTAL":
             rows = conn.execute(text(f"SELECT {columns} FROM {source}")).mappings()
             return None, [dict(row) for row in rows]
@@ -569,7 +590,7 @@ def _extract_mysql(
 
 
 def _extract_mongo(
-    mongo: Any, spec: Source, lower: str | None
+    mongo: Any, spec: Source, lower: str | None, window: BackfillWindow | None = None
 ) -> tuple[Any, list[dict[str, Any]]]:
     """Return (cursor upper bound, rows) from a collection; raw values stay strings."""
     collection = mongo.client[spec.schema][spec.table]
@@ -578,6 +599,43 @@ def _extract_mongo(
 
     def _rows(documents: Any) -> list[dict[str, Any]]:
         return [{c: doc.get(c) for c in spec.columns} for doc in documents]
+
+    if window is not None:
+        predicate = {
+            "$expr": {
+                "$let": {
+                    "vars": {
+                        "cursor_date": {
+                            "$convert": {
+                                "input": f"${spec.cursor}",
+                                "to": "date",
+                                "onError": None,
+                                "onNull": None,
+                            }
+                        }
+                    },
+                    "in": {
+                        "$and": [
+                            {
+                                "$gte": [
+                                    "$$cursor_date",
+                                    datetime.combine(window.start, time.min, UTC),
+                                ]
+                            },
+                            {
+                                "$lt": [
+                                    "$$cursor_date",
+                                    datetime.combine(
+                                        window.end_exclusive, time.min, UTC
+                                    ),
+                                ]
+                            },
+                        ]
+                    },
+                },
+            },
+        }
+        return None, _rows(collection.find(predicate, projection))
 
     if spec.load_type != "INCREMENTAL":
         return None, _rows(collection.find({}, projection))
@@ -966,6 +1024,8 @@ def _ingest_one(
     batch_id: int,
     run_id: str,
     dag_id: str = DAG_ID,
+    *,
+    window: BackfillWindow | None = None,
 ) -> Stats:
     """Extract one source into bronze and write its control/audit rows."""
     with audit.task_run(
@@ -973,11 +1033,11 @@ def _ingest_one(
     ) as task:
         lower = _watermark(pg, spec)
         if spec.system == "mysql":
-            upper, rows = _extract_mysql(mysql, spec, lower)
+            upper, rows = _extract_mysql(mysql, spec, lower, window)
             types = _column_types(mysql, spec)
             source_rows = _count_mysql(mysql, spec)
         else:
-            upper, rows = _extract_mongo(mongo, spec, lower)
+            upper, rows = _extract_mongo(mongo, spec, lower, window)
             types = {column: "text" for column in spec.columns}
             source_rows = int(mongo.client[spec.schema][spec.table].count_documents({}))
 
@@ -992,7 +1052,7 @@ def _ingest_one(
         extracted = _write_bronze(pg, spec, rows, replace_snapshot=False)
         del rows
 
-        if spec.load_type == "INCREMENTAL":
+        if spec.load_type == "INCREMENTAL" and window is None:
             _stage_watermark(
                 pg,
                 spec,
@@ -1087,18 +1147,42 @@ def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", choices=("mysql", "mongo"))
     parser.add_argument("--table")
+    parser.add_argument("--from", dest="start", type=_iso_day)
+    parser.add_argument("--to", dest="end", type=_iso_day)
     parser.add_argument("--batch-id", type=int)
     parser.add_argument("--finalize-batch", action="store_true")
     parser.add_argument("--airflow-dag-id", default=DAG_ID)
     parser.add_argument("--airflow-run-id")
     args = parser.parse_args(argv)
-    if args.table and not args.source:
+    args.window = None
+    if args.start is not None or args.end is not None:
+        if not args.table or args.start is None or args.end is None:
+            parser.error("backfill requires --table, --from and --to")
+        if not args.start <= args.end < date.max:
+            parser.error(
+                f"backfill dates must be ordered and the end date must precede {date.max}"
+            )
+        if args.batch_id is not None or args.finalize_batch:
+            parser.error("backfill opens its own batch")
+        args.window = BackfillWindow(args.start, args.end)
+    if args.table and not args.source and args.window is None:
         parser.error("--table requires --source")
     if args.batch_id is not None and args.batch_id <= 0:
         parser.error("--batch-id must be positive")
     if args.finalize_batch and (args.batch_id is None or args.source):
         parser.error("--finalize-batch requires --batch-id without a source filter")
     return args
+
+
+def _iso_day(value: str) -> date:
+    """Parse a calendar date written as YYYY-MM-DD."""
+    try:
+        day = date.fromisoformat(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("use a date in YYYY-MM-DD format") from error
+    if day.isoformat() != value:
+        raise argparse.ArgumentTypeError("use a date in YYYY-MM-DD format")
+    return day
 
 
 def _selected_contracts(
@@ -1118,11 +1202,22 @@ def _selected_contracts(
             contract
             for contract in selected
             if contract["source"].rsplit(".", 1)[1] == table
+            or contract.get("landing_table", "").rsplit(".", 1)[-1] == table
         ]
     if not selected:
         selection = f"{source or 'all'}.{table or 'all'}"
         raise ValueError(f"no contract matches {selection}")
     return selected
+
+
+def _is_backfill_contract(contract: dict[str, Any]) -> bool:
+    """Allow bounded reads only on an incremental date or timestamp cursor."""
+    extraction = contract["extraction"]
+    return extraction.get("mode") == "incremental" and any(
+        column["name"] == extraction.get("cursor")
+        and (column.get("staged_type") or column.get("type")) in {"date", "timestamp"}
+        for column in contract["columns"]
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -1138,37 +1233,56 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as error:
         log.error("ingestion selection failed (%s)", type(error).__name__)
         return 1
+    window = args.window
+    if window is not None and (
+        len(contracts) != 1 or not _is_backfill_contract(contracts[0])
+    ):
+        log.error(
+            "backfill requires one unambiguous table with a date or timestamp cursor"
+        )
+        return 1
 
     pg = get_postgres_engine()
-    mysql = get_mysql_engine()
-    mongo = get_mongo_db()
-    log.info(
-        "connected: mysql %s:%s/%s, mongo db %s, postgres %s:%s/%s",
-        mysql.url.host,
-        mysql.url.port,
-        mysql.url.database,
-        mongo.name,
-        pg.url.host,
-        pg.url.port,
-        pg.url.database,
-    )
+    mysql_only = window is not None and contracts[0]["source"].startswith("mysql.")
+    mysql = get_mysql_engine() if window is None or mysql_only else None
+    mongo = get_mongo_db() if window is None or not mysql_only else None
+    log.info("postgres %s:%s/%s", pg.url.host, pg.url.port, pg.url.database)
 
     sources = _ensure_registry(pg, contracts, args.airflow_dag_id)
-    run_id = args.airflow_run_id or f"manual__{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
+    run_id = args.airflow_run_id or f"manual__{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}"
+    if window is not None:
+        run_id = (
+            f"backfill__{sources[0].target}__{window.start}__{window.end}__{run_id}"
+        )
     owns_batch = args.batch_id is None
     batch_id = args.batch_id or _start_batch(pg, run_id, args.airflow_dag_id)
     log.info("batch %s started (run %s)", batch_id, run_id)
 
     stats: list[Stats] = []
     try:
-        if not args.finalize_batch:
+        if window is not None:
+            (spec,) = sources
+            result = _ingest_one(
+                pg,
+                mysql,
+                mongo,
+                spec,
+                batch_id,
+                run_id,
+                args.airflow_dag_id,
+                window=window,
+            )
+            _log_recon(
+                pg, mysql, mongo, batch_id, spec, result.extracted, result.watermark
+            )
+        elif not args.finalize_batch:
             for spec in sources:
                 stats.append(
                     _ingest_one(
                         pg, mysql, mongo, spec, batch_id, run_id, args.airflow_dag_id
                     )
                 )
-        if owns_batch or args.finalize_batch:
+        if window is None and (owns_batch or args.finalize_batch):
             removed = _finalize_ingestion(pg, mysql, mongo, sources, batch_id)
             if stats:
                 stats = [
@@ -1206,9 +1320,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             _finish_batch(pg, batch_id, "FAILED", message)
         return 2 if isinstance(error, IngestValidationError) else 1
     finally:
-        mongo.client.close()
+        if mongo is not None:
+            mongo.client.close()
         pg.dispose()
-        mysql.dispose()
+        if mysql is not None:
+            mysql.dispose()
 
 
 if __name__ == "__main__":

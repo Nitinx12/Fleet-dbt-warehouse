@@ -25,6 +25,9 @@ endif
 endif
 API_VERSION ?= 0.1.0
 DEMO_PG_PASSWORD_FILE ?=
+TABLE ?=
+FROM ?=
+TO ?=
 PSQL ?= psql
 ENV ?= dev
 SELECT ?=
@@ -477,7 +480,7 @@ env-check: check-version ## Verify application-required environment variables.
 	$(Q)"$(UV)" run --no-sync python -c "import utils.engine; print('env OK: all required variables set')"
 
 ## Database and ingestion
-.PHONY: db-init db-init-audit ingest load-fixtures publish-marts
+.PHONY: db-init db-init-audit ingest backfill load-fixtures publish-marts
 db-init: check-tools ## Create the warehouse database and apply SQL bootstrap scripts.
 	$(Q)$(call require_cmd,$(PSQL),Install the PostgreSQL client and put psql on PATH.)
 	$(Q)$(call confirm_destructive)
@@ -507,6 +510,14 @@ ingest: check-version ## Load MySQL and MongoDB sources into the bronze layer.
 	$(Q)$(call confirm_production)
 	$(Q)printf '%s\n' "==> Ingesting sources into ENV=$(ENV)"
 	$(Q)"$(UV)" run --no-sync python scripts/ingestion.py
+
+backfill: export BACKFILL_TABLE = $(TABLE)
+backfill: export BACKFILL_FROM = $(FROM)
+backfill: export BACKFILL_TO = $(TO)
+backfill: check-version ## Backfill one cursor table for inclusive TABLE, FROM and TO dates.
+	$(Q)$(call require_environment)
+	$(Q)$(call confirm_production)
+	$(Q)"$(UV)" run --no-sync python scripts/ingestion.py --table "$$BACKFILL_TABLE" --from "$$BACKFILL_FROM" --to "$$BACKFILL_TO"
 
 load-fixtures: check-version ## Load contract samples into bronze; requires FIXTURE_LOAD=1.
 	$(Q)$(call require_environment)
