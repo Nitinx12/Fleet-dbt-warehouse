@@ -88,7 +88,6 @@ Schema tests are the generic tests declared in YAML; data tests are every dbt te
 <!-- facts:end -->
 
 ## Architecture
-
 ```mermaid
 flowchart TD
   classDef src fill:#e3f2fd,stroke:#1565c0,stroke-width:2px,color:#0d47a1
@@ -102,17 +101,18 @@ flowchart TD
   classDef infra fill:#eceff1,stroke:#546e7a,stroke-width:2px,color:#263238
   classDef speed fill:#ede7f6,stroke:#4527a0,stroke-width:2px,color:#311b92
   classDef blocked fill:#fce4ec,stroke:#c62828,stroke-width:2px,stroke-dasharray:5 4,color:#b71c1c
-
+  classDef api fill:#e8eaf6,stroke:#283593,stroke-width:2px,color:#1a237e
+ 
   AF["Airflow<br/>fleet_daily_load"]:::orch
   TF["Terraform<br/>Databricks platform<br/>catalog + schema + warehouse + optional grants"]:::infra
-
+ 
   subgraph sources["Sources"]
     MYSQL[("MySQL<br/>fleet_registry")]:::src
     MONGO[("MongoDB<br/>fleet_operations")]:::src
   end
-
+ 
   ING["scripts/ingestion.py<br/>contract + watermark"]:::bronze
-
+ 
   subgraph warehouse["PostgreSQL warehouse"]
     BRONZE[("bronze<br/>12 landed tables")]:::bronze
     subgraph dbt["dbt build + test"]
@@ -121,53 +121,93 @@ flowchart TD
       MARTS[("marts<br/>6 BI marts + reconcile")]:::mart
     end
   end
-
+ 
   PUB["publish_marts.py<br/>five-mart allowlist"]:::mart
-
+ 
   subgraph databricks["Databricks"]
     DATABRICKS[("approved marts<br/>Delta copy for BI")]:::bi
     BLOCKED["excluded: PII<br/>mart_driver_scorecard_monthly"]:::blocked
   end
-
+ 
   subgraph control_audit["Control and audit"]
     CTRL[("control.* + audit.*<br/>batches + evidence")]:::ctrl
   end
-
+ 
   STREAMLIT["Streamlit site + dashboard<br/>read-only views"]:::orch
-
+ 
+  subgraph api_layer["API layer"]
+    API["Fleet.DataPipeline.Api (.NET 8)<br/>read-only REST + Swagger"]:::api
+    CLIENT["API consumers<br/>Fleet.DataPipeline.Client (NuGet)<br/>or any HTTP client"]:::api
+  end
+ 
   subgraph speed["Speed layer (opt-in)"]
     SPEED["Kafka + Spark<br/>fixture replay"]:::speed
     REALTIME[("realtime.*")]:::speed
     STREAMHEALTH[("audit.stream_health")]:::ctrl
   end
-
+ 
   MYSQL --> ING
   MONGO --> ING
   ING --> BRONZE
   BRONZE --> SILVER --> GOLD --> MARTS
   MARTS --> PUB --> DATABRICKS
   MARTS -. "not published" .-> BLOCKED
-
+ 
   TF -. provisions .-> databricks
   AF -. triggers .-> ING
   AF -. triggers .-> dbt
   AF -. triggers .-> PUB
-
+ 
   ING -. watermarks .-> CTRL
   dbt -. invocations .-> CTRL
   PUB -. reconciliation .-> CTRL
   CTRL -. read only .-> STREAMLIT
-
+ 
+  MARTS -. "truck cost monthly" .-> API
+  CTRL -. "batch summaries" .-> API
+  CLIENT -. HTTP .-> API
+ 
   SPEED --> REALTIME
   SPEED -. health .-> STREAMHEALTH
-
+ 
   style speed stroke-dasharray:6 4
 ```
-
-The batch path above is the governed warehouse. Two observers run alongside it: the opt-in Kafka/Spark speed layer writes only `realtime.*` plus append-only health rows, and the Streamlit site reads only three `audit` views. A separate [dashboard](dashboard/README.md) reads allowlisted `control` views through a read-only role. None of them gates the daily batch. See the [Kafka runbook](kafka/README.md) and [architecture section 8](ARCHITECTURE.md#8-streamlit-project-site).
-
+ 
+The batch path above is the governed warehouse. Alongside it, the opt-in Kafka/Spark speed layer writes only `realtime.*` plus append-only health rows, and the Streamlit site reads only three `audit` views. A separate [dashboard](dashboard/README.md) reads allowlisted `control` views through a read-only role. The [API](api/) serves read-only HTTP endpoints over the truck cost mart and batch summaries. None of them gates the daily batch. See the [Kafka runbook](kafka/README.md) and [architecture section 8](ARCHITECTURE.md#8-streamlit-project-site).
+ 
+## API
+ 
+`Fleet.DataPipeline.Api` is a .NET 8 service that reads from the PostgreSQL warehouse, not from Databricks.
+ 
+| Endpoint | Returns | Source |
+|---|---|---|
+| `GET /health` | `200` when healthy, `503` when not | Warehouse check |
+| `GET /marts/truck-cost-monthly` | Monthly cost per truck, paged | `marts.mart_truck_cost_monthly` |
+| `GET /pipeline/runs` | Pipeline batch summaries, paged | `audit.v_batch_summary` |
+ 
+The truck cost endpoint accepts `MonthKey`, `TruckKey`, `TruckId`, `MonthStartDateFrom`, `Sort`, `Page` (default 1) and `PageSize` (default 50).
+ 
+### Run locally
+ 
+```powershell
+make api-build
+make api-run
+```
+ 
+Then open <http://localhost:8080/swagger>. `make api-run` reads the database settings (`PG_*` or `FLEET_DB_CONNECTION`, and `FLEET_MARTS_SCHEMA`) from `.env`. If you start the API another way, set them yourself.
+ 
+### Test and package
+ 
+| Command | Purpose |
+|---|---|
+| `make api-test` | Run the .NET tests |
+| `make api-test-integration` | Also run the warehouse-backed checks |
+| `make api-pack` | Pack the client NuGet package |
+ 
+On pushes to `main`, CI publishes the image `ghcr.io/nitinx12/fleet-data-pipeline-api` and the client package to GitHub Packages.
+ 
 ### Layer colors
-
+ 
 | Color | Class | Used for |
 |---|---|---|
 | blue | `src` | MySQL and MongoDB sources |
@@ -180,6 +220,7 @@ The batch path above is the governed warehouse. Two observers run alongside it: 
 | light blue | `orch` | Airflow and Streamlit |
 | gray | `infra` | Terraform Databricks platform provisioning |
 | violet | `speed` | Kafka, Spark and `realtime.*` |
+| indigo | `api` | .NET API and its consumers |
 
 ## Daily run
 
