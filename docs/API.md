@@ -1,6 +1,6 @@
 # Read-only data pipeline API
 
-A .NET 8 ASP.NET Core service exposing read-only warehouse views over HTTP: monthly truck cost marts and daily pipeline run summaries. Full quick start: [README](../README.md#read-only-data-pipeline-api).
+A .NET 10 ASP.NET Core service exposing read-only warehouse views over HTTP: monthly truck cost marts and daily pipeline run summaries. Full quick start: [README](../README.md#read-only-data-pipeline-api).
 
 ## Where it fits
 
@@ -100,7 +100,7 @@ curl -i 'http://localhost:8080/marts/truck-cost-monthly?monthKey=202501&truckId=
 curl -i 'http://localhost:8080/pipeline/runs?pipelineName=fleet_daily&status=SUCCEEDED'
 ```
 
-.NET client (`Fleet.DataPipeline.Client` `0.1.0`, [client README](../api/client/Fleet.DataPipeline.Client/README.md)):
+.NET client (`Fleet.DataPipeline.Client` `0.2.0`, [client README](../api/client/Fleet.DataPipeline.Client/README.md)):
 
 ```csharp
 using var http = new HttpClient { BaseAddress = new Uri("http://localhost:8080") };

@@ -23,7 +23,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
   <img src="https://img.shields.io/badge/Databricks-Delta-FF3621?logo=databricks&logoColor=white" alt="Databricks Delta">
   <img src="https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white" alt="Streamlit">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose">
-  <img src="https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white" alt=".NET 8">
+  <img src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" alt=".NET 8">
 </p>
 
 <p align="center">
@@ -48,7 +48,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 | **Serving copy** | ![Databricks](https://img.shields.io/badge/Databricks-FF3621?logo=databricks&logoColor=white) ![Delta Lake](https://img.shields.io/badge/Delta%20Lake-00ADD4?logo=deltalake&logoColor=white) |
 | **Orchestration** | ![Airflow](https://img.shields.io/badge/Airflow-3.3.2-017CEE?logo=apacheairflow&logoColor=white) ![Celery](https://img.shields.io/badge/Celery-37814A?logo=celery&logoColor=white) ![Redis](https://img.shields.io/badge/Redis-7.4-DC382D?logo=redis&logoColor=white) |
 | **Presentation** | ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![Plotly](https://img.shields.io/badge/Plotly-3F4F75?logo=plotly&logoColor=white) ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white) |
-| **Read-only API** | ![.NET 8](https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white) ![Npgsql](https://img.shields.io/badge/Npgsql-4169E1?logo=postgresql&logoColor=white) ![Swagger](https://img.shields.io/badge/Swagger-85EA2D?logo=swagger&logoColor=black) |
+| **Read-only API** | ![.NET 8](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white) ![Npgsql](https://img.shields.io/badge/Npgsql-4169E1?logo=postgresql&logoColor=white) ![Swagger](https://img.shields.io/badge/Swagger-85EA2D?logo=swagger&logoColor=black) |
 | **Infra & dev tooling** | ![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white) ![Docker Compose](https://img.shields.io/badge/Compose-2496ED?logo=docker&logoColor=white) ![Terraform](https://img.shields.io/badge/Terraform-844FBA?logo=terraform&logoColor=white) ![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white) ![Ruff](https://img.shields.io/badge/Ruff-D7FF64?logo=ruff&logoColor=black) ![Make](https://img.shields.io/badge/Makefile-6D00CC?logo=gnu&logoColor=white) ![Shell](https://img.shields.io/badge/Shell-4EAA25?logo=gnubash&logoColor=white) |
 | **CI, delivery & quality** | ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?logo=githubactions&logoColor=white) ![GHCR](https://img.shields.io/badge/GHCR-181717?logo=github&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?logo=pytest&logoColor=white) ![Gitleaks](https://img.shields.io/badge/Gitleaks-8.30.1-C8302F?logo=git&logoColor=white) |
 
@@ -136,7 +136,7 @@ flowchart TD
   STREAMLIT["Streamlit site + dashboard<br/>read-only views"]:::orch
  
   subgraph api_layer["API layer"]
-    API["Fleet.DataPipeline.Api (.NET 8)<br/>read-only REST + Swagger"]:::api
+    API["Fleet.DataPipeline.Api (.NET 10)<br/>read-only REST + Swagger"]:::api
     CLIENT["API consumers<br/>Fleet.DataPipeline.Client (NuGet)<br/>or any HTTP client"]:::api
   end
  
