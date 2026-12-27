@@ -105,7 +105,7 @@ curl -i 'http://localhost:8080/marts/truck-cost-monthly?monthKey=202501&truckId=
 curl -i 'http://localhost:8080/pipeline/runs?pipelineName=fleet_daily&status=SUCCEEDED'
 ```
 
-.NET client (`Fleet.DataPipeline.Client` `0.2.0`, [client README](../api/client/Fleet.DataPipeline.Client/README.md)):
+.NET client (`Fleet.DataPipeline.Client` `0.2.0`, [client README](client/Fleet.DataPipeline.Client/README.md)):
 
 ```csharp
 using var http = new HttpClient { BaseAddress = new Uri("http://localhost:8080") };
@@ -115,7 +115,7 @@ var costs = await client.GetTruckCostMonthlyAsync(new TruckCostQuery(MonthKey: 2
 var runs = await client.GetPipelineRunsAsync(new PipelineRunQuery(Status: "SUCCEEDED"));
 ```
 
-Other targets: `make api-build`, `make api-test`, `make api-test-integration` (real warehouse checks via `FLEET_API_INTEGRATION=1`), `make api-pack`, `make api-docker-build` ([Dockerfile](../api/Dockerfile), non-root on port `8080`). CI jobs `api-build-test` and `api-publish` live in [ci.yml](../.github/workflows/ci.yml).
+Other targets: `make api-build`, `make api-test`, `make api-test-integration` (real warehouse checks via `FLEET_API_INTEGRATION=1`), `make api-pack`, `make api-docker-build` ([Dockerfile](Dockerfile), non-root on port `8080`). CI jobs `api-build-test` and `api-publish` live in [ci.yml](../.github/workflows/ci.yml).
 
 ### Upgrade notes (0.1.0 -> 0.2.0)
 
@@ -134,4 +134,4 @@ Other targets: `make api-build`, `make api-test`, `make api-test-integration` (r
 | `'dotnet' not found` | Install .NET 8 SDK / check `PATH` (Windows Makefile has a fallback) |
 | Windows build `MSB3021` file lock | Stop the running `make api-run` before rebuilding |
 
-Related: [docs/MAKEFILE.md](MAKEFILE.md) · [docs/DATA_QUALITY.md](DATA_QUALITY.md) · [ARCHITECTURE.md](../ARCHITECTURE.md)
+Related: [docs/MAKEFILE.md](../docs/MAKEFILE.md) · [docs/DATA_QUALITY.md](../docs/DATA_QUALITY.md) · [ARCHITECTURE.md](../ARCHITECTURE.md)
