@@ -167,26 +167,20 @@ models:
         data_type: date
         tests:
           - not_in_future
-          - date_not_before:
-              other_column: date_of_birth
       - name: termination_date
         description: "Termination date."
         data_type: date
         tests:
           - not_in_future
-      - name: license_number
-        description: "License number (PII - hashed in gold)."
+      - name: license_number_hash
+        description: "Salted hash of the normalized license number."
         data_type: text
+        meta: {contains_pii: true}
       - name: license_state
         description: "License state code."
         data_type: text
         tests:
           - is_us_state_code
-      - name: date_of_birth
-        description: "Date of birth (PII)."
-        data_type: date
-        tests:
-          - not_in_future
       - name: age_years
         description: "Age in years."
         data_type: integer
@@ -195,6 +189,17 @@ models:
           - within_range:
               min_value: 18
               max_value: 100
+      - name: age_band
+        description: "Age band derived from the validated bronze birth date."
+        data_type: text
+        tests:
+          - accepted_values:
+              values: ['18-24', '25-34', '35-44', '45-54', '55-64', '65+', 'Unknown']
+      - name: is_hire_date_consistent
+        description: "The hire date is on or after the validated birth date when both are available."
+        data_type: boolean
+        tests:
+          - is_true
       - name: home_terminal
         description: "Home terminal."
         data_type: text
@@ -382,9 +387,10 @@ models:
         data_type: boolean
         tests:
           - is_true
-      - name: fuel_card_number
-        description: "Fuel card number (PII - masked in gold)."
+      - name: fuel_card_masked
+        description: "Fuel card masked to its last four characters. Cards of four characters or fewer are fully masked."
         data_type: text
+        meta: {contains_pii: true}
       - name: loaded_at
         description: "Source load timestamp."
         data_type: timestamp without time zone
@@ -997,6 +1003,9 @@ unit_tests:
       macros:
         is_incremental: false
     given:
+      - input: source('ingestion_audit', 'v_latest_source_deletion')
+        format: sql
+        rows: select null::timestamptz as deleted_at
       - input: source('bronze', 'mongo__delivery_events')
         rows:
           - event_id: UTC-EARLIER

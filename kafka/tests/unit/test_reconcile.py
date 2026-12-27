@@ -38,6 +38,15 @@ def test_reconcile_passes_batch_and_cutoff_age(monkeypatch: pytest.MonkeyPatch) 
         calls.append((batch_id, age_hours))
         return 1
 
+    monkeypatch.setitem(
+        sys.modules,
+        "utils.audit",
+        SimpleNamespace(
+            log_error=lambda **_: pytest.fail(
+                "enabled reconciliation must not log a skip"
+            )
+        ),
+    )
     monkeypatch.setattr(reconcile_module, "fetchone", lambda *_: ("ENABLED",))
     monkeypatch.setattr(reconcile_module, "record_comparison", record)
     monkeypatch.setenv("STREAM_MIN_WINDOW_AGE_HOURS", "24")

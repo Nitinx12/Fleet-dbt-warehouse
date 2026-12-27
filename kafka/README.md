@@ -99,3 +99,5 @@ image. Set `JAVA_HOME` to the Java installation directory or put `java` on `PATH
 Integration tests use the local Kafka profile and a
 throwaway `fleet_it_*` database; they are skipped unless
 `RUN_STREAM_INTEGRATION=1` and the stack is already running.
+
+On Windows without Java, `make stream-test` uses the Java-enabled Docker test image. Both paths run the same unit suite without starting Kafka.

@@ -1,6 +1,7 @@
+-- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_deletes',
     unique_key           = 'trip_id',
     on_schema_change     = 'fail',
     indexes              = [{'columns': ['trip_id'], 'unique': true}],
@@ -82,10 +83,10 @@ validated AS (
 )
 SELECT
     trip_id,
-    load_id,
-    driver_id,
-    truck_id,
-    trailer_id,
+    {{ preserve_active_reference('validated.load_id', 'mysql__loads', 'load_id') }} AS load_id,
+    {{ preserve_active_reference('validated.driver_id', 'mysql__drivers', 'driver_id') }} AS driver_id,
+    {{ preserve_active_reference('validated.truck_id', 'mysql__trucks', 'truck_id') }} AS truck_id,
+    {{ preserve_active_reference('validated.trailer_id', 'mysql__trailers', 'trailer_id') }} AS trailer_id,
     dispatch_date,
     actual_distance_miles,
     actual_duration_hours::NUMERIC(10, 4)                           AS actual_duration_hours,

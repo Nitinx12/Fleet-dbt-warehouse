@@ -25,6 +25,9 @@ endif
 endif
 API_VERSION ?= 0.1.0
 DEMO_PG_PASSWORD_FILE ?=
+TABLE ?=
+FROM ?=
+TO ?=
 PSQL ?= psql
 ENV ?= dev
 SELECT ?=
@@ -347,8 +350,16 @@ stream-reset: check-version ## Drop checkpoints and truncate realtime; requires 
 	$(Q)$(call require_cmd,docker,Install Docker and Docker Compose.)
 	$(Q)CONFIRM="$(CONFIRM)" $(KAFKA_COMPOSE) run --rm stream-job python scripts/stream_admin.py reset
 
-stream-test: check-version ## Run Kafka-free streaming unit tests.
-	$(Q)PYTHONPATH=kafka "$(UV)" run --frozen --group kafka --group spark pytest kafka/tests/unit -m unit
+stream-test: check-version ## Run Kafka-free streaming unit tests, using Docker on Windows without Java.
+	$(Q)if [[ "$(MAKE_HOST)" == *Windows* || "$${OS:-}" == Windows_NT || "$${OSTYPE:-}" == msys* || "$${OSTYPE:-}" == cygwin* ]] \
+		&& ! command -v java >/dev/null 2>&1 \
+		&& { [ -z "$${JAVA_HOME:-}" ] || [ ! -x "$$JAVA_HOME/bin/java.exe" ]; }; then \
+		$(call require_cmd,docker,Install Docker to run the streaming suite on Windows without Java.); \
+		MSYS_NO_PATHCONV=1 docker build --file kafka/Dockerfile --target stream-tests --tag fleet-stream:unit .; \
+		MSYS_NO_PATHCONV=1 docker run --rm --network none --entrypoint /opt/venv/bin/python fleet-stream:unit -m pytest kafka/tests/unit -m unit; \
+	else \
+		PYTHONPATH=kafka "$(UV)" run --frozen --group kafka --group spark python -m pytest kafka/tests/unit -m unit; \
+	fi
 
 stream-test-integration: check-version ## Run streaming tests that need the local Kafka stack.
 	$(Q)PYTHONPATH=kafka "$(UV)" run --frozen --group kafka --group spark pytest kafka/tests/integration -m integration
@@ -477,7 +488,7 @@ env-check: check-version ## Verify application-required environment variables.
 	$(Q)"$(UV)" run --no-sync python -c "import utils.engine; print('env OK: all required variables set')"
 
 ## Database and ingestion
-.PHONY: db-init db-init-audit ingest load-fixtures publish-marts
+.PHONY: db-init db-init-audit ingest backfill load-fixtures publish-marts
 db-init: check-tools ## Create the warehouse database and apply SQL bootstrap scripts.
 	$(Q)$(call require_cmd,$(PSQL),Install the PostgreSQL client and put psql on PATH.)
 	$(Q)$(call confirm_destructive)
@@ -507,6 +518,14 @@ ingest: check-version ## Load MySQL and MongoDB sources into the bronze layer.
 	$(Q)$(call confirm_production)
 	$(Q)printf '%s\n' "==> Ingesting sources into ENV=$(ENV)"
 	$(Q)"$(UV)" run --no-sync python scripts/ingestion.py
+
+backfill: export BACKFILL_TABLE = $(TABLE)
+backfill: export BACKFILL_FROM = $(FROM)
+backfill: export BACKFILL_TO = $(TO)
+backfill: check-version ## Backfill one cursor table for inclusive TABLE, FROM and TO dates.
+	$(Q)$(call require_environment)
+	$(Q)$(call confirm_production)
+	$(Q)"$(UV)" run --no-sync python scripts/ingestion.py --table "$$BACKFILL_TABLE" --from "$$BACKFILL_FROM" --to "$$BACKFILL_TO"
 
 load-fixtures: check-version ## Load contract samples into bronze; requires FIXTURE_LOAD=1.
 	$(Q)$(call require_environment)

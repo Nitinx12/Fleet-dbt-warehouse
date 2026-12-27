@@ -39,6 +39,28 @@ def test_help_documents_verify_target() -> None:
     assert "Run all non-destructive local quality checks." in help_output
 
 
+def test_backfill_target_passes_table_and_dates_to_ingestion() -> None:
+    """Expose the one-table date window through Make."""
+    help_output = _make("help")
+    dry_run = _make(
+        "--dry-run", "backfill", "TABLE=loads", "FROM=2022-01-01", "TO=2022-01-31"
+    )
+    assert "Backfill one cursor table" in help_output
+    assert (
+        'scripts/ingestion.py --table "$BACKFILL_TABLE" --from "$BACKFILL_FROM" --to "$BACKFILL_TO"'
+        in dry_run
+    )
+
+
+def test_stream_test_uses_docker_on_windows_without_java() -> None:
+    """Keep the complete unit selection on both the Windows fallback and host paths."""
+    dry_run = _make("--dry-run", "stream-test", "OS=Windows_NT")
+    assert "command -v java" in dry_run
+    assert "--target stream-tests" in dry_run
+    assert "--network none" in dry_run
+    assert dry_run.count("-m pytest kafka/tests/unit -m unit") == 2
+
+
 def test_local_stack_targets(tmp_path: Path) -> None:
     """Expose the local stack commands and build fixtures on isolated Postgres."""
     help_output = _make("help")

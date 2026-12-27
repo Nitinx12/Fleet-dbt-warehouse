@@ -24,7 +24,6 @@ DECLARE
 
     -- Check 1: "later" must be >= "earlier" (NULLs skipped)
     v_date_rules     CONSTANT JSONB := '[
-        {"table": "drivers", "key": "driver_id", "earlier": "date_of_birth", "later": "hire_date"},
         {"table": "drivers", "key": "driver_id", "earlier": "hire_date",     "later": "termination_date"}
     ]'::JSONB;
 
@@ -57,6 +56,7 @@ DECLARE
 
     -- Check 3: derived flags must be TRUE (dbt is_true)
     v_flag_rules     CONSTANT JSONB := '[
+        {"table": "drivers",              "key": "driver_id",         "column": "is_hire_date_consistent"},
         {"table": "drivers",              "key": "driver_id",         "column": "is_employment_consistent"},
         {"table": "fuel_purchases",       "key": "fuel_purchase_id",  "column": "is_total_cost_consistent"},
         {"table": "maintenance_records",  "key": "maintenance_id",    "column": "is_total_cost_consistent"},
@@ -69,7 +69,6 @@ DECLARE
         {"table": "delivery_events",     "key": "event_id",          "column": "actual_datetime",       "tol_days": 1},
         {"table": "drivers",             "key": "driver_id",         "column": "hire_date"},
         {"table": "drivers",             "key": "driver_id",         "column": "termination_date"},
-        {"table": "drivers",             "key": "driver_id",         "column": "date_of_birth"},
         {"table": "fuel_purchases",      "key": "fuel_purchase_id",  "column": "purchase_date",         "tol_days": 1},
         {"table": "loads",               "key": "load_id",           "column": "load_date"},
         {"table": "maintenance_records", "key": "maintenance_id",    "column": "maintenance_date"},

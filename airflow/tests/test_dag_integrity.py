@@ -44,6 +44,7 @@ def test_batch_cleanup_dag_shape() -> None:
     assert str(dag.schedule) == "*/15 * * * *"
     assert dag.timezone.name == "Asia/Kolkata"
     assert dag.catchup is False
+    assert dag.is_paused_upon_creation is False
     assert dag.max_active_runs == 1
     assert dag.tags == ["fleet", "maintenance"]
     assert set(dag.task_ids) == {"fail_stale_batches"}

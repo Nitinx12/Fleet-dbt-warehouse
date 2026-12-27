@@ -5,19 +5,26 @@ profile: fleet_dbt
 
 models:
   fleet_dbt:
+    +pre-hook: "{{ lock_source_deletions() }}"
     silver:
       +schema: silver
       +materialized: table
+      +meta:
+        deletion_build_timestamp: silver_loaded_at
       +contract:
           enforced: true
     gold:
       +schema: gold
       +materialized: table
+      +meta:
+        deletion_build_timestamp: gold_loaded_at
       +contract:
           enforced: true
     marts:
       +schema: marts
       +materialized: table
+      +meta:
+        deletion_build_timestamp: mart_loaded_at
       +contract:
           enforced: true
 

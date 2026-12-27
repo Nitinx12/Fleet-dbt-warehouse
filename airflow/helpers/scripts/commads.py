@@ -31,6 +31,10 @@ MARTS_TEST_SELECTORS = (MART_SELECTOR, MART_RECONCILE_TEST)
 class CommandError(RuntimeError):
     """Raised when a script exits unsuccessfully."""
 
+    def __init__(self, returncode: int) -> None:
+        super().__init__(f"command failed with exit code {returncode}")
+        self.returncode = returncode
+
 
 def _identifier(value: str, name: str = "identifier") -> str:
     if not IDENTIFIER.fullmatch(value):
@@ -51,6 +55,19 @@ def ingest_argv(
         _identifier(source, "source"),
         "--table",
         _identifier(table, "table"),
+        "--batch-id",
+        str(batch_id),
+        "--airflow-dag-id",
+        dag_id,
+        "--airflow-run-id",
+        run_id,
+    ]
+
+
+def finalize_ingestion_argv(batch_id: int, dag_id: str, run_id: str) -> list[str]:
+    """Return the argv for the validated ingestion batch commit."""
+    return _base("ingestion.py") + [
+        "--finalize-batch",
         "--batch-id",
         str(batch_id),
         "--airflow-dag-id",
@@ -139,7 +156,7 @@ def run_command(argv: Sequence[str], timeout: int = 3_600) -> None:
     if output:
         log.info("%s", output.rstrip())
     if completed.returncode:
-        raise CommandError(f"command failed with exit code {completed.returncode}")
+        raise CommandError(completed.returncode)
 
 
 build_ingest_command = ingest_argv

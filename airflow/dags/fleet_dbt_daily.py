@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pendulum
+from airflow.exceptions import AirflowFailException
 from airflow.sdk import DAG, Asset, TaskGroup, TriggerRule, get_current_context, task
 
 DAG_DIRECTORY = Path(__file__).resolve().parent
@@ -32,6 +33,7 @@ from helpers.scripts.commads import (
     build_ingest_command,
     build_publish_command,
     build_stream_reconcile_command,
+    finalize_ingestion_argv,
     run_command,
 )
 from helpers.scripts.dbt_assets import load_asset_keys
@@ -132,19 +134,28 @@ def ingest_table(source: str, table: str, batch_id: int) -> None:
     """Land one source table through the existing ingestion script."""
     batch_id, dag_id, run_id, _ = _active_batch(batch_id)
     argv = build_ingest_command(source, table, batch_id, dag_id, run_id)
-    run_command(argv, int(INGESTION_TIMEOUT.total_seconds()))
+    try:
+        run_command(argv, int(INGESTION_TIMEOUT.total_seconds()))
+    except CommandError as error:
+        if error.returncode == 2:
+            raise AirflowFailException("Source contract validation failed") from error
+        raise
 
 
 @task(
     task_id="ingest_done",
     retries=0,
-    execution_timeout=timedelta(minutes=5),
+    execution_timeout=INGESTION_TIMEOUT,
     on_failure_callback=on_task_failure,
 )
 def ingest_done(batch_id: int) -> None:
-    """Require a successful audit record for every contract source table."""
-    batch_id, _, _, _ = _active_batch(batch_id)
+    """Finish source reconciliation and checkpointing after every task succeeds."""
+    batch_id, dag_id, run_id, _ = _active_batch(batch_id)
     assert_ingestion_complete(batch_id, set(INGEST_AUDIT_TASKS))
+    run_command(
+        finalize_ingestion_argv(batch_id, dag_id, run_id),
+        int(INGESTION_TIMEOUT.total_seconds()),
+    )
 
 
 @task(retries=0, execution_timeout=DBT_TIMEOUT, on_failure_callback=on_task_failure)

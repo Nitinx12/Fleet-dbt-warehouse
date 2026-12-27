@@ -1,5 +1,6 @@
 // Parameterised read-only queries over the marts schema and audit view.
 
+using System.Data.Common;
 using Fleet.DataPipeline.Api.Configuration;
 using Fleet.DataPipeline.Api.Models;
 using Npgsql;
@@ -154,17 +155,17 @@ public sealed class NpgsqlReadOnlyRepository(
         }
     }
 
-    private static TruckCostMonthly ReadTruckCost(NpgsqlDataReader reader) => new(
+    internal static TruckCostMonthly ReadTruckCost(DbDataReader reader) => new(
         String(reader, "mart_key"),
         Int32(reader, "month_key"),
-        DateTime(reader, "month_start_date"),
-        Int32(reader, "year_number"),
-        Int32(reader, "quarter_number"),
-        Int32(reader, "month_number"),
+        NullableDateTime(reader, "month_start_date"),
+        NullableInt32(reader, "year_number"),
+        NullableInt32(reader, "quarter_number"),
+        NullableInt32(reader, "month_number"),
         String(reader, "month_name"),
         String(reader, "year_month"),
-        String(reader, "truck_id"),
-        Int32(reader, "unit_number"),
+        NullableString(reader, "truck_id"),
+        NullableInt32(reader, "unit_number"),
         String(reader, "truck_make"),
         NullableInt32(reader, "truck_model_year"),
         String(reader, "truck_fuel_type"),
@@ -221,44 +222,53 @@ public sealed class NpgsqlReadOnlyRepository(
         Int64(reader, "recon_mismatches"),
         Int64(reader, "errors_open"));
 
-    private static int Ordinal(NpgsqlDataReader reader, string column) => reader.GetOrdinal(column);
+    private static int Ordinal(DbDataReader reader, string column) => reader.GetOrdinal(column);
 
-    private static string String(NpgsqlDataReader reader, string column) => reader.GetString(Ordinal(reader, column));
+    private static string String(DbDataReader reader, string column) => reader.GetString(Ordinal(reader, column));
 
-    private static int Int32(NpgsqlDataReader reader, string column) => reader.GetInt32(Ordinal(reader, column));
+    private static string? NullableString(DbDataReader reader, string column)
+    {
+        var i = Ordinal(reader, column);
+        return reader.IsDBNull(i) ? null : reader.GetString(i);
+    }
 
-    private static int? NullableInt32(NpgsqlDataReader reader, string column)
+    private static int Int32(DbDataReader reader, string column) => reader.GetInt32(Ordinal(reader, column));
+
+    private static int? NullableInt32(DbDataReader reader, string column)
     {
         var i = Ordinal(reader, column);
         return reader.IsDBNull(i) ? null : reader.GetInt32(i);
     }
 
-    private static long Int64(NpgsqlDataReader reader, string column) => reader.GetInt64(Ordinal(reader, column));
+    private static long Int64(DbDataReader reader, string column) => reader.GetInt64(Ordinal(reader, column));
 
-    private static long? NullableInt64(NpgsqlDataReader reader, string column)
+    private static long? NullableInt64(DbDataReader reader, string column)
     {
         var i = Ordinal(reader, column);
         return reader.IsDBNull(i) ? null : reader.GetInt64(i);
     }
 
-    private static decimal Decimal(NpgsqlDataReader reader, string column) => reader.GetDecimal(Ordinal(reader, column));
+    private static decimal Decimal(DbDataReader reader, string column) => reader.GetDecimal(Ordinal(reader, column));
 
-    private static decimal? NullableDecimal(NpgsqlDataReader reader, string column)
+    private static decimal? NullableDecimal(DbDataReader reader, string column)
     {
         var i = Ordinal(reader, column);
         return reader.IsDBNull(i) ? null : reader.GetDecimal(i);
     }
 
-    private static bool? NullableBoolean(NpgsqlDataReader reader, string column)
+    private static bool? NullableBoolean(DbDataReader reader, string column)
     {
         var i = Ordinal(reader, column);
         return reader.IsDBNull(i) ? null : reader.GetBoolean(i);
     }
 
-    private static DateTime DateTime(NpgsqlDataReader reader, string column) =>
-        reader.GetFieldValue<DateTime>(Ordinal(reader, column));
+    private static DateTime? NullableDateTime(DbDataReader reader, string column)
+    {
+        var i = Ordinal(reader, column);
+        return reader.IsDBNull(i) ? null : reader.GetFieldValue<DateTime>(i);
+    }
 
-    private static DateTimeOffset? NullableDateTimeOffset(NpgsqlDataReader reader, string column)
+    private static DateTimeOffset? NullableDateTimeOffset(DbDataReader reader, string column)
     {
         var i = Ordinal(reader, column);
         return reader.IsDBNull(i) ? null : reader.GetFieldValue<DateTimeOffset>(i);

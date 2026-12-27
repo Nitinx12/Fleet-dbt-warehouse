@@ -183,7 +183,7 @@ models:
 
   - name: mart_equipment_utilization_daily
     description: >
-      Fleet utilisation mart. Grain: dispatch date x truck x trailer. Source: fct_shipments (trip rows).
+      Fleet utilisation mart. Grain: dispatch date x truck x trailer. Each silver trip contributes once.
       Use for miles, hours, MPG, speed and idle dashboards by equipment.
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: fleet}
     columns:
@@ -839,7 +839,7 @@ models:
 
   - name: mart_truck_cost_monthly
     description: >
-      Truck operating-cost mart. Grain: month x truck. Sources: fct_fleet_events and fct_shipments.
+      Truck operating-cost mart. Grain: month x truck. Sources: fct_fleet_events and individual silver trips.
       Use for cost per mile and maintenance dashboards.
     meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: fleet}
     columns:
@@ -1013,6 +1013,12 @@ unit_tests:
   - name: test_assert_marts_reconcile_to_facts_flags_revenue_drift
     model: assert_marts_reconcile_to_facts
     given:
+      - input: ref('trips')
+        format: sql
+        rows: |
+          select 250::integer as actual_distance_miles, 25::numeric as fuel_gallons_used
+          union all
+          select 500::integer, 50::numeric
       - input: ref('fct_shipments')
         format: sql
         rows: |
@@ -1029,7 +1035,7 @@ unit_tests:
       - input: ref('mart_equipment_utilization_daily')
         format: sql
         rows: |
-          select 1::bigint as trips_count, 250::bigint as distance_miles
+          select 2::bigint as trips_count, 750::bigint as distance_miles, 75::numeric as fuel_gallons_used
       - input: ref('mart_driver_scorecard_monthly')
         format: sql
         rows: |
@@ -1053,11 +1059,8 @@ unit_tests:
       - input: ref('mart_truck_cost_monthly')
         format: sql
         rows: |
-          select 40::numeric as fuel_cost, 60::numeric as maintenance_cost
-      - input: ref('mart_truck_cost_monthly')
-        format: sql
-        rows: |
-          select 40::numeric as fuel_cost, 60::numeric as maintenance_cost
+          select 40::numeric as fuel_cost, 60::numeric as maintenance_cost,
+                 2::bigint as trips_count, 750::bigint as distance_miles, 75::numeric as mpg_gallons
     expect:
       format: sql
       rows: |

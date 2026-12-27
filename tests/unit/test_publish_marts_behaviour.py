@@ -487,6 +487,39 @@ def test_incremental_without_pending_rows_uses_existing_count(
     assert (changed, target, snap.source_rows) == (0, 4, 4)
 
 
+@pytest.mark.parametrize("pending", [0, 1])
+def test_incremental_publish_rejects_a_removed_source_key(
+    monkeypatch: pytest.MonkeyPatch, pending: int
+) -> None:
+    """A Delta merge retains a deleted mart key and the count check rejects it."""
+    previous = datetime(2026, 1, 2, tzinfo=UTC)
+    high = datetime(2026, 1, 3, tzinfo=UTC)
+    monkeypatch.setattr(
+        publish, "_snapshot", lambda *_a: publish.Snapshot(1, pending, 0, high)
+    )
+    monkeypatch.setattr(publish, "_merge_rows", lambda *_a: pending)
+    monkeypatch.setattr(publish, "_count", lambda *_a: 2)
+    cursor = _cursor(**{"SELECT max": [(previous, 2)]})
+    versions: list[str] = []
+    restored: list[int] = []
+
+    def table_version(_cursor: Any, mart: str) -> int:
+        versions.append(mart)
+        return 4
+
+    monkeypatch.setattr(publish, "_table_version", table_version)
+    monkeypatch.setattr(
+        publish, "_rollback", lambda _cursor, _mart, version: restored.append(version)
+    )
+    with pytest.raises(
+        publish.PublishError, match="row count mismatch: source=1, target=2"
+    ):
+        publish._incremental(_pg(), cursor, "mart_x", COLUMNS)
+
+    assert versions == (["mart_x"] if pending else [])
+    assert restored == ([4] if pending else [])
+
+
 def test_initial_load_marks_the_table_ready(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

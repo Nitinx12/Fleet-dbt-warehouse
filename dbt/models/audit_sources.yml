@@ -1,0 +1,9 @@
+version: 2
+sources:
+  - name: ingestion_audit
+    schema: audit
+    tables:
+      - name: v_latest_source_deletion
+        description: Most recent committed hard deletion from bronze.
+      - name: source_key_deletions
+        description: Confirmed source business keys removed from bronze.

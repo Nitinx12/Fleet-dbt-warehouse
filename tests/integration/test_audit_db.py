@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
+from airflow.helpers.scripts import finalize_audit
 from utils.audit import (
     log_data_quality,
     log_dbt_results,
@@ -18,6 +20,72 @@ from utils.audit import (
     start_task,
     task_run,
 )
+
+
+def test_cleanup_recovers_an_expired_batch_when_setting_is_absent(
+    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Recover the abandoned batch without closing recent or terminal batches."""
+    pg = postgres_engine
+    monkeypatch.setattr(finalize_audit, "get_postgres_engine", lambda: pg)
+    monkeypatch.delenv("FLEET_STALE_CLEANUP_ENABLED", raising=False)
+    monkeypatch.delenv("FLEET_STALE_BATCH_MAX_AGE_HOURS", raising=False)
+    age = finalize_audit.stale_batch_max_age()
+    batches = {}
+    with pg.begin() as conn:
+        for label in ("stale", "recent", "finished"):
+            pipeline = f"cleanup_{label}_{uuid4().hex[:8]}"
+            conn.execute(
+                text(
+                    "INSERT INTO control.pipeline (pipeline_name, airflow_dag_id) VALUES (:name, :name)"
+                ),
+                {"name": pipeline},
+            )
+            batch_id = conn.execute(
+                text("SELECT control.start_batch(:name, :name, 'start', NULL, 'test')"),
+                {"name": pipeline},
+            ).scalar_one()
+            batches[label] = batch_id
+            if label != "recent":
+                conn.execute(
+                    text(
+                        "UPDATE control.batch SET started_at = now() - :age WHERE batch_id = :id"
+                    ),
+                    {"age": age + timedelta(minutes=1), "id": batch_id},
+                )
+            if label == "finished":
+                conn.execute(
+                    text("SELECT control.finish_batch(:id, 'SUCCEEDED')"),
+                    {"id": batch_id},
+                )
+
+    assert finalize_audit.stale_cleanup_enabled()
+    assert finalize_audit.fail_stale_batches() == 1
+    assert finalize_audit.fail_stale_batches() == 0
+    with pg.connect() as conn:
+        statuses = dict(
+            conn.execute(
+                text(
+                    "SELECT batch_id, status FROM control.batch WHERE batch_id = ANY(:ids)"
+                ),
+                {"ids": list(batches.values())},
+            ).all()
+        )
+        assert statuses == {
+            batches["stale"]: "FAILED",
+            batches["recent"]: "RUNNING",
+            batches["finished"]: "SUCCEEDED",
+        }
+        assert (
+            conn.execute(
+                text(
+                    "SELECT count(*) FROM audit.pipeline_run_log WHERE batch_id = :id "
+                    "AND event_type = 'FAILED' AND event_message LIKE 'Marked stale:%'"
+                ),
+                {"id": batches["stale"]},
+            ).scalar_one()
+            == 1
+        )
 
 
 def test_round_trip_rolls_back_cleanly(postgres_engine: Engine) -> None:

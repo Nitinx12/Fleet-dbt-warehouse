@@ -19,6 +19,33 @@
 
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS audit.source_key_deletions (
+    batch_id bigint NOT NULL REFERENCES control.batch (batch_id),
+    landing_table text NOT NULL,
+    business_key jsonb NOT NULL,
+    deleted_at timestamptz NOT NULL DEFAULT statement_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS ix_source_key_deletions_deleted_at
+    ON audit.source_key_deletions (deleted_at DESC);
+
+CREATE INDEX IF NOT EXISTS ix_source_key_deletions_landing_key
+    ON audit.source_key_deletions (landing_table, business_key);
+
+DROP TRIGGER IF EXISTS trg_source_key_deletions_no_change ON audit.source_key_deletions;
+CREATE TRIGGER trg_source_key_deletions_no_change
+    BEFORE UPDATE OR DELETE ON audit.source_key_deletions
+    FOR EACH ROW EXECUTE FUNCTION audit.prevent_modification();
+
+DROP TRIGGER IF EXISTS trg_source_key_deletions_no_truncate ON audit.source_key_deletions;
+CREATE TRIGGER trg_source_key_deletions_no_truncate
+    BEFORE TRUNCATE ON audit.source_key_deletions
+    FOR EACH STATEMENT EXECUTE FUNCTION audit.prevent_modification();
+
+CREATE OR REPLACE VIEW audit.v_latest_source_deletion AS
+SELECT max(deleted_at) AS deleted_at
+FROM audit.source_key_deletions;
+
 -- -----------------------------------------------------------------------------
 -- 1. audit.dbt_invocation  (append-only)
 --    One row per dbt invocation; dbt_run_results / data_quality_results point

@@ -22,7 +22,7 @@ The warehouse turns two operational source systems into governed, reusable BI ma
 | Every step is safe to run twice | Incremental upserts on business keys, dbt `delete+insert` with unique keys, watermark reprocessing windows, MERGE-based publishing, batch upserts. |
 | Dev and CI never touch production schemas | `ci` prefixes layer schemas with `DBT_SCHEMA_PREFIX`; fixture loading refuses databases outside `fleet_dev`/`fleet_it_*`; production needs `ENV=prod CONFIRM=yes`. |
 | Failures leave evidence | `control.batch` holds run state; `audit.*` holds append-only task, dbt, DQ, reconciliation and error records; `pg_notify('pipeline_failure', …)` fires on batch failure. |
-| Sensitive data stops at a layer | PII is retained only in `bronze`/selected `silver` models, hashed/masked or dropped in `gold`, and excluded from the Databricks publication allowlist. |
+| Sensitive data stops at a layer | Silver hashes licenses, bands birth dates and masks fuel cards. Gold uses those protected values. The Databricks publication allowlist excludes PII. |
 
 ---
 
@@ -160,9 +160,10 @@ flowchart TD
 | Aspect | Behavior |
 |---|---|
 | Extraction | MySQL and Mongo include both endpoints from the saved watermark minus the contract lookback through the captured maximum cursor. Mongo projects the contract columns and applies string bounds. |
-| FULL load | Stage the full extract, remove absent keys and upsert changed rows in one bronze transaction. An empty extract is ignored, so a failed read cannot clear bronze. |
+| FULL load | Upsert changed rows after validating the extract count. Batch-wide key reconciliation handles deletes after ingestion, using a separate complete source scan. |
 | INCREMENTAL load | Upsert by contract primary key. A null-safe comparison of non-key columns guards each update. |
-| Watermark | Ingestion advances the checkpoint after the bronze transaction commits and before the reconciliation scan. The control function rejects regressions. |
+| Hard deletes | MySQL and MongoDB key reconciliation confirms absences outside the cursor window. Empty extracts cannot authorize deletes. If any table would lose more than `INGEST_MAX_DELETE_PCT` of its landed rows, the batch fails and no deletes commit. Otherwise bronze deletes and the corresponding append-only audit keys commit together. |
+| Watermark | Source tasks record candidates after validation and the bronze write. The ingest barrier advances eligible checkpoints in one transaction after every selected source succeeds. A lower source maximum leaves the existing checkpoint in place. |
 | Bronze idempotency | Replaying identical inputs preserves each row's values and `_ingested_at`. |
 | Batch | Airflow supplies dag id/run id; standalone scripts open their own `fleet_daily` batch. Only one `RUNNING` batch per pipeline is allowed. |
 | Audit | Each table load scans source and bronze contract columns. `audit.reconciliation_results` records row counts, SHA-256 checksums and counts of missing, extra, changed and duplicate rows. A scan failure writes `RECON_SCAN_INCOMPLETE` to `audit.error_log`. Findings are observational. |
@@ -226,6 +227,10 @@ Macros and variables:
 | `gold_date_start` / `gold_date_end` | `2015-01-01` / `2035-12-31` | `dim_date` range. |
 
 Fact/mart reprocessing is deliberately wider than a single run: a late bronze arrival or a changed silver row is re-keyed and propagated forward through `silver_loaded_at` → `gold_loaded_at` → `source_gold_loaded_at` → `mart_loaded_at`.
+
+After a new bronze deletion, incremental silver, fact and mart models reconcile their full result sets and remove keys that no longer exist. Silver clears references to confirmed deleted parents that are absent from bronze. Existing relationship tests still reject unexplained references. Gold uses the Unknown dimension member when a surviving event can no longer resolve its dimension key.
+
+The utilization and truck-cost marts use individual silver trips to preserve each trip's dispatch date and equipment. They recompute the current groups, keep unchanged groups' publish timestamps, and remove groups that have lost their last row. Shipment revenue remains at the shipment grain.
 
 ### 5.4 Mart publication
 
@@ -444,12 +449,12 @@ flowchart TD
 | Property | Value |
 |---|---|
 | DAG | `fleet_daily_load`, `0 2 * * *` `Asia/Kolkata` (02:00 IST = 20:30 UTC previous day), `start_date 2025-01-01`, `catchup=False`, `max_active_runs=1`, `dagrun_timeout=6h`. |
-| DAGs paused at creation | Yes; unpausing is a deliberate manual operations step. |
+| DAGs paused at creation | Operator-controlled DAGs start paused. The stale-batch safety net starts unpaused. |
 | Ingestion tasks | 2 retries, 5→30 min exponential backoff, 45 min execution timeout, pools `mysql_pool`/`mongo_pool`. |
 | dbt tasks | No automatic retry, 60 min timeout, strict `run` → `test` stage ordering. |
 | Publish task | 1 retry with 10 min delay, 90 min timeout. |
 | Failure handling | Task failures log to `audit.error_log` via SQL triggers; DAG failure closes the batch as `FAILED`, emits `pg_notify`, and sends one redacted notification. |
-| Other DAGs | `fleet_watchdog` probes stream health every 15 minutes. `fleet_batch_cleanup` calls `control.fail_stale_batches()` every 15 minutes when enabled (default `false`, max age 6 hours). `fleet_report_weekly` logs the prior completed week’s sales and delivery metrics using a read-only dbt macro. |
+| Other DAGs | `fleet_watchdog` probes stream health every 15 minutes. `fleet_batch_cleanup` calls `control.fail_stale_batches()` every 15 minutes when enabled (default `true`, max age 6 hours). `fleet_report_weekly` logs the prior completed week’s sales and delivery metrics using a read-only dbt macro. |
 | dbt assets | `silver_run`, `gold_dims_run`, `gold_facts_run` and `marts_run` publish manifest-keyed asset outlets loaded from committed `airflow/assets/dbt_asset_keys.json`. CI runs `make dbt-asset-keys-check` after `make dbt-parse ENV=ci`. |
 | Scheduling model | Cron and task dependencies still drive execution; assets publish lineage and are not event-driven triggers. |
 
@@ -498,10 +503,10 @@ flowchart LR
 
 | Value | Where it may exist | Required handling |
 |---|---|---|
-| `drivers.license_number` | bronze, silver, `dim_drivers` | Hashed with `gold_hash_pii()` into `license_number_hash`; raw value stops at gold. |
-| `drivers.date_of_birth` | bronze, silver, `dim_drivers` | Converted to `age_years`/`age_band`; never in a mart. |
+| `drivers.license_number` | Bronze | Hashed in silver with `gold_hash_pii()`. Gold uses the same hash. |
+| `drivers.date_of_birth` | Bronze | Silver derives `age_years` and `age_band` from the validated birth date. |
 | `drivers.first_name`, `last_name` | Postgres bronze/silver only | Dropped in gold except a controlled `full_name` display value; driver scorecard never leaves Postgres. |
-| `fuel_purchases.fuel_card_number` | bronze, silver | Masked to last four digits in `fct_fleet_events`; not published. |
+| `fuel_purchases.fuel_card_number` | Bronze | Silver masks the card and Gold reuses the mask. The published marts omit card values. |
 | `safety_incidents.description` | Postgres bronze/silver only | Excluded from gold and from every published mart. |
 
 - All credentials, tokens and the PII salt come from environment variables; `.env` is ignored and `.env.example` holds placeholders only.

@@ -18,9 +18,16 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Changed
 
+- Final audit remediation verified on the CI-prefixed Docker stack and read-only `fleet_warehouse`: dbt passed all 403 resources in both incremental and full refresh with 0 `state.sql` differences over 40 relations, 0 bronze-to-silver delete drift, 0 raw PII columns in silver, 68 `make stream-test` tests in Docker, 309 Python tests passed, 468 dashboard tests passed, and 52 API tests passed; pending warehouse repair, rollback, untested items and known limits moved to `DEPLOYMENT.md` §15.
 - `fleet_report_weekly` logs loads, revenue, completed deliveries, and on-time delivery rate for the previous completed week. Empty weeks produce an explicit no-data summary.
 - Incremental extraction includes both endpoints of each contract's lookback. Bronze preserves the ingestion time of identical rows. Each table load reports source and bronze key differences and payload checksums to audit.
-- A full load with an empty extract is ignored instead of clearing bronze, so a failed source read cannot wipe the landing table.
+- Confirmed MySQL and MongoDB hard deletes are audited by key and removed through the Postgres marts. The batch rejects all deletes if a table exceeds its configured delete limit.
+- Ingestion rejects duplicate business keys and values below declared source minima. Checkpoints advance together after the batch passes validation.
+- The utilization and truck-cost marts include every trip at its own equipment and dispatch grain. Reconciliation compares their measures with the complete trip input.
+- Silver protects driver licenses, birth dates and fuel cards before Gold joins drivers and events.
+- Airflow enables stale-batch recovery by default and starts the cleanup DAG unpaused on new installations.
+- `make backfill` lands one historical source date range without changing the daily watermark.
+- Windows uses the Java-enabled Docker image for `make stream-test` when Java is unavailable locally.
 - Reconcile distinct stream and Gold delivery IDs by scheduled UTC date. Keep
   status, cause, and stage evidence separate and report the recorded cutoff.
 - `make ask-eval` now honours `ASK_EVAL_ARGS` (for example `ASK_EVAL_ARGS="--max-calls 5"`, default 20): every provider attempt including retries and fallback models spends one call, the run stops at the first 429 instead of retrying or falling back, a spent budget stops the run with `MODEL_CALL_BUDGET`, and a failed check prints the model SQL plus expected versus actual columns; credentials are never logged.
@@ -46,6 +53,8 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Fixed
 
+- Spark applies the event-time range and watermark in the PostgreSQL query that feeds service windows and detention alerts.
+- The truck-cost API and .NET client preserve null truck and calendar attributes in monthly mart rows.
 - Dashboard test execution and documentation counts use the requirements overlay's Python so Streamlit imports resolve on Windows.
 - Local Spark tests use pytest's Python interpreter for worker processes.
 - Fixture reruns can reapply the audit bootstrap and build incrementally with the declared numeric precision.

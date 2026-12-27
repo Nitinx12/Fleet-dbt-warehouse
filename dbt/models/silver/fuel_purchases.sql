@@ -1,6 +1,7 @@
+-- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_deletes',
     unique_key           = 'fuel_purchase_id',
     on_schema_change     = 'fail',
     indexes              = [{'columns': ['fuel_purchase_id'], 'unique': true}],
@@ -51,7 +52,7 @@ cleaned AS (
         gallons::NUMERIC(10, 4)                                  AS gallons,
         price_per_gallon::NUMERIC(10, 4)                         AS price_per_gallon,
         total_cost::NUMERIC(12, 2)                               AS total_cost,
-        {{ clean_string('fuel_card_number') }}                   AS fuel_card_number,
+        {{ gold_mask_tail(clean_string('fuel_card_number')) }}  AS fuel_card_masked,
         {{ clean_timestamp('loaded_at') }}                       AS loaded_at,
         _ingested_at
     FROM deduplicated
@@ -73,16 +74,16 @@ validated AS (
         CASE WHEN gallons          >= 0 THEN gallons          END    AS gallons,
         CASE WHEN price_per_gallon >= 0 THEN price_per_gallon END    AS price_per_gallon,
         CASE WHEN total_cost       >= 0 THEN total_cost       END    AS total_cost,
-        fuel_card_number,
+        fuel_card_masked,
         loaded_at,
         _ingested_at
     FROM cleaned
 )
 SELECT
     fuel_purchase_id,
-    trip_id,
-    truck_id,
-    driver_id,
+    {{ preserve_active_reference('validated.trip_id', 'mysql__trips', 'trip_id') }} AS trip_id,
+    {{ preserve_active_reference('validated.truck_id', 'mysql__trucks', 'truck_id') }} AS truck_id,
+    {{ preserve_active_reference('validated.driver_id', 'mysql__drivers', 'driver_id') }} AS driver_id,
     purchase_date,
     location_city,
     location_state,
@@ -96,7 +97,7 @@ SELECT
         WHEN total_cost IS NULL OR gallons IS NULL OR price_per_gallon IS NULL THEN NULL
         ELSE ABS(total_cost - ROUND(gallons * price_per_gallon, 2)) <= 0.01
     END                                                             AS is_total_cost_consistent,
-    fuel_card_number,
+    fuel_card_masked,
     loaded_at,
     _ingested_at,
     CURRENT_TIMESTAMP                                               AS silver_loaded_at

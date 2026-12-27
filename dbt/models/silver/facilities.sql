@@ -1,6 +1,7 @@
+-- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_deletes',
     unique_key           = 'facility_id',
     on_schema_change     = 'fail',
     indexes              = [{'columns': ['facility_id'], 'unique': true}],

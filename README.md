@@ -58,7 +58,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 
 - 12 source tables (9 MySQL, 3 MongoDB) feed 28 dbt models: 12 silver, 9 gold and 7 marts.
 - 5 approved marts publish to Databricks; `mart_driver_scorecard_monthly` is excluded because it carries a driver display name.
-- 366 schema tests (the generic tests declared in YAML) plus 1 singular SQL test make 367 data tests (every dbt test in the manifest), all at 0 warn, packed into 403 manifest entries (398 manifest nodes plus 5 dbt unit tests, which run model SQL against tiny fixed inputs); 263 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
+- 366 schema tests (the generic tests declared in YAML) plus 1 singular SQL test make 367 data tests (every dbt test in the manifest), all at 0 warn, packed into 403 manifest entries (398 manifest nodes plus 5 dbt unit tests, which run model SQL against tiny fixed inputs); 278 collected Python/Airflow tests; 12 source contracts are checked by `make contracts-check`.
 - `fleet_daily_load` runs at `0 2 * * *` in `Asia/Kolkata`, with batches and watermarks in `control.*` and `audit.*`.
 - PII is reduced early: license numbers hashed, dates of birth banded, fuel cards masked, one driver mart excluded.
 - The opt-in Kafka/Spark speed layer writes only `realtime.*` and `audit.stream_health`.
@@ -76,7 +76,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 | dbt tests | 367 data tests (366 schema + 1 singular), 403 manifest entries (398 nodes + 5 unit tests), 0 warn | `dbt/target/manifest.json` |
 | dbt snapshots / unit tests | 3 snapshots, 5 unit tests | `dbt/target/manifest.json` |
 | Published marts | 5 of 6 `mart_*` models | `scripts/publish_marts.py` |
-| Python/Airflow tests | 263 collected (216 + 47) | pytest collection |
+| Python/Airflow tests | 278 collected (231 + 47) | pytest collection |
 | Dashboard tests | 468 | `make dashboard-test` |
 | CI jobs | 17 | `.github/workflows/` |
 <!-- facts:end -->
@@ -84,7 +84,7 @@ A daily analytics warehouse for fleet logistics operations. Contract-validated e
 ## Data quality and testing
 
 <!-- facts:start:quality -->
-Schema tests are the generic tests declared in YAML; data tests are every dbt test in the manifest, that is the schema tests plus the 1 singular SQL test. 367 dbt tests split 138 silver, 168 gold and 51 marts, plus 9 snapshot tests and 1 singular test, inside 403 manifest entries (398 nodes + 5 unit tests) at 0 warn severity; all contracts are enforced and all relationships are error severity. Python has 216 collected tests and Airflow 47; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 17 jobs. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
+Schema tests are the generic tests declared in YAML; data tests are every dbt test in the manifest, that is the schema tests plus the 1 singular SQL test. 367 dbt tests split 138 silver, 168 gold and 51 marts, plus 9 snapshot tests and 1 singular test, inside 403 manifest entries (398 nodes + 5 unit tests) at 0 warn severity; all contracts are enforced and all relationships are error severity. Python has 231 collected tests and Airflow 47; coverage is gated at `COV_MIN=80`. 12 source contracts are checked and CI has 17 jobs. Full gate table: [data quality](docs/DATA_QUALITY.md); inventory: [testing](docs/TESTING.md); site numbers: [site facts](site/SITE.md).
 <!-- facts:end -->
 
 ## Architecture
@@ -174,37 +174,6 @@ flowchart TD
 ```
  
 The batch path above is the governed warehouse. Alongside it, the opt-in Kafka/Spark speed layer writes only `realtime.*` plus append-only health rows, and the Streamlit site reads only three `audit` views. A separate [dashboard](dashboard/README.md) reads allowlisted `control` views through a read-only role. The [API](api/) serves read-only HTTP endpoints over the truck cost mart and batch summaries. None of them gates the daily batch. See the [Kafka runbook](kafka/README.md) and [architecture section 8](ARCHITECTURE.md#8-streamlit-project-site).
- 
-## API
- 
-`Fleet.DataPipeline.Api` is a .NET 8 service that reads from the PostgreSQL warehouse, not from Databricks.
- 
-| Endpoint | Returns | Source |
-|---|---|---|
-| `GET /health` | `200` when healthy, `503` when not | Warehouse check |
-| `GET /marts/truck-cost-monthly` | Monthly cost per truck, paged | `marts.mart_truck_cost_monthly` |
-| `GET /pipeline/runs` | Pipeline batch summaries, paged | `audit.v_batch_summary` |
- 
-The truck cost endpoint accepts `MonthKey`, `TruckKey`, `TruckId`, `MonthStartDateFrom`, `Sort`, `Page` (default 1) and `PageSize` (default 50).
- 
-### Run locally
- 
-```powershell
-make api-build
-make api-run
-```
- 
-Then open <http://localhost:8080/swagger>. `make api-run` reads the database settings (`PG_*` or `FLEET_DB_CONNECTION`, and `FLEET_MARTS_SCHEMA`) from `.env`. If you start the API another way, set them yourself.
- 
-### Test and package
- 
-| Command | Purpose |
-|---|---|
-| `make api-test` | Run the .NET tests |
-| `make api-test-integration` | Also run the warehouse-backed checks |
-| `make api-pack` | Pack the client NuGet package |
- 
-On pushes to `main`, CI publishes the image `ghcr.io/nitinx12/fleet-data-pipeline-api` and the client package to GitHub Packages.
  
 ### Layer colors
  
@@ -475,64 +444,6 @@ make clean                                                      # remove caches 
 ```
 
 </details>
-
-## Read-only data pipeline API
-
-`api/` hosts an ASP.NET Core .NET 8 service that only reads from the warehouse. It uses Npgsql with `default_transaction_read_only=on` and `SET TRANSACTION READ ONLY` on every request, explicit parameterised queries, fixed sort whitelists, pagination (`page` >= 1, `pageSize` 1–200) and `decimal` for all monetary columns. Swagger is available at `/swagger`, and `/` redirects to `/swagger` in Development. Warehouse failures return a generic 503 body while the full exception is logged on the server.
-
-| Endpoint | Source | Notes |
-|---|---|---|
-| `/health` | `SELECT 1` | `200 {"status":"healthy"}`; `503 {"status":"unhealthy"}` when the warehouse is unreachable |
-| `/marts/truck-cost-monthly` | `<FLEET_MARTS_SCHEMA>.mart_truck_cost_monthly` | Filters: `monthKey`, `truckKey`, `truckId`, `monthStartDateFrom`, `sort` (`month_desc`, `cost_desc`, `truck_asc`) |
-| `/pipeline/runs` | `audit.v_batch_summary` | Filters: `pipelineName`, `status`, `sort` (`started_desc`, `started_asc`, `batch_desc`); excludes `error_message` and `triggered_by` |
-
-Configuration comes from environment variables only:
-
-| Variable | Purpose | Default |
-|---|---|---|
-| `FLEET_DB_CONNECTION` | Full Npgsql connection string; read-only options are enforced on top | unset |
-| `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD`, `PG_DBNAME` | Connection parts used when `FLEET_DB_CONNECTION` is unset | `localhost`, `5432`, `postgres`, empty, `fleet_warehouse` |
-| `FLEET_MARTS_SCHEMA` | Validated plain SQL identifier for the marts schema | `marts` |
-
-The defaults target the governed warehouse (`fleet_warehouse` with `marts` and `audit` schemas). For a prefixed CI or demo build, set `PG_*` to that database and `FLEET_MARTS_SCHEMA` to its prefixed marts schema (for example `ci_demo_marts`). No PII columns or write endpoints are exposed.
-
-### Local API setup
-
-1. Install the .NET 8 SDK and start PostgreSQL. A local PostgreSQL 18 server listening on `localhost:5432` hosts `fleet_warehouse` with the populated `marts` and `audit` schemas; `make demo-local` is an alternative Docker fixture on port 55432.
-2. Copy `.env.example` to `.env` and set `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD` and `PG_DBNAME` to match that server. The API reads environment variables only; `make api-run` exports the `PG_*` and `FLEET_MARTS_SCHEMA` values from `.env` (via `-include .env` in the Makefile) so Npgsql gets the password required by SCRAM-SHA-256 authentication. If you launch with `dotnet run` or Docker instead of Make, pass those variables explicitly (see the `docker run` example below).
-3. Check the environment and the two source objects before starting the API:
-
-```bash
-make env-check
-PGPASSWORD="<PG_PASSWORD>" psql -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DBNAME" \
-  -c "SELECT count(*) FROM marts.mart_truck_cost_monthly;" \
-  -c "SELECT count(*) FROM audit.v_batch_summary;"
-```
-
-4. Start and verify the API:
-
-```bash
-make api-run
-curl -i http://localhost:8080/health
-curl -i http://localhost:8080/marts/truck-cost-monthly?page=1\&pageSize=2
-curl -i http://localhost:8080/pipeline/runs?page=1\&pageSize=2
-```
-
-`GET /` redirects (302) to `/swagger` in Development. `/health` returns `200 {"status":"healthy"}` when the warehouse is reachable and `503 {"status":"unhealthy"}` otherwise. Any warehouse error is logged with its full exception on the server, while HTTP responses stay free of internal details.
-
-The `Fleet.DataPipeline.Client` NuGet library (`client/`, version `0.1.0`) wraps the three endpoints with typed responses and `decimal` money. Build, test and run locally:
-
-```bash
-make api-build                 # restore and build the .NET solution
-make api-test                  # run the .NET unit/endpoint/client tests
-make api-test-integration      # optional warehouse-backed check
-make api-pack                  # pack Fleet.DataPipeline.Client 0.1.0 into artifacts/
-make api-docker-build          # build the non-root API image locally
-make api-run                   # serve the API on port 8080
-docker run --rm -p 8080:8080 -e PG_HOST -e PG_PORT -e PG_USER -e PG_PASSWORD -e PG_DBNAME -e FLEET_MARTS_SCHEMA fleet-data-pipeline-api:local
-```
-
-The `api-build-test` and `api-publish` jobs in `.github/workflows/ci.yml` build, test and pack the client on pull requests; pushes to `main` publish `ghcr.io/nitinx12/fleet-data-pipeline-api:0.1.0` (plus an immutable `sha-<commit>` tag) and the `0.1.0` package to GitHub Packages.
 
 ## Author, contact and license
 

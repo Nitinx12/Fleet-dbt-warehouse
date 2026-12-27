@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import replace
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Self
 
@@ -422,7 +423,7 @@ def test_counts_and_reconciliation_are_recorded(
         "log_reconciliation",
         lambda _batch, rows, **_kwargs: seen.extend(rows),
     )
-    ingestion._log_recon(pg, mysql, None, 4, _spec(), 10, 9, 8, "2026-01-02")
+    ingestion._log_recon(pg, mysql, None, 4, _spec(), 8, "2026-01-02")
     assert seen[0]["status"] == "MISMATCH"
     assert seen[0]["source_row_count"] == 10
     assert "extracted=8" in seen[0]["message"]
@@ -441,12 +442,29 @@ def test_mongo_content_scan_covers_keys_outside_the_extracted_window(
     monkeypatch.setattr(
         ingestion.audit, "log_reconciliation", lambda _, rows, **kw: seen.extend(rows)
     )
-    ingestion._log_recon(pg, None, mongo, 4, spec, 1, 1, 0, "2026-01-02")
+    ingestion._log_recon(pg, None, mongo, 4, spec, 0, "2026-01-02")
     assert collection.find_calls == [
         ({}, {"id": 1, "updated_at": 1, "amount": 1, "_id": 0})
     ]
     assert seen[0]["status"] == "MISMATCH"
     assert "missing=0, extra=0, changed=1" in seen[0]["message"]
+
+
+def test_minimums_validate_mongo_numeric_strings_and_preserve_unbounded_values() -> (
+    None
+):
+    """Read declared minima and apply them without changing valid signed data."""
+    contract = ingestion.read_contract(
+        ingestion.CONTRACTS_DIR / "mongo__maintenance_records.yml"
+    )
+    bounds = ingestion._registry_row(contract)["minimums"]
+    assert ("parts_cost", Decimal(0)) in bounds
+    spec = replace(_spec(system="mongodb"), minimums=bounds)
+    row = {"id": "work-order", "parts_cost": "10.00", "longitude": "-73.98"}
+    ingestion._validate_rows(spec, [row])
+    assert row["longitude"] == "-73.98"
+    with pytest.raises(ingestion.IngestValidationError, match="parts_cost"):
+        ingestion._validate_rows(spec, [dict(row, parts_cost="-0.01")])
 
 
 def test_ingest_one_runs_extract_write_and_audit(
@@ -465,13 +483,10 @@ def test_ingest_one_runs_extract_write_and_audit(
     monkeypatch.setattr(
         ingestion,
         "_write_bronze",
-        lambda *_a: seen.append("write") or 1,
+        lambda *_a, **_kw: seen.append("write") or 1,
     )
-    monkeypatch.setattr(
-        ingestion, "_advance_watermark", lambda *_a: seen.append("advance")
-    )
+    monkeypatch.setattr(ingestion, "_stage_watermark", lambda *_a: seen.append("stage"))
     monkeypatch.setattr(ingestion, "_count_bronze", lambda *_a: 3)
-    monkeypatch.setattr(ingestion, "_log_recon", lambda *_a: seen.append("recon"))
 
     class Task:
         rows_processed: int | None = None
@@ -487,10 +502,10 @@ def test_ingest_one_runs_extract_write_and_audit(
 
     stats = ingestion._ingest_one(None, None, None, spec, 5, "run", "dag")
 
-    assert seen == ["ensure", "write", "advance", "recon"]
+    assert seen == ["ensure", "write", "stage"]
     assert task.rows_processed == 1
     assert stats == ingestion.Stats(
-        "mysql__loads", "INCREMENTAL", 1, 3, 3, "2026-01-02 00:00:00"
+        "mysql__loads", "INCREMENTAL", 1, 3, 3, "2026-01-01 00:00:00"
     )
 
 
@@ -591,6 +606,41 @@ def test_arguments_and_selection_rules() -> None:
         ingestion._selected_contracts(contracts, "mongo", "drivers")
 
 
+def test_backfill_arguments_require_one_table_and_ordered_dates() -> None:
+    """Accept an inclusive window without requiring a separate source selector."""
+    args = ingestion._arguments(
+        ["--table", "loads", "--from", "2022-01-01", "--to", "2022-01-31"]
+    )
+    assert args.window.start == date(2022, 1, 1)
+    assert args.window.end == date(2022, 1, 31)
+    assert args.source is None
+    for arguments in (
+        ["--from", "2022-01-01", "--to", "2022-01-31"],
+        ["--table", "loads", "--from", "2022-01-01"],
+        ["--table", "loads", "--from", "2022-02-01", "--to", "2022-01-31"],
+        ["--table", "loads", "--from", "20220101", "--to", "2022-01-31"],
+    ):
+        with pytest.raises(SystemExit):
+            ingestion._arguments(arguments)
+
+
+def test_backfill_rejects_a_non_temporal_cursor_before_connecting(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Date windows require a source cursor with compatible semantics."""
+    _contract(tmp_path / "mysql__loads.yml", CONTRACT_YAML.replace("timestamp", "int"))
+    monkeypatch.setattr(ingestion, "CONTRACTS_DIR", tmp_path)
+    monkeypatch.setattr(
+        ingestion, "get_postgres_engine", lambda: pytest.fail("must not connect")
+    )
+    assert (
+        ingestion.main(
+            ["--table", "loads", "--from", "2022-01-01", "--to", "2022-01-02"]
+        )
+        == 1
+    )
+
+
 def test_main_completes_a_owned_batch(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -619,17 +669,27 @@ def test_main_completes_a_owned_batch(
             calls.append("ingest") or ingestion.Stats("t", "FULL", 1, 1, 1, None)
         ),
     )
+    monkeypatch.setattr(
+        ingestion, "_finalize_ingestion", lambda *_a: calls.append("finalize") or 0
+    )
     monkeypatch.setattr(ingestion, "_finish_batch", lambda *_a: calls.append("finish"))
     monkeypatch.setattr(ingestion, "_report", lambda *_a: calls.append("report"))
 
     assert ingestion.main([]) == 0
 
-    assert calls == ["ingest", "finish", "report"]
+    assert calls == ["ingest", "finalize", "finish", "report"]
     assert mongo.closed and pg.disposed and mysql.disposed
 
 
+@pytest.mark.parametrize(
+    ("error", "exit_code"),
+    [
+        (SQLAlchemyError("connection failed"), 1),
+        (ingestion.IngestValidationError("duplicate primary key"), 2),
+    ],
+)
 def test_main_fails_and_logs_without_closing_a_shared_batch(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, error: Exception, exit_code: int
 ) -> None:
     """A failed task logs an error but leaves the Airflow-owned batch open."""
     calls: list[str] = []
@@ -651,7 +711,7 @@ def test_main_fails_and_logs_without_closing_a_shared_batch(
     monkeypatch.setattr(
         ingestion,
         "_ingest_one",
-        lambda *_a: (_ for _ in ()).throw(SQLAlchemyError("x")),
+        lambda *_a: (_ for _ in ()).throw(error),
     )
     monkeypatch.setattr(
         ingestion,
@@ -667,7 +727,7 @@ def test_main_fails_and_logs_without_closing_a_shared_batch(
     )
     monkeypatch.setattr(ingestion, "_finish_batch", lambda *_a: calls.append("finish"))
 
-    assert ingestion.main(["--batch-id", "12"]) == 1
+    assert ingestion.main(["--batch-id", "12"]) == exit_code
 
     assert calls == ["error"]
     assert mongo.closed and pg.disposed and mysql.disposed

@@ -1136,6 +1136,9 @@ unit_tests:
         gold_build_timestamp: "'2026-01-07 00:00:00+00'::timestamptz"
         is_incremental: false
     given:
+      - input: source('ingestion_audit', 'v_latest_source_deletion')
+        format: sql
+        rows: select null::timestamptz as deleted_at
       - input: ref('loads')
         format: sql
         rows: |
@@ -1180,6 +1183,21 @@ unit_tests:
               5.0000::numeric(10,4), 0.1000::numeric(10,4), 10.0000::numeric(10,4),
               10.0000::numeric(10,4), true::boolean, 0.1000::numeric(10,4),
               '2026-01-06 00:00:00+00'::timestamptz
+      - input: ref('dim_customers')
+        format: sql
+        rows: select md5('C1') as customer_key
+      - input: ref('dim_routes')
+        format: sql
+        rows: select md5('R1') as route_key
+      - input: ref('dim_drivers')
+        format: sql
+        rows: select md5(id) as driver_key from unnest(array['D2', 'D9']) as id
+      - input: ref('dim_equipment')
+        format: sql
+        rows: |
+          select md5(id) as equipment_key, equipment_type
+          from (values ('K2', 'Truck'), ('K9', 'Truck'),
+                       ('TR2', 'Trailer'), ('TR9', 'Trailer')) as equipment(id, equipment_type)
     expect:
       format: sql
       rows: |

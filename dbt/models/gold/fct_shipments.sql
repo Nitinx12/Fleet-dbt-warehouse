@@ -1,6 +1,7 @@
+-- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_deletes',
     unique_key           = 'shipment_key',
     on_schema_change     = 'fail',
     indexes              = [
@@ -60,7 +61,7 @@ trip_rollup AS (
 shipments AS (
     SELECT
         COALESCE(l.load_id, tr.load_id, tr.trip_id)                 AS shipment_id,
-        COALESCE(l.load_id, tr.load_id)                             AS load_id,
+        l.load_id,
         tr.trip_id,
         l.customer_id,
         l.route_id,
@@ -101,11 +102,11 @@ SELECT
     load_id,                                                        -- degenerate dimensions
     trip_id,
 
-    {{ gold_key('customer_id') }}                                   AS customer_key,
-    {{ gold_key('route_id') }}                                      AS route_key,
-    {{ gold_key('driver_id') }}                                     AS driver_key,
-    {{ gold_key('truck_id') }}                                      AS truck_key,
-    {{ gold_key('trailer_id') }}                                    AS trailer_key,
+    {{ gold_dimension_key('shipment.customer_id', 'dim_customers', 'customer_key') }}                                   AS customer_key,
+    {{ gold_dimension_key('shipment.route_id', 'dim_routes', 'route_key') }}                                      AS route_key,
+    {{ gold_dimension_key('shipment.driver_id', 'dim_drivers', 'driver_key') }}                                     AS driver_key,
+    {{ gold_dimension_key('shipment.truck_id', 'dim_equipment', 'equipment_key', 'Truck') }}                                      AS truck_key,
+    {{ gold_dimension_key('shipment.trailer_id', 'dim_equipment', 'equipment_key', 'Trailer') }}                                    AS trailer_key,
     {{ gold_date_key('load_date') }}                                AS load_date_key,
     {{ gold_date_key('dispatch_date') }}                            AS dispatch_date_key,
 
@@ -137,4 +138,4 @@ SELECT
 
     source_loaded_at                                                AS silver_loaded_at,
     {{ gold_build_timestamp() }}                                    AS gold_loaded_at
-FROM shipments
+FROM shipments AS shipment

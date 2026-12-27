@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import re
 import sys
-from collections.abc import Sequence
-from contextlib import closing
-from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Iterator, Sequence
+from contextlib import closing, nullcontext
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from pymongo import ReadPreference
 from pymongo.errors import PyMongoError
-from sqlalchemy import text
-from sqlalchemy.engine import Engine
+from sqlalchemy import bindparam, text
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # direct script run
@@ -81,6 +84,7 @@ class Source:
     pk: tuple[str, ...]
     columns: tuple[str, ...]
     lookback_days: int = 0
+    minimums: tuple[tuple[str, Decimal], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -93,6 +97,27 @@ class Stats:
     source_rows: int
     bronze_rows: int
     watermark: str | None
+
+
+@dataclass(frozen=True)
+class BackfillWindow:
+    """A source date range with both calendar days included."""
+
+    start: date
+    end: date
+
+    @property
+    def end_exclusive(self) -> date:
+        """The first day outside the requested interval."""
+        return self.end + timedelta(days=1)
+
+
+class DeleteSafetyError(ValueError):
+    """The evidence cannot safely authorize the pending deletes."""
+
+
+class IngestValidationError(ValueError):
+    """A source extract violates its business key or numeric contract."""
 
 
 def _scalar(value: str) -> Any:
@@ -164,6 +189,30 @@ def _ident(name: str, where: str) -> str:
     return name
 
 
+def _minimums(contract: dict[str, Any]) -> tuple[tuple[str, Decimal], ...]:
+    """Return the declared finite numeric bounds without changing source values."""
+    bounds = []
+    for column in contract["columns"]:
+        if "min" not in column:
+            continue
+        name = column["name"]
+        kind = column.get("staged_type", column.get("type", ""))
+        try:
+            minimum = Decimal(str(column["min"]))
+        except InvalidOperation as error:
+            raise ValueError(
+                f"{contract['source']}.{name}: invalid numeric minimum"
+            ) from error
+        if (
+            not isinstance(kind, str)
+            or not kind.startswith(("int", "decimal"))
+            or not minimum.is_finite()
+        ):
+            raise ValueError(f"{contract['source']}.{name}: invalid numeric minimum")
+        bounds.append((name, minimum))
+    return tuple(bounds)
+
+
 def _registry_row(contract: dict[str, Any]) -> dict[str, Any]:
     """Map a contract onto one control.source_table row."""
     system, schema, table = contract["source"].split(".")
@@ -204,6 +253,7 @@ def _registry_row(contract: dict[str, Any]) -> dict[str, Any]:
         "watermark_type": watermark_type,
         "pk": [_ident(k, contract["source"]) for k in contract["primary_key"]],
         "columns": [_ident(c["name"], contract["source"]) for c in contract["columns"]],
+        "minimums": _minimums(contract),
     }
 
 
@@ -279,6 +329,7 @@ def _ensure_registry(
                     watermark_type=row["watermark_type"],
                     pk=tuple(row["pk"]),
                     columns=tuple(row["columns"]),
+                    minimums=row["minimums"],
                 )
             )
     log.info("control registry ready: %s source tables", len(sources))
@@ -329,18 +380,66 @@ def _watermark(pg: Engine, spec: Source) -> str | None:
         ).scalar()
 
 
-def _advance_watermark(pg: Engine, spec: Source, batch_id: int, value: str) -> None:
-    """Move the watermark forward only after the bronze write succeeded."""
-    with pg.begin() as conn:
-        conn.execute(
+def _advance_watermark(
+    pg: Engine | Connection, spec: Source, batch_id: int, value: str
+) -> bool:
+    """Advance a checkpoint unless the source maximum fell after a deletion."""
+    with nullcontext(pg) if isinstance(pg, Connection) else pg.begin() as conn:
+        advance = conn.execute(
             text(
-                "SELECT control.advance_watermark(:source_table_id, :batch_id, :value)"
+                "SELECT control.advance_watermark(:source_table_id, :batch_id, :value) "
+                "WHERE NOT control.watermark_is_regression("
+                ":watermark_type, control.get_watermark(:source_table_id), :value)"
             ),
             {
                 "source_table_id": spec.source_table_id,
                 "batch_id": batch_id,
                 "value": value,
+                "watermark_type": spec.watermark_type,
             },
+        )
+        return advance.fetchone() is not None
+
+
+def _stage_watermark(
+    pg: Engine, spec: Source, batch_id: int, value: str | None
+) -> None:
+    """Record the validated candidate for the current source task attempt."""
+    with pg.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO control.ingest_watermark_candidate "
+                "(batch_id, source_table_id, watermark_value) VALUES (:batch_id, :source_table_id, :value) "
+                "ON CONFLICT (batch_id, source_table_id) DO UPDATE "
+                "SET watermark_value = excluded.watermark_value"
+            ),
+            {
+                "batch_id": batch_id,
+                "source_table_id": spec.source_table_id,
+                "value": value,
+            },
+        )
+
+
+def _commit_watermarks(pg: Engine, sources: Sequence[Source], batch_id: int) -> None:
+    """Commit eligible source checkpoints together after the batch passed validation."""
+    with pg.begin() as conn:
+        candidates = conn.execute(
+            text(
+                "SELECT source_table_id, watermark_value FROM control.ingest_watermark_candidate "
+                "WHERE batch_id = :batch_id FOR UPDATE"
+            ),
+            {"batch_id": batch_id},
+        )
+        values = {source_id: value for source_id, value in candidates}
+        for spec in sources:
+            if (value := values.get(spec.source_table_id)) is not None:
+                _advance_watermark(conn, spec, batch_id, value)
+        conn.execute(
+            text(
+                "DELETE FROM control.ingest_watermark_candidate WHERE batch_id = :batch_id"
+            ),
+            {"batch_id": batch_id},
         )
 
 
@@ -453,12 +552,20 @@ def _ensure_bronze_primary_key(connection: Any, spec: Source) -> None:
 
 
 def _extract_mysql(
-    mysql: Engine, spec: Source, lower: str | None
+    mysql: Engine, spec: Source, lower: str | None, window: BackfillWindow | None = None
 ) -> tuple[Any, list[dict[str, Any]]]:
     """Return (cursor upper bound, rows); FULL loads ignore the watermark."""
     columns = ", ".join(f"`{c}`" for c in spec.columns)
     source = f"`{spec.schema}`.`{spec.table}`"
     with mysql.connect() as conn:
+        if window is not None:
+            rows = conn.execute(
+                text(
+                    f"SELECT {columns} FROM {source} WHERE `{spec.cursor}` >= :start AND `{spec.cursor}` < :end"
+                ),
+                {"start": window.start, "end": window.end_exclusive},
+            ).mappings()
+            return None, [dict(row) for row in rows]
         if spec.load_type != "INCREMENTAL":
             rows = conn.execute(text(f"SELECT {columns} FROM {source}")).mappings()
             return None, [dict(row) for row in rows]
@@ -483,7 +590,7 @@ def _extract_mysql(
 
 
 def _extract_mongo(
-    mongo: Any, spec: Source, lower: str | None
+    mongo: Any, spec: Source, lower: str | None, window: BackfillWindow | None = None
 ) -> tuple[Any, list[dict[str, Any]]]:
     """Return (cursor upper bound, rows) from a collection; raw values stay strings."""
     collection = mongo.client[spec.schema][spec.table]
@@ -492,6 +599,43 @@ def _extract_mongo(
 
     def _rows(documents: Any) -> list[dict[str, Any]]:
         return [{c: doc.get(c) for c in spec.columns} for doc in documents]
+
+    if window is not None:
+        predicate = {
+            "$expr": {
+                "$let": {
+                    "vars": {
+                        "cursor_date": {
+                            "$convert": {
+                                "input": f"${spec.cursor}",
+                                "to": "date",
+                                "onError": None,
+                                "onNull": None,
+                            }
+                        }
+                    },
+                    "in": {
+                        "$and": [
+                            {
+                                "$gte": [
+                                    "$$cursor_date",
+                                    datetime.combine(window.start, time.min, UTC),
+                                ]
+                            },
+                            {
+                                "$lt": [
+                                    "$$cursor_date",
+                                    datetime.combine(
+                                        window.end_exclusive, time.min, UTC
+                                    ),
+                                ]
+                            },
+                        ]
+                    },
+                },
+            },
+        }
+        return None, _rows(collection.find(predicate, projection))
 
     if spec.load_type != "INCREMENTAL":
         return None, _rows(collection.find({}, projection))
@@ -513,13 +657,43 @@ def _extract_mongo(
     return upper, _rows(collection.find(bounds, projection))
 
 
-def _chunks(rows: list[dict[str, Any]], size: int) -> Any:
+def _chunks[Item](rows: list[Item], size: int) -> Iterator[list[Item]]:
     """Yield insert-sized slices so one statement never carries a whole table."""
     for index in range(0, len(rows), size):
         yield rows[index : index + size]
 
 
-def _write_bronze(pg: Engine, spec: Source, rows: list[dict[str, Any]]) -> int:
+def _validate_rows(spec: Source, rows: Sequence[dict[str, Any]]) -> None:
+    """Reject repeated keys and values below contract bounds before any upsert."""
+    seen = set()
+    for row in rows:
+        key = tuple(row.get(column) for column in spec.pk)
+        if None in key:
+            raise IngestValidationError(f"{spec.target}: null primary key")
+        if key in seen:
+            raise IngestValidationError(f"{spec.target}: duplicate primary key")
+        seen.add(key)
+        for column, minimum in spec.minimums:
+            value = row.get(column)
+            if value is None:
+                continue
+            try:
+                number = Decimal(str(value))
+            except InvalidOperation:
+                continue  # staging owns uncastable values
+            if not number.is_nan() and number < minimum:
+                raise IngestValidationError(
+                    f"{spec.target}.{column}: below contract minimum"
+                )
+
+
+def _write_bronze(
+    pg: Engine,
+    spec: Source,
+    rows: list[dict[str, Any]],
+    *,
+    replace_snapshot: bool = True,
+) -> int:
     """Apply changed rows and preserve full-snapshot membership atomically."""
     if spec.load_type == "FULL" and not rows:
         # an empty extract is a failed read, not a delete
@@ -542,7 +716,7 @@ def _write_bronze(pg: Engine, spec: Source, rows: list[dict[str, Any]]) -> int:
     else:
         conflict += " DO NOTHING"
     with pg.begin() as conn:
-        if spec.load_type == "FULL":
+        if spec.load_type == "FULL" and replace_snapshot:
             conn.execute(
                 text(
                     f"CREATE TEMP TABLE fleet_full_input (LIKE {target} INCLUDING DEFAULTS "
@@ -574,6 +748,192 @@ def _write_bronze(pg: Engine, spec: Source, rows: list[dict[str, Any]]) -> int:
     return len(rows)
 
 
+def _key_membership(columns: Sequence[str]) -> str:
+    """Build a bound key predicate for single or composite contract keys."""
+    return f"({', '.join(columns)}) IN :keys"
+
+
+def _key_values(keys: Sequence[tuple[Any, ...]], columns: Sequence[str]) -> list[Any]:
+    """Bind scalar single-column keys and row values for composite keys."""
+    return [key[0] for key in keys] if len(columns) == 1 else list(keys)
+
+
+def _missing_keys(
+    spec: Source,
+    landed: set[tuple[Any, ...]],
+    source: Sequence[tuple[Any, ...]],
+    count: int,
+) -> set[tuple[Any, ...]]:
+    """Require a complete, nonempty scan before treating absent keys as candidates."""
+    if len(source) != count or any(None in key for key in source):
+        raise DeleteSafetyError(f"{spec.target}: incomplete source key scan")
+    source_keys = set(source)
+    if len(source_keys) != count:
+        raise IngestValidationError(
+            f"{spec.target}: duplicate primary key in source key scan"
+        )
+    if not source:
+        return set()
+    return landed - source_keys
+
+
+def _confirmed_missing_keys(
+    mysql: Engine, mongo: Any, spec: Source, landed: set[tuple[Any, ...]]
+) -> set[tuple[Any, ...]]:
+    """Compare all source keys and corroborate absences independently of the cursor."""
+    if spec.system == "mysql":
+        source = f"`{spec.schema}`.`{spec.table}`"
+        columns = [f"`{column}`" for column in spec.pk]
+        with (
+            mysql.connect().execution_options(
+                isolation_level="REPEATABLE READ"
+            ) as conn,
+            conn.begin(),
+        ):
+            count = conn.execute(text(f"SELECT COUNT(*) FROM {source}")).scalar_one()
+            keys = conn.execute(text(f"SELECT {', '.join(columns)} FROM {source}"))
+            missing = _missing_keys(spec, landed, [tuple(key) for key in keys], count)
+            lookup = text(
+                f"SELECT 1 FROM {source} WHERE {_key_membership(columns)} LIMIT 1"
+            ).bindparams(bindparam("keys", expanding=True))
+            for chunk in _chunks(list(missing), CHUNK_SIZE):
+                if conn.execute(lookup, {"keys": _key_values(chunk, columns)}).first():
+                    raise DeleteSafetyError(
+                        f"{spec.target}: contradictory source key scan"
+                    )
+        return missing
+
+    collection = mongo.client[spec.schema][spec.table].with_options(
+        read_preference=ReadPreference.PRIMARY
+    )
+    projection = dict.fromkeys(spec.pk, 1)
+    if "_id" not in spec.pk:
+        projection["_id"] = 0
+    count = collection.count_documents({})
+    with collection.find({}, projection) as docs:
+        source_keys = [tuple(doc.get(column) for column in spec.pk) for doc in docs]
+    missing = _missing_keys(spec, landed, source_keys, count)
+    if collection.count_documents({}) != count:
+        raise DeleteSafetyError(f"{spec.target}: source count changed during key scan")
+    for chunk in _chunks(list(missing), CHUNK_SIZE):
+        if len(spec.pk) == 1:
+            predicate = {spec.pk[0]: {"$in": _key_values(chunk, spec.pk)}}
+        else:
+            predicate = {"$or": [dict(zip(spec.pk, key, strict=True)) for key in chunk]}
+        if collection.find_one(predicate, projection) is not None:
+            raise DeleteSafetyError(f"{spec.target}: contradictory source key scan")
+    return missing
+
+
+def _apply_source_deletions(
+    pg: Engine, batch_id: int, candidates: Sequence[tuple[Source, set[tuple[Any, ...]]]]
+) -> int:
+    """Apply all confirmed deletes and append key-only evidence atomically."""
+    try:
+        limit = Decimal(os.environ.get("INGEST_MAX_DELETE_PCT", "5"))
+    except InvalidOperation as error:
+        raise ValueError("INGEST_MAX_DELETE_PCT must be between 0 and 100") from error
+    if not limit.is_finite() or not 0 <= limit <= 100:
+        raise ValueError("INGEST_MAX_DELETE_PCT must be between 0 and 100")
+    removed = 0
+    with pg.begin() as conn:
+        conn.execute(
+            text(
+                "SELECT pg_advisory_xact_lock(hashtextextended('fleet_source_deletions', 0))"
+            )
+        )
+        plans = []
+        for spec, keys in sorted(candidates, key=lambda item: item[0].target):
+            if not keys:
+                continue
+            target = f"bronze.{spec.target}"
+            conn.execute(text(f"LOCK TABLE {target} IN SHARE ROW EXCLUSIVE MODE"))
+            before = conn.execute(text(f"SELECT COUNT(*) FROM {target}")).scalar_one()
+            predicate = _key_membership(spec.pk)
+            count = text(f"SELECT COUNT(*) FROM {target} WHERE {predicate}").bindparams(
+                bindparam("keys", expanding=True)
+            )
+            key_batches = [
+                _key_values(chunk, spec.pk) for chunk in _chunks(list(keys), CHUNK_SIZE)
+            ]
+            pending = sum(
+                conn.execute(count, {"keys": batch}).scalar_one()
+                for batch in key_batches
+            )
+            if pending * 100 > limit * before:
+                raise DeleteSafetyError(
+                    f"{spec.target}: delete limit exceeded ({pending}/{before})"
+                )
+            plans.append((spec, key_batches))
+
+        for spec, key_batches in plans:
+            target = f"bronze.{spec.target}"
+            delete = text(
+                f"WITH removed AS (DELETE FROM {target} "
+                f"WHERE {_key_membership(spec.pk)} RETURNING {', '.join(spec.pk)}) "
+                "INSERT INTO audit.source_key_deletions (batch_id, landing_table, business_key) "
+                "SELECT :batch_id, :table, to_jsonb(removed) FROM removed"
+            ).bindparams(bindparam("keys", expanding=True))
+            for keys in key_batches:
+                removed += conn.execute(
+                    delete,
+                    {
+                        "batch_id": batch_id,
+                        "table": spec.target,
+                        "keys": keys,
+                    },
+                ).rowcount
+    return removed
+
+
+def _finalize_ingestion(
+    pg: Engine, mysql: Engine, mongo: Any, sources: Sequence[Source], batch_id: int
+) -> int:
+    """Reconcile keys and commit checkpoints only after all source tasks succeed."""
+    candidates = []
+    with pg.connect() as conn:
+        tasks = conn.execute(
+            text(
+                "SELECT DISTINCT ON (task_id) task_id, status, rows_processed "
+                "FROM audit.task_run_log WHERE batch_id = :batch_id "
+                "ORDER BY task_id, task_log_id DESC"
+            ),
+            {"batch_id": batch_id},
+        )
+        extracted = {
+            task: rows for task, status, rows in tasks if status == "SUCCEEDED"
+        }
+        for spec in sources:
+            task = f"ingest_{spec.target}"
+            if task not in extracted:
+                raise DeleteSafetyError(
+                    f"{spec.target}: successful extract required before deletion"
+                )
+            if not extracted[task] and spec.load_type == "FULL":
+                continue
+            rows = conn.execute(
+                text(f"SELECT {', '.join(spec.pk)} FROM bronze.{spec.target}")
+            )
+            landed = {tuple(row) for row in rows}
+            candidates.append(
+                (spec, _confirmed_missing_keys(mysql, mongo, spec, landed))
+            )
+    removed = _apply_source_deletions(pg, batch_id, candidates)
+    _commit_watermarks(pg, sources, batch_id)
+    log.info("batch %s removed %s confirmed source keys", batch_id, removed)
+    for spec in sources:
+        _log_recon(
+            pg,
+            mysql,
+            mongo,
+            batch_id,
+            spec,
+            extracted[f"ingest_{spec.target}"],
+            _watermark(pg, spec),
+        )
+    return removed
+
+
 def _count_bronze(pg: Engine, spec: Source) -> int:
     """Rows currently in the bronze table."""
     with pg.connect() as conn:
@@ -600,8 +960,6 @@ def _log_recon(
     mongo: Any,
     batch_id: int,
     spec: Source,
-    source_rows: int,
-    bronze_rows: int,
     extracted: int,
     watermark: str | None,
 ) -> None:
@@ -641,12 +999,7 @@ def _log_recon(
         )
         return
 
-    if source_rows != bronze_rows:
-        comparison["status"] = "MISMATCH"
-    comparison["message"] += (
-        f", extracted={extracted}, watermark={watermark or '-'}, "
-        f"ingestion_counts={source_rows}/{bronze_rows}"
-    )
+    comparison["message"] += f", extracted={extracted}, watermark={watermark or '-'}"
     audit.log_reconciliation(
         batch_id,
         [
@@ -671,6 +1024,8 @@ def _ingest_one(
     batch_id: int,
     run_id: str,
     dag_id: str = DAG_ID,
+    *,
+    window: BackfillWindow | None = None,
 ) -> Stats:
     """Extract one source into bronze and write its control/audit rows."""
     with audit.task_run(
@@ -678,35 +1033,34 @@ def _ingest_one(
     ) as task:
         lower = _watermark(pg, spec)
         if spec.system == "mysql":
-            upper, rows = _extract_mysql(mysql, spec, lower)
+            upper, rows = _extract_mysql(mysql, spec, lower, window)
             types = _column_types(mysql, spec)
             source_rows = _count_mysql(mysql, spec)
         else:
-            upper, rows = _extract_mongo(mongo, spec, lower)
+            upper, rows = _extract_mongo(mongo, spec, lower, window)
             types = {column: "text" for column in spec.columns}
             source_rows = int(mongo.client[spec.schema][spec.table].count_documents({}))
 
+        if spec.load_type == "FULL" and len(rows) != source_rows:
+            raise DeleteSafetyError(f"{spec.target}: incomplete full extract")
+        _validate_rows(spec, rows)
         _ensure_bronze(pg, spec, types)
-        extracted = _write_bronze(pg, spec, rows)
+        if not source_rows and _count_bronze(pg, spec):
+            raise DeleteSafetyError(
+                f"{spec.target}: source is empty with existing landed rows"
+            )
+        extracted = _write_bronze(pg, spec, rows, replace_snapshot=False)
         del rows
 
-        watermark = None
-        if spec.load_type == "INCREMENTAL" and upper is not None:
-            watermark = _watermark_text(upper)
-            _advance_watermark(pg, spec, batch_id, watermark)
+        if spec.load_type == "INCREMENTAL" and window is None:
+            _stage_watermark(
+                pg,
+                spec,
+                batch_id,
+                _watermark_text(upper) if upper is not None else None,
+            )
 
         bronze_rows = _count_bronze(pg, spec)
-        _log_recon(
-            pg,
-            mysql,
-            mongo,
-            batch_id,
-            spec,
-            source_rows,
-            bronze_rows,
-            extracted,
-            watermark,
-        )
         task.rows_processed = extracted
 
     return Stats(
@@ -715,7 +1069,7 @@ def _ingest_one(
         extracted=extracted,
         source_rows=source_rows,
         bronze_rows=bronze_rows,
-        watermark=watermark,
+        watermark=lower,
     )
 
 
@@ -793,15 +1147,42 @@ def _arguments(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", choices=("mysql", "mongo"))
     parser.add_argument("--table")
+    parser.add_argument("--from", dest="start", type=_iso_day)
+    parser.add_argument("--to", dest="end", type=_iso_day)
     parser.add_argument("--batch-id", type=int)
+    parser.add_argument("--finalize-batch", action="store_true")
     parser.add_argument("--airflow-dag-id", default=DAG_ID)
     parser.add_argument("--airflow-run-id")
     args = parser.parse_args(argv)
-    if args.table and not args.source:
+    args.window = None
+    if args.start is not None or args.end is not None:
+        if not args.table or args.start is None or args.end is None:
+            parser.error("backfill requires --table, --from and --to")
+        if not args.start <= args.end < date.max:
+            parser.error(
+                f"backfill dates must be ordered and the end date must precede {date.max}"
+            )
+        if args.batch_id is not None or args.finalize_batch:
+            parser.error("backfill opens its own batch")
+        args.window = BackfillWindow(args.start, args.end)
+    if args.table and not args.source and args.window is None:
         parser.error("--table requires --source")
     if args.batch_id is not None and args.batch_id <= 0:
         parser.error("--batch-id must be positive")
+    if args.finalize_batch and (args.batch_id is None or args.source):
+        parser.error("--finalize-batch requires --batch-id without a source filter")
     return args
+
+
+def _iso_day(value: str) -> date:
+    """Parse a calendar date written as YYYY-MM-DD."""
+    try:
+        day = date.fromisoformat(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("use a date in YYYY-MM-DD format") from error
+    if day.isoformat() != value:
+        raise argparse.ArgumentTypeError("use a date in YYYY-MM-DD format")
+    return day
 
 
 def _selected_contracts(
@@ -821,11 +1202,22 @@ def _selected_contracts(
             contract
             for contract in selected
             if contract["source"].rsplit(".", 1)[1] == table
+            or contract.get("landing_table", "").rsplit(".", 1)[-1] == table
         ]
     if not selected:
         selection = f"{source or 'all'}.{table or 'all'}"
         raise ValueError(f"no contract matches {selection}")
     return selected
+
+
+def _is_backfill_contract(contract: dict[str, Any]) -> bool:
+    """Allow bounded reads only on an incremental date or timestamp cursor."""
+    extraction = contract["extraction"]
+    return extraction.get("mode") == "incremental" and any(
+        column["name"] == extraction.get("cursor")
+        and (column.get("staged_type") or column.get("type")) in {"date", "timestamp"}
+        for column in contract["columns"]
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -841,43 +1233,81 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as error:
         log.error("ingestion selection failed (%s)", type(error).__name__)
         return 1
+    window = args.window
+    if window is not None and (
+        len(contracts) != 1 or not _is_backfill_contract(contracts[0])
+    ):
+        log.error(
+            "backfill requires one unambiguous table with a date or timestamp cursor"
+        )
+        return 1
 
     pg = get_postgres_engine()
-    mysql = get_mysql_engine()
-    mongo = get_mongo_db()
-    log.info(
-        "connected: mysql %s:%s/%s, mongo db %s, postgres %s:%s/%s",
-        mysql.url.host,
-        mysql.url.port,
-        mysql.url.database,
-        mongo.name,
-        pg.url.host,
-        pg.url.port,
-        pg.url.database,
-    )
+    mysql_only = window is not None and contracts[0]["source"].startswith("mysql.")
+    mysql = get_mysql_engine() if window is None or mysql_only else None
+    mongo = get_mongo_db() if window is None or not mysql_only else None
+    log.info("postgres %s:%s/%s", pg.url.host, pg.url.port, pg.url.database)
 
     sources = _ensure_registry(pg, contracts, args.airflow_dag_id)
-    run_id = args.airflow_run_id or f"manual__{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
+    run_id = args.airflow_run_id or f"manual__{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}"
+    if window is not None:
+        run_id = (
+            f"backfill__{sources[0].target}__{window.start}__{window.end}__{run_id}"
+        )
     owns_batch = args.batch_id is None
     batch_id = args.batch_id or _start_batch(pg, run_id, args.airflow_dag_id)
     log.info("batch %s started (run %s)", batch_id, run_id)
 
     stats: list[Stats] = []
     try:
-        for spec in sources:
-            stats.append(
-                _ingest_one(
-                    pg, mysql, mongo, spec, batch_id, run_id, args.airflow_dag_id
-                )
+        if window is not None:
+            (spec,) = sources
+            result = _ingest_one(
+                pg,
+                mysql,
+                mongo,
+                spec,
+                batch_id,
+                run_id,
+                args.airflow_dag_id,
+                window=window,
             )
+            _log_recon(
+                pg, mysql, mongo, batch_id, spec, result.extracted, result.watermark
+            )
+        elif not args.finalize_batch:
+            for spec in sources:
+                stats.append(
+                    _ingest_one(
+                        pg, mysql, mongo, spec, batch_id, run_id, args.airflow_dag_id
+                    )
+                )
+        if window is None and (owns_batch or args.finalize_batch):
+            removed = _finalize_ingestion(pg, mysql, mongo, sources, batch_id)
+            if stats:
+                stats = [
+                    replace(
+                        result,
+                        bronze_rows=_count_bronze(pg, spec)
+                        if removed
+                        else result.bronze_rows,
+                        watermark=_watermark(pg, spec),
+                    )
+                    for result, spec in zip(stats, sources, strict=True)
+                ]
         if owns_batch:
             _finish_batch(pg, batch_id, "SUCCEEDED")
-        _report(pg, batch_id, stats)
+        if stats:
+            _report(pg, batch_id, stats)
         log.info("batch %s SUCCEEDED", batch_id)
         return 0
     except (OSError, PyMongoError, SQLAlchemyError, TypeError, ValueError) as error:
-        message = audit.error_summary(error, "ingestion")
-        log.error("ingestion failed (%s)", type(error).__name__)
+        message = (
+            str(error)
+            if isinstance(error, (DeleteSafetyError, IngestValidationError))
+            else audit.error_summary(error, "ingestion")
+        )
+        log.error("%s", message)
         audit.log_error(
             component="INGESTION",
             layer="bronze",
@@ -888,11 +1318,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         if owns_batch:
             _finish_batch(pg, batch_id, "FAILED", message)
-        return 1
+        return 2 if isinstance(error, IngestValidationError) else 1
     finally:
-        mongo.client.close()
+        if mongo is not None:
+            mongo.client.close()
         pg.dispose()
-        mysql.dispose()
+        if mysql is not None:
+            mysql.dispose()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
+-- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_deletes',
     unique_key           = 'event_key',
     on_schema_change     = 'fail',
     indexes              = [
@@ -28,7 +29,7 @@
 -- Additive: gallons, event_cost, labour_hours, labour_cost, parts_cost, downtime_hours,
 --           vehicle/cargo damage, claim_amount. Non-additive: price_per_gallon (use
 --           SUM(event_cost) / SUM(gallons)), labour_cost_per_hour, odometer_reading.
--- PII: fuel_card_number is masked to its last 4 characters; the incident free-text description
+-- PII: the fuel card mask comes from Silver; the incident free-text description
 --      is intentionally excluded.
 --
 -- Incremental: each category has its own watermark, so one silver table loading later than
@@ -47,7 +48,7 @@ WITH events AS (
         NULL::TEXT                                  AS service_description,
         location_city,
         location_state,
-        fuel_card_number,
+        fuel_card_masked,
         gallons,
         price_per_gallon,
         NULL::NUMERIC                               AS odometer_reading,
@@ -69,7 +70,7 @@ WITH events AS (
         silver_loaded_at
     FROM {{ ref('fuel_purchases') }}
     {% if is_incremental() %}
-    WHERE silver_loaded_at > (
+    WHERE {{ source_deletion_pending() }} OR silver_loaded_at > (
         SELECT COALESCE(MAX(silver_loaded_at), '1900-01-01'::TIMESTAMPTZ)
         FROM {{ this }} WHERE event_category = 'Fuel'
     )
@@ -88,7 +89,7 @@ WITH events AS (
         service_description,
         facility_location                           AS location_city,
         NULL::TEXT                                  AS location_state,
-        NULL::TEXT                                  AS fuel_card_number,
+        NULL::TEXT                                  AS fuel_card_masked,
         NULL::NUMERIC                               AS gallons,
         NULL::NUMERIC                               AS price_per_gallon,
         odometer_reading,
@@ -110,7 +111,7 @@ WITH events AS (
         silver_loaded_at
     FROM {{ ref('maintenance_records') }}
     {% if is_incremental() %}
-    WHERE silver_loaded_at > (
+    WHERE {{ source_deletion_pending() }} OR silver_loaded_at > (
         SELECT COALESCE(MAX(silver_loaded_at), '1900-01-01'::TIMESTAMPTZ)
         FROM {{ this }} WHERE event_category = 'Maintenance'
     )
@@ -129,7 +130,7 @@ WITH events AS (
         NULL::TEXT                                  AS service_description,
         location_city,
         location_state,
-        NULL::TEXT                                  AS fuel_card_number,
+        NULL::TEXT                                  AS fuel_card_masked,
         NULL::NUMERIC                               AS gallons,
         NULL::NUMERIC                               AS price_per_gallon,
         NULL::NUMERIC                               AS odometer_reading,
@@ -151,7 +152,7 @@ WITH events AS (
         silver_loaded_at
     FROM {{ ref('safety_incidents') }}
     {% if is_incremental() %}
-    WHERE silver_loaded_at > (
+    WHERE {{ source_deletion_pending() }} OR silver_loaded_at > (
         SELECT COALESCE(MAX(silver_loaded_at), '1900-01-01'::TIMESTAMPTZ)
         FROM {{ this }} WHERE event_category = 'Safety'
     )
@@ -172,8 +173,8 @@ SELECT
     source_record_id,
     trip_id,                                                        -- degenerate dimension
 
-    {{ gold_key('truck_id') }}                                      AS truck_key,
-    {{ gold_key('driver_id') }}                                     AS driver_key,
+    {{ gold_dimension_key('event.truck_id', 'dim_equipment', 'equipment_key', 'Truck') }}                                      AS truck_key,
+    {{ gold_dimension_key('event.driver_id', 'dim_drivers', 'driver_key') }}                                     AS driver_key,
     {{ gold_date_key('event_datetime') }}                           AS event_date_key,
 
     COALESCE(event_type, 'Unknown')                                 AS event_type,
@@ -181,7 +182,7 @@ SELECT
     service_description,
     location_city,
     location_state,
-    {{ gold_mask_tail('fuel_card_number') }}                        AS fuel_card_masked,
+    fuel_card_masked,
 
     gallons::NUMERIC(10, 4)                                         AS gallons,
     price_per_gallon::NUMERIC(10, 4)                                AS price_per_gallon,
@@ -205,4 +206,4 @@ SELECT
 
     silver_loaded_at,
     {{ gold_build_timestamp() }}                                    AS gold_loaded_at
-FROM keyed
+FROM keyed AS event

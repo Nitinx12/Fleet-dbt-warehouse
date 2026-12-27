@@ -136,7 +136,9 @@ Take a backup before any release that changes schema, bumps `AIRFLOW_VERSION`, o
 - Retry only transient connection failures; never retry a contract or dbt data-test failure.
 - Failed tasks write `audit.error_log` through SQL triggers; failed batches emit `pg_notify('pipeline_failure', …)`.
 - Airflow failure templates instruct operators to clear the failed task so the same `control.batch` and run id are reused.
-- `fleet_batch_cleanup` runs every 15 minutes and calls `control.fail_stale_batches()` only when `FLEET_STALE_CLEANUP_ENABLED=true` (default `false`); `FLEET_STALE_BATCH_MAX_AGE_HOURS` defaults to 6. Call the function manually if a batch is stuck, then investigate the root cause.
+- `fleet_batch_cleanup` runs every 15 minutes and defaults to enabled. Its age limit defaults to 6 hours. After an outage, verify the scheduler and worker are healthy, confirm the cleanup DAG is unpaused, and check its task log for the number of expired batches closed. For installations with an existing paused DAG, unpause it once after deploying the fix. Set `FLEET_STALE_CLEANUP_ENABLED=false` for an explicit opt-out.
+- For hard deletion support, apply the additive audit changes in `06_audit_relationships.sql` before deploying the image. Review `audit.source_key_deletions` for the committed keys. If the delete guard fails, check the source query and row counts before authorizing a change to `INGEST_MAX_DELETE_PCT`.
+- Apply `05_control_watermarks.sql` before deploying batch-wide checkpointing. A source contract failure leaves the previous watermarks in place. Clear the failed ingestion task only after correcting the source input.
 
 ### 3.6 Verification checklist after a deploy
 
@@ -187,6 +189,15 @@ make publish-marts ENV=dev
 ```
 
 All dbt targets call `scripts/run_dbt.py`, which records the invocation and dbt artifacts in `audit.*`. Use a throwaway `PG_DBNAME` for local dbt experiments: outside CI, `generate_schema_name` uses `silver`, `gold` and `marts` verbatim.
+
+For a historical gap, request one table with a date or timestamp cursor. Both days are inclusive and timestamp boundaries use UTC.
+
+```bash
+make backfill ENV=ci TABLE=loads FROM=2022-01-01 TO=2022-01-31
+make dbt-build ENV=ci
+```
+
+Backfill validates the selected rows and upserts them by the source contract key. The run leaves normal checkpoints and landed keys outside the range intact. Identical reruns preserve the bronze ingestion timestamp. The subsequent dbt build carries newly landed rows forward.
 
 ### 4.3 CI-equivalent fixture build
 
@@ -260,6 +271,8 @@ flowchart TD
 | Actions | Every third-party action is pinned by commit SHA; no `pull_request_target`. |
 
 Fixture loading is double-guarded: `FIXTURE_LOAD=1` and `PG_DBNAME` must be `fleet_dev` or `fleet_it_*`. CI sets `DBT_SCHEMA_PREFIX=ci_pr_<n>_`, so dbt layer schemas are prefixed and never collide with production.
+
+On Windows without Java, `make stream-test` builds the dedicated streaming test image and runs the complete unit suite in Docker with networking disabled. Start Docker before running that target. Windows installations with Java can use the same local `uv` command as CI.
 
 ### 5.2 `deploy.yml`
 
@@ -386,7 +399,8 @@ All configuration is environment-based; `.env` is ignored, `.env.example` holds 
 | Airflow | `AIRFLOW__CORE__FERNET_KEY`, `AIRFLOW__API__BASE_URL`, `AIRFLOW_DB_PASSWORD`, `AIRFLOW_ADMIN_USERNAME/PASSWORD/EMAIL`, `AIRFLOW_UID`, `AIRFLOW_PORT`, `AIRFLOW_IMAGE` | Compose, `init.sh` |
 | Alerting | `SMTP_*`, `ALERT_WEBHOOK_URL`, `ALERT_*` | Airflow notification helpers |
 | Fixture / tuning | `FIXTURE_LOAD`, `PUBLISH_*`, `DATABRICKS_MAX_ATTEMPTS`, pool slots | Fixture loader, publisher, Airflow pools |
-| Stale cleanup | `FLEET_STALE_CLEANUP_ENABLED` (default `false`), `FLEET_STALE_BATCH_MAX_AGE_HOURS` (default `6`) | `fleet_batch_cleanup` calls `control.fail_stale_batches` only when enabled |
+| Stale cleanup | `FLEET_STALE_CLEANUP_ENABLED` (default `true`), `FLEET_STALE_BATCH_MAX_AGE_HOURS` (default `6`) | `fleet_batch_cleanup` calls `control.fail_stale_batches` when enabled |
+| Source delete guard | `INGEST_MAX_DELETE_PCT` (default `5`) | Maximum percentage of landed rows a batch may delete from any source table. Check source completeness and investigate excess candidates before rerunning. |
 | Coverage / stats | `COV_MIN` (default `80`), `COV_REPORT`, `PIPELINE`, `PIPELINE_STATS_DAYS`, `PIPELINE_STATS_LIMIT`, `PIPELINE_STATS_FORMAT` | `make py-cov`, `make py-cov-report`, `make pipeline-stats` |
 
 GitHub secrets by environment:
@@ -488,3 +502,34 @@ Fix these in the repo, then delete the entry and its TODO marker above. Ordered 
 | 12 | `make ci` is only a local alias for `verify` (lint + pytest + browser smoke); GitHub Actions is the real pipeline. | Rename the alias or document it in `make help`. |
 | 13 | Snapshots exist for customers, drivers and trucks, but facts and marts still use current-state SCD1 dimensions. | Wire SCD2 as a separate dimension change. |
 | 14 | Scheduling is still cron and task dependencies; manifest-keyed asset outlets publish lineage but do not trigger downstream DAGs. | Keep asset keys in sync with `make dbt-asset-keys-check`; treat event-driven scheduling as roadmap, not a deployment blocker. |
+
+---
+
+## 15. Audit remediation — pending operator actions and known limits
+
+The remediation was verified on the disposable CI-prefixed Docker stack and read-only against `fleet_warehouse`: dbt passed all 403 resources, incremental and full refresh had 0 fingerprint differences over 40 relations, bronze-to-silver delete drift was 0/0, silver had 0 raw PII columns, and `make stream-test` passed all 68 tests. No production or Databricks writes were made. The following actions and limits remain.
+
+### 15.1 Pending warehouse repair and rollback (approval required)
+
+Apply only in an approved maintenance window after confirming a quiet batch window and taking a restricted, restorable database backup (`pg_dump -Fc`, section 3.4).
+
+1. **Additive SQL before the image deploy (section 3.3).** Apply `sql/scripts/06_audit_relationships.sql` for the durable deleted-key evidence and `sql/scripts/05_control_watermarks.sql` for batch-wide checkpointing. Confirm `audit.v_latest_source_deletion` exists, otherwise silver models fail at compile time.
+2. **T4 silver schema transition.** `drivers` and `fuel_purchases` now enforce PII-safe silver contracts and drop raw license numbers, birth dates and fuel cards. On an isolated restore of the warehouse backup, apply the additive SQL above, verify current source keys, rehearse a targeted `drivers+ fuel_purchases+` dbt full refresh with the existing protected `PII_SALT`, then run the full dbt build and `tests/audit/controls.sql` and compare key counts and Gold costs. After approval, repeat in the warehouse window.
+3. **T1 historical delete drift.** Confirm source keys, then rebuild affected silver, Gold and mart relations so historical keys dropped from full-replace sources and confirmed hard deletes stop overstating measures. Check `audit.source_key_deletions`, `tests/audit/delete_drift.sql` and `tests/audit/reconcile.sql` before resuming the scheduler.
+4. **T5 stale batch recovery.** In the local `fleet_warehouse`, batch `337` had no active attempt and was closed with `control.fail_stale_batches()` using the documented 6-hour default, which wrote the `FAILED` audit event and unblocked the dbt audit loader. For staging or production, verify no active attempt, unpause `fleet_batch_cleanup`, confirm `FLEET_STALE_CLEANUP_ENABLED` is unset or `true`, observe the cleanup audit event and batch status, and only then retry. If the scheduler cannot be resumed, use an operator-approved `control.finish_batch` after the same inactivity check.
+5. **Rollback.** If validation fails, keep the scheduler paused, restore affected Postgres relations and grants from the backup, redeploy the prior image digest (section 3.2), and rerun the validation before resuming loads.
+6. **Serving copy.** The Databricks publisher currently merges keys and checks row counts. Any serving-copy repair or publisher change requires separate scope and authorization; previously materialized streaming service windows are also outside the late-event JDBC predicate fix and must be rebuilt separately if affected.
+
+### 15.2 Untested items
+
+- Live Databricks publication, real SMTP/webhook delivery, and production writes; publish and notification paths were exercised with mocks.
+- A live Airflow scheduler retry and its delay policy; the callback and same-run retry used disposable Postgres, and some Airflow unit tests self-skip locally.
+- Live MongoDB mutations or failover; the deployed MongoDB source was reconciled read-only.
+- Dashboard role deployment and external application routing; the dashboard reader was tested with the audit connection forced read-only.
+- `make stream-test` on Windows with neither Java nor Docker; Docker is required when Java is absent, and Windows hosts with Java keep the local test path.
+
+### 15.3 Known limits
+
+- `mart_customer_service_monthly` and `mart_driver_scorecard_monthly` still take trip measures from single-trip shipments; in the fixture they report 3,024 miles and 432.7000 gallons against 12,222 miles and 1,719.3000 gallons at the complete trip input. Only `mart_equipment_utilization_daily` and `mart_truck_cost_monthly` were changed.
+- `audit.reconciliation_results` accumulates outcomes across disposable probe runs, so its aggregate MATCH/MISMATCH counts include historical probes rather than a single batch.
+- Running `make dbt-full-refresh` against an existing warehouse with pre-remediation silver columns fails on schema drift because `on_schema_change: fail` and enforced contracts remain active; use the staged repair above instead of weakening the guard.

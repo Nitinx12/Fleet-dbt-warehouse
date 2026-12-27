@@ -1,6 +1,6 @@
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_mart_groups',
     unique_key           = 'mart_key',
     on_schema_change     = 'fail',
     indexes              = [
@@ -14,7 +14,7 @@
 
 -- Truck cost-of-ownership / operating cost mart.
 -- Grain: one row per month x truck.
--- Sources: fct_fleet_events (fuel, maintenance and incident months), fct_shipments (dispatch month).
+-- Sources: fct_fleet_events (fuel, maintenance and incident months), silver trips (dispatch month).
 -- Dimensions denormalised: dim_equipment (truck role, + month attributes derived from dim_date).
 -- month_key is YYYYMM; -1 = facts whose date is the Unknown member.
 -- Counts are 0 when the truck had no activity of that kind; component sums are NULL in that case.
@@ -65,10 +65,9 @@ trip_src AS NOT MATERIALIZED (
         {{ mart_month_key('d') }}  AS month_key,
         f.truck_key,
         f.actual_distance_miles, f.actual_duration_hours, f.fuel_gallons_used,
-        f.gold_loaded_at
-    FROM {{ ref('fct_shipments') }} AS f
+        f.trip_loaded_at AS gold_loaded_at
+    FROM ({{ equipment_trip_rows() }}) AS f
     LEFT JOIN {{ ref('dim_date') }} AS d ON d.date_key = f.dispatch_date_key
-    WHERE f.trip_id IS NOT NULL
 ),
 months AS (
     SELECT DISTINCT
@@ -77,21 +76,11 @@ months AS (
     FROM {{ ref('dim_date') }}
     WHERE date_key <> -1
 ),
-affected AS (
+active_groups AS (
     {% for s in sources %}
     {% if not loop.first %}UNION{% endif %}
     SELECT month_key, truck_key FROM {{ s }}
-    {% if is_incremental() %}WHERE gold_loaded_at > {{ mart_watermark() }}{% endif %}
-
     {% endfor %}
-    {% if is_incremental() %}
-    UNION
-
-    SELECT m.month_key, m.truck_key
-    FROM {{ this }} AS m
-    LEFT JOIN {{ ref('dim_equipment') }} AS t ON t.equipment_key = m.truck_key AND t.equipment_type = 'Truck'
-    WHERE m.dim_hash <> {{ mart_hash(dim_attrs) }}
-    {% endif %}
 ),
 fuel_agg AS (
     SELECT
@@ -101,7 +90,6 @@ fuel_agg AS (
         SUM(s.total_cost)                                           AS fuel_cost,
         MAX(s.gold_loaded_at)                                       AS loaded_at
     FROM fuel_src AS s
-    INNER JOIN affected AS a ON a.month_key = s.month_key AND a.truck_key = s.truck_key
     GROUP BY s.month_key, s.truck_key
 ),
 maint_agg AS (
@@ -116,7 +104,6 @@ maint_agg AS (
         MAX(s.odometer_reading)                                     AS max_odometer_reading,
         MAX(s.gold_loaded_at)                                       AS loaded_at
     FROM maint_src AS s
-    INNER JOIN affected AS a ON a.month_key = s.month_key AND a.truck_key = s.truck_key
     GROUP BY s.month_key, s.truck_key
 ),
 safety_agg AS (
@@ -127,7 +114,6 @@ safety_agg AS (
         SUM(s.claim_amount)                                         AS claim_amount,
         MAX(s.gold_loaded_at)                                       AS loaded_at
     FROM safety_src AS s
-    INNER JOIN affected AS a ON a.month_key = s.month_key AND a.truck_key = s.truck_key
     GROUP BY s.month_key, s.truck_key
 ),
 trip_agg AS (
@@ -142,7 +128,6 @@ trip_agg AS (
             FILTER (WHERE s.fuel_gallons_used > 0 AND s.actual_distance_miles IS NOT NULL) AS mpg_gallons,
         MAX(s.gold_loaded_at)                                       AS loaded_at
     FROM trip_src AS s
-    INNER JOIN affected AS a ON a.month_key = s.month_key AND a.truck_key = s.truck_key
     GROUP BY s.month_key, s.truck_key
 )
 SELECT
@@ -220,7 +205,7 @@ SELECT
     GREATEST(tp.loaded_at, fu.loaded_at, mt.loaded_at, sa.loaded_at) AS source_gold_loaded_at,
     {{ mart_hash(dim_attrs) }}                                      AS dim_hash,
     CURRENT_TIMESTAMP                                               AS mart_loaded_at
-FROM affected AS a
+FROM active_groups AS a
 LEFT JOIN trip_agg   AS tp ON tp.month_key = a.month_key AND tp.truck_key = a.truck_key
 LEFT JOIN fuel_agg   AS fu ON fu.month_key = a.month_key AND fu.truck_key = a.truck_key
 LEFT JOIN maint_agg  AS mt ON mt.month_key = a.month_key AND mt.truck_key = a.truck_key

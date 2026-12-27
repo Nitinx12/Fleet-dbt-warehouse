@@ -1,6 +1,7 @@
+-- depends_on: {{ source('ingestion_audit', 'v_latest_source_deletion') }}
 {{ config(
     materialized         = 'incremental',
-    incremental_strategy = 'delete+insert',
+    incremental_strategy = 'reconcile_deletes',
     unique_key           = 'load_id',
     on_schema_change     = 'fail',
     indexes              = [{'columns': ['load_id'], 'unique': true}],
@@ -89,8 +90,8 @@ validated AS (
 )
 SELECT
     load_id,
-    customer_id,
-    route_id,
+    {{ preserve_active_reference('validated.customer_id', 'mysql__customers', 'customer_id') }} AS customer_id,
+    {{ preserve_active_reference('validated.route_id', 'mysql__routes', 'route_id') }} AS route_id,
     load_date,
     load_type,
     weight_lbs,

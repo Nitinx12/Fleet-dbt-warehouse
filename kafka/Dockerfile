@@ -1,4 +1,4 @@
-FROM spark:4.3.0-scala2.13-java21-python3-ubuntu
+FROM spark:4.3.0-scala2.13-java21-python3-ubuntu AS stream-base
 
 ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.title="Fleet stream job" \
@@ -31,6 +31,15 @@ COPY sql/scripts /repo/sql/scripts
 COPY dbt/models/bronze /repo/dbt/models/bronze
 COPY kafka /repo/kafka
 COPY kafka/config/spark-defaults.conf /opt/spark/conf/spark-defaults.conf
+
+FROM stream-base AS stream-tests
+
+ENV SPARK_LOCAL_IP=127.0.0.1
+RUN UV_PYTHON=3.12 uv sync --frozen --no-install-project --group kafka --group spark \
+    && chown -R spark:spark /repo
+USER spark
+
+FROM stream-base AS stream-runtime
 
 RUN curl -fsSL -o /opt/spark/jars/spark-sql-kafka-0-10_2.13-4.3.0.jar https://repo1.maven.org/maven2/org/apache/spark/spark-sql-kafka-0-10_2.13/4.3.0/spark-sql-kafka-0-10_2.13-4.3.0.jar \
     && curl -fsSL -o /opt/spark/jars/spark-token-provider-kafka-0-10_2.13-4.3.0.jar https://repo1.maven.org/maven2/org/apache/spark/spark-token-provider-kafka-0-10_2.13/4.3.0/spark-token-provider-kafka-0-10_2.13-4.3.0.jar \

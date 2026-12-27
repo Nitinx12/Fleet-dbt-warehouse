@@ -78,12 +78,12 @@ def test_start_batch_accepts_airflow_rerun_shape(
 
 
 @pytest.mark.unit
-def test_stale_cleanup_flag_accepts_only_explicit_truthy_values(
+def test_stale_cleanup_defaults_to_enabled_and_accepts_explicit_opt_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Keep the maintenance switch off unless explicitly enabled."""
+    """Enable cleanup when the worker has no setting and preserve explicit opt-out."""
     monkeypatch.delenv("FLEET_STALE_CLEANUP_ENABLED", raising=False)
-    assert finalize_audit.stale_cleanup_enabled() is False
+    assert finalize_audit.stale_cleanup_enabled() is True
 
     for value in ("1", "true", "TRUE", "yes", " YES "):
         monkeypatch.setenv("FLEET_STALE_CLEANUP_ENABLED", value)
