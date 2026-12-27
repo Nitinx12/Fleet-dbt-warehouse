@@ -8,6 +8,12 @@ public interface IPipelineReadRepository
 {
     Task<bool> CheckHealthAsync(CancellationToken cancellationToken);
 
+    Task<bool> CheckReadinessAsync(CancellationToken cancellationToken);
+
+    Task<DateTimeOffset?> GetLastSuccessfulRunAtAsync(
+        string pipelineName,
+        CancellationToken cancellationToken);
+
     Task<PagedResult<TruckCostMonthly>> GetTruckCostMonthlyAsync(
         TruckCostQuery query,
         CancellationToken cancellationToken);

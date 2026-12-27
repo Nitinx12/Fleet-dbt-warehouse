@@ -49,6 +49,51 @@ public sealed class NpgsqlReadOnlyRepository(
         return result is not null && Convert.ToInt64(result) == 1;
     }
 
+    public async Task<bool> CheckReadinessAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await BeginReadOnlyAsync(connection, cancellationToken);
+        foreach (var probe in new[] { $"SELECT 1 FROM {MartTableName} LIMIT 1", "SELECT 1 FROM audit.v_batch_summary LIMIT 1" })
+        {
+            await using var command = new NpgsqlCommand(probe, connection, transaction)
+            {
+                CommandTimeout = options.CommandTimeoutSeconds,
+            };
+            await command.ExecuteScalarAsync(cancellationToken);
+        }
+
+        return true;
+    }
+
+    public async Task<DateTimeOffset?> GetLastSuccessfulRunAtAsync(
+        string pipelineName,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await BeginReadOnlyAsync(connection, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT MAX(COALESCE(finished_at, started_at))
+            FROM audit.v_batch_summary
+            WHERE pipeline_name = @pipeline_name AND status = 'SUCCEEDED'
+            """,
+            connection,
+            transaction)
+        {
+            CommandTimeout = options.CommandTimeoutSeconds,
+        };
+        command.Parameters.Add(QueryFilter.Param("pipeline_name", NpgsqlDbType.Text, pipelineName));
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result switch
+        {
+            null or DBNull => null,
+            DateTimeOffset value => value,
+            _ => new DateTimeOffset(Convert.ToDateTime(result), TimeSpan.Zero),
+        };
+    }
+
     public async Task<PagedResult<TruckCostMonthly>> GetTruckCostMonthlyAsync(
         TruckCostQuery query,
         CancellationToken cancellationToken)

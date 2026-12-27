@@ -17,6 +17,9 @@ public sealed class ApiOptions(IConfiguration configuration)
     public decimal FreshnessMaxAgeHours { get; } =
         ParsePositiveDecimal(configuration, "FLEET_API_FRESHNESS_MAX_AGE_HOURS", 26m);
 
+    public string? OtelExporterEndpoint { get; } =
+        NullIfBlank(configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
+
     internal static string? NullIfBlank(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value;
 

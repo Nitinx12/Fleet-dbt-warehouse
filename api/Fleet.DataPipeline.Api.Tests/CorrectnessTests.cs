@@ -178,6 +178,12 @@ internal sealed class ProgrammingErrorRepository : IPipelineReadRepository
     public Task<bool> CheckHealthAsync(CancellationToken cancellationToken) =>
         throw new InvalidDataException("secret-programming-detail");
 
+    public Task<bool> CheckReadinessAsync(CancellationToken cancellationToken) =>
+        throw new InvalidDataException("secret-programming-detail");
+
+    public Task<DateTimeOffset?> GetLastSuccessfulRunAtAsync(string pipelineName, CancellationToken ct) =>
+        throw new InvalidDataException("secret-programming-detail");
+
     public Task<PagedResult<TruckCostMonthly>> GetTruckCostMonthlyAsync(
         TruckCostQuery query,
         CancellationToken cancellationToken) =>
@@ -192,6 +198,11 @@ internal sealed class ProgrammingErrorRepository : IPipelineReadRepository
 internal sealed class TimeoutRepository : IPipelineReadRepository
 {
     public Task<bool> CheckHealthAsync(CancellationToken ct) => throw new TimeoutException("secret-timeout-detail");
+
+    public Task<bool> CheckReadinessAsync(CancellationToken ct) => throw new TimeoutException("secret-timeout-detail");
+
+    public Task<DateTimeOffset?> GetLastSuccessfulRunAtAsync(string pipelineName, CancellationToken ct) =>
+        throw new TimeoutException("secret-timeout-detail");
 
     public Task<PagedResult<TruckCostMonthly>> GetTruckCostMonthlyAsync(TruckCostQuery q, CancellationToken ct) =>
         throw new TimeoutException("secret-timeout-detail");

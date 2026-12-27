@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 using Npgsql;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,7 +20,20 @@ if (!builder.Environment.IsDevelopment() && apiOptions.ApiKey is null)
 }
 
 builder.Services.AddSingleton(apiOptions);
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<DatabaseOptions>();
+
+if (apiOptions.OtelExporterEndpoint is { } otlpEndpoint)
+{
+    builder.Services.AddOpenTelemetry().WithMetrics(metrics =>
+    {
+        metrics.AddAspNetCoreInstrumentation();
+        metrics.AddRuntimeInstrumentation();
+        metrics.AddMeter("Fleet.DataPipeline.Api");
+        metrics.ConfigureResource(resource => resource.AddService("Fleet.DataPipeline.Api"));
+        metrics.AddOtlpExporter(exporter => exporter.Endpoint = new Uri(otlpEndpoint));
+    });
+}
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -51,6 +66,7 @@ builder.Services.AddSwaggerGen(options =>
 var app = builder.Build();
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
+app.UseMiddleware<RequestLoggingMiddleware>();
 app.UseMiddleware<ApiKeyMiddleware>();
 app.UseRateLimiter();
 
@@ -86,6 +102,59 @@ app.MapGet("/health", async (
 .WithName("Health")
 .WithTags("Health")
 .Produces(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status503ServiceUnavailable);
+
+app.MapGet("/health/ready", async (
+    IPipelineReadRepository repository,
+    CancellationToken cancellationToken,
+    ILogger<Program> logger) =>
+{
+    try
+    {
+        return await repository.CheckReadinessAsync(cancellationToken)
+            ? Results.Ok(new { status = "ready" })
+            : Results.Json(new { status = "not_ready" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
+    {
+        logger.LogError(ex, "Warehouse readiness check failed.");
+        return Results.Json(new { status = "not_ready" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+})
+.WithName("HealthReady")
+.WithTags("Health")
+.RequireRateLimiting("api")
+.Produces(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status503ServiceUnavailable);
+
+app.MapGet("/pipeline/freshness", async (
+    IPipelineReadRepository repository,
+    ApiOptions options,
+    TimeProvider timeProvider,
+    CancellationToken cancellationToken,
+    ILogger<Program> logger) =>
+{
+    try
+    {
+        var lastSuccessful = await repository.GetLastSuccessfulRunAtAsync(
+            options.FreshnessPipelineName, cancellationToken);
+        var freshness = FreshnessCalculator.Compute(
+            options.FreshnessPipelineName,
+            lastSuccessful,
+            timeProvider.GetUtcNow(),
+            options.FreshnessMaxAgeHours);
+        return Results.Ok(freshness);
+    }
+    catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
+    {
+        logger.LogError(ex, "Pipeline freshness query failed.");
+        return Results.Json(new { error = "Warehouse query failed." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+})
+.WithName("GetPipelineFreshness")
+.WithTags("Pipeline")
+.RequireRateLimiting("api")
+.Produces<PipelineFreshness>(StatusCodes.Status200OK)
 .Produces(StatusCodes.Status503ServiceUnavailable);
 
 app.MapGet("/marts/truck-cost-monthly", async (

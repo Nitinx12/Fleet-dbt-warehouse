@@ -181,10 +181,18 @@ public sealed class ApiFixture : WebApplicationFactory<Program>
             services.AddSingleton<IPipelineReadRepository>(new FakeRepository(healthy: true)));
 }
 
-internal sealed class FakeRepository(bool healthy) : IPipelineReadRepository
+internal sealed class FakeRepository(bool healthy, DateTimeOffset? lastSuccessfulRunAt = null) : IPipelineReadRepository
 {
     public Task<bool> CheckHealthAsync(CancellationToken cancellationToken) =>
         Task.FromResult(healthy);
+
+    public Task<bool> CheckReadinessAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(healthy);
+
+    public Task<DateTimeOffset?> GetLastSuccessfulRunAtAsync(
+        string pipelineName,
+        CancellationToken cancellationToken) =>
+        Task.FromResult(lastSuccessfulRunAt);
 
     public Task<PagedResult<TruckCostMonthly>> GetTruckCostMonthlyAsync(
         TruckCostQuery query,
@@ -234,6 +242,14 @@ internal sealed class ThrowingRepository : IPipelineReadRepository
     public Task<bool> CheckHealthAsync(CancellationToken cancellationToken) =>
         throw new NpgsqlException("sensitive-internal-detail");
 
+    public Task<bool> CheckReadinessAsync(CancellationToken cancellationToken) =>
+        throw new NpgsqlException("sensitive-internal-detail");
+
+    public Task<DateTimeOffset?> GetLastSuccessfulRunAtAsync(
+        string pipelineName,
+        CancellationToken cancellationToken) =>
+        throw new NpgsqlException("sensitive-internal-detail");
+
     public Task<PagedResult<TruckCostMonthly>> GetTruckCostMonthlyAsync(
         TruckCostQuery query,
         CancellationToken cancellationToken) =>
@@ -247,7 +263,7 @@ internal sealed class ThrowingRepository : IPipelineReadRepository
 
 internal sealed class CapturingLoggerProvider : ILoggerProvider
 {
-    public List<(LogLevel Level, Exception? Exception)> Entries { get; } = [];
+    public List<(LogLevel Level, Exception? Exception, string Message)> Entries { get; } = [];
 
     public ILogger CreateLogger(string categoryName) => new CapturingLogger(this);
 
@@ -267,6 +283,6 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
             TState state,
             Exception? exception,
             Func<TState, Exception?, string> formatter) =>
-            provider.Entries.Add((logLevel, exception));
+            provider.Entries.Add((logLevel, exception, formatter(state, exception)));
     }
 }
