@@ -123,7 +123,12 @@ public sealed class EndpointTests : IClassFixture<ApiFixture>
     [Fact]
     public async Task RootIsNotFoundOutsideDevelopment()
     {
-        using var client = _fixture.CreateFactory(builder => builder.UseEnvironment("Production")).CreateClient();
+        using var client = _fixture.CreateFactory(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("FLEET_API_KEY", "test-secret-key");
+        }).CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", "test-secret-key");
         var response = await client.GetAsync("/");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);

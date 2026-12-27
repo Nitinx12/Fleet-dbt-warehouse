@@ -14,6 +14,7 @@ public sealed partial class DatabaseOptions
 
     public string ConnectionString { get; }
     public string MartsSchema { get; }
+    public int CommandTimeoutSeconds { get; }
 
     public DatabaseOptions(IConfiguration configuration)
     {
@@ -35,10 +36,30 @@ public sealed partial class DatabaseOptions
             ? BuildFromParts(configuration)
             : new NpgsqlConnectionStringBuilder(supplied);
 
+        CommandTimeoutSeconds = ParseCommandTimeout(configuration);
+
         builder.ApplicationName = "fleet-data-pipeline-api";
         builder.Options = "-c default_transaction_read_only=on";
         builder.IncludeErrorDetail = false;
+        builder.CommandTimeout = CommandTimeoutSeconds;
         ConnectionString = builder.ConnectionString;
+    }
+
+    private static int ParseCommandTimeout(IConfiguration configuration)
+    {
+        var raw = configuration["FLEET_API_DB_COMMAND_TIMEOUT_SECONDS"];
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return 15;
+        }
+
+        if (!int.TryParse(raw, out var value) || value is < 1 or > 300)
+        {
+            throw new InvalidOperationException(
+                "FLEET_API_DB_COMMAND_TIMEOUT_SECONDS must be an integer between 1 and 300.");
+        }
+
+        return value;
     }
 
     private static NpgsqlConnectionStringBuilder BuildFromParts(IConfiguration configuration)

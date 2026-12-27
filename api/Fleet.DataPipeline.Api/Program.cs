@@ -5,12 +5,36 @@ using Fleet.DataPipeline.Api.Data;
 using Fleet.DataPipeline.Api.Middleware;
 using Fleet.DataPipeline.Api.Models;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var apiOptions = new ApiOptions(builder.Configuration);
+if (!builder.Environment.IsDevelopment() && apiOptions.ApiKey is null)
+{
+    throw new InvalidOperationException("FLEET_API_KEY must be set outside Development.");
+}
+
+builder.Services.AddSingleton(apiOptions);
 builder.Services.AddSingleton<DatabaseOptions>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("api", limiter =>
+    {
+        limiter.PermitLimit = apiOptions.RateLimitPermitLimit;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.Headers.RetryAfter = "60";
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { error = "Too many requests." }, cancellationToken);
+    };
+});
 builder.Services.AddSingleton<IDbConnectionFactory, NpgsqlConnectionFactory>();
 builder.Services.AddScoped<IPipelineReadRepository, NpgsqlReadOnlyRepository>();
 builder.Services.AddEndpointsApiExplorer();
@@ -27,8 +51,14 @@ builder.Services.AddSwaggerGen(options =>
 var app = builder.Build();
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
-app.UseSwagger();
-app.UseSwaggerUI();
+app.UseMiddleware<ApiKeyMiddleware>();
+app.UseRateLimiter();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
 
 app.MapGet("/", (IHostEnvironment environment) =>
     environment.IsDevelopment()
@@ -81,6 +111,7 @@ app.MapGet("/marts/truck-cost-monthly", async (
 })
 .WithName("GetTruckCostMonthly")
 .WithTags("Marts")
+.RequireRateLimiting("api")
 .Produces<PagedResult<TruckCostMonthly>>(StatusCodes.Status200OK)
 .Produces(StatusCodes.Status400BadRequest)
 .Produces(StatusCodes.Status503ServiceUnavailable);
@@ -108,6 +139,7 @@ app.MapGet("/pipeline/runs", async (
 })
 .WithName("GetPipelineRuns")
 .WithTags("Pipeline")
+.RequireRateLimiting("api")
 .Produces<PagedResult<PipelineRun>>(StatusCodes.Status200OK)
 .Produces(StatusCodes.Status400BadRequest)
 .Produces(StatusCodes.Status503ServiceUnavailable);

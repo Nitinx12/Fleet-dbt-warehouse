@@ -44,7 +44,7 @@ public sealed class NpgsqlReadOnlyRepository(
         await using var connection = connectionFactory.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await BeginReadOnlyAsync(connection, cancellationToken);
-        await using var command = new NpgsqlCommand("SELECT 1", connection, transaction) { CommandTimeout = 15 };
+        await using var command = new NpgsqlCommand("SELECT 1", connection, transaction) { CommandTimeout = options.CommandTimeoutSeconds };
         var result = await command.ExecuteScalarAsync(cancellationToken);
         return result is not null && Convert.ToInt64(result) == 1;
     }
@@ -70,7 +70,7 @@ public sealed class NpgsqlReadOnlyRepository(
             LIMIT @limit OFFSET @offset
             """;
 
-        await using var command = new NpgsqlCommand(sql, connection, transaction) { CommandTimeout = 15 };
+        await using var command = new NpgsqlCommand(sql, connection, transaction) { CommandTimeout = options.CommandTimeoutSeconds };
         AddParameters(command.Parameters, filter.Parameters);
         command.Parameters.Add(QueryFilter.Param("limit", NpgsqlDbType.Integer, query.PageSize));
         command.Parameters.Add(QueryFilter.Param("offset", NpgsqlDbType.Integer, offset));
@@ -108,7 +108,7 @@ public sealed class NpgsqlReadOnlyRepository(
             LIMIT @limit OFFSET @offset
             """;
 
-        await using var command = new NpgsqlCommand(sql, connection, transaction) { CommandTimeout = 15 };
+        await using var command = new NpgsqlCommand(sql, connection, transaction) { CommandTimeout = options.CommandTimeoutSeconds };
         AddParameters(command.Parameters, filter.Parameters);
         command.Parameters.Add(QueryFilter.Param("limit", NpgsqlDbType.Integer, query.PageSize));
         command.Parameters.Add(QueryFilter.Param("offset", NpgsqlDbType.Integer, offset));
@@ -124,20 +124,20 @@ public sealed class NpgsqlReadOnlyRepository(
             items, query.Page, query.PageSize, totalCount, PagedResult<PipelineRun>.ComputeTotalPages(totalCount, query.PageSize));
     }
 
-    private static async Task<NpgsqlTransaction> BeginReadOnlyAsync(
+    private async Task<NpgsqlTransaction> BeginReadOnlyAsync(
         NpgsqlConnection connection,
         CancellationToken cancellationToken)
     {
         var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await using var command = new NpgsqlCommand(BeginReadOnlySql, connection, transaction)
         {
-            CommandTimeout = 15,
+            CommandTimeout = options.CommandTimeoutSeconds,
         };
         await command.ExecuteNonQueryAsync(cancellationToken);
         return transaction;
     }
 
-    private static async Task<long> CountAsync(
+    private async Task<long> CountAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         string tableName,
@@ -145,7 +145,7 @@ public sealed class NpgsqlReadOnlyRepository(
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
-            $"SELECT COUNT(*) FROM {tableName}{filter.WhereSql}", connection, transaction) { CommandTimeout = 15 };
+            $"SELECT COUNT(*) FROM {tableName}{filter.WhereSql}", connection, transaction) { CommandTimeout = options.CommandTimeoutSeconds };
         AddParameters(command.Parameters, filter.Parameters);
         return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
     }

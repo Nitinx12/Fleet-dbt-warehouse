@@ -9,7 +9,8 @@
         {'columns': ['truck_key']},
         {'columns': ['truck_home_terminal']}
     ],
-    tags                 = ['gold', 'mart', 'incremental']
+    tags                 = ['gold', 'mart', 'incremental'],
+    grants               = {'select': ['fleet_api_ro']}
 ) }}
 
 -- Truck cost-of-ownership / operating cost mart.

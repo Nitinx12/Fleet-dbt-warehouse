@@ -66,6 +66,30 @@ public sealed class DatabaseOptionsTests
         Assert.Equal("marts", options.MartsSchema);
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("301")]
+    [InlineData("abc")]
+    public void RejectsInvalidCommandTimeout(string value)
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            new DatabaseOptions(Config(new() { ["FLEET_API_DB_COMMAND_TIMEOUT_SECONDS"] = value })));
+    }
+
+    [Fact]
+    public void AppliesConfiguredCommandTimeout()
+    {
+        var options = new DatabaseOptions(Config(new()
+        {
+            ["FLEET_API_DB_COMMAND_TIMEOUT_SECONDS"] = "42",
+            ["FLEET_DB_CONNECTION"] = "Host=db.local;Username=reader;Database=fleet_dev",
+        }));
+
+        Assert.Equal(42, options.CommandTimeoutSeconds);
+        var builder = new NpgsqlConnectionStringBuilder(options.ConnectionString);
+        Assert.Equal(42, builder.CommandTimeout);
+    }
+
     [Fact]
     public void UsesWarehouseDefaultsWhenPgEnvironmentIsAbsent()
     {

@@ -65,6 +65,13 @@ flowchart TD
 - `ArgumentException` returns `400`; `NpgsqlException`, `InvalidOperationException`, and `TimeoutException` return `503` with no internal details. The full exception and stack trace go to the server log.
 - `/health` checks connectivity only, not mart freshness or row counts.
 
+## TLS / HTTPS
+
+The API key travels in a header, so terminate TLS at the reverse proxy or host
+in front of the API and forward only to the API's HTTP port on a private
+network. Do not expose the plain HTTP port publicly. When a proxy is used,
+trust forwarded headers only from that proxy.
+
 ## Configuration
 
 Environment variables only; `.env` is read by the Makefile and exported to `make api-run`, not by the API directly.
