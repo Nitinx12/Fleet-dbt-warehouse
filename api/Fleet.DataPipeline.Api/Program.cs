@@ -2,6 +2,7 @@
 
 using Fleet.DataPipeline.Api.Configuration;
 using Fleet.DataPipeline.Api.Data;
+using Fleet.DataPipeline.Api.Middleware;
 using Fleet.DataPipeline.Api.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.OpenApi;
@@ -25,6 +26,7 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseSwagger();
 app.UseSwaggerUI();
 

@@ -15,6 +15,7 @@ internal static class MartQueryBuilder
 
         if (query.MonthKey is { } monthKey)
         {
+            ValidateMonthKey(monthKey);
             clauses.Add("month_key = @month_key");
             parameters.Add(QueryFilter.Param("month_key", NpgsqlDbType.Integer, monthKey));
         }
@@ -51,6 +52,22 @@ internal static class MartQueryBuilder
         "truck_asc" => "truck_key ASC, month_key DESC",
         _ => throw new ArgumentException("Unsupported sort value.", nameof(sort)),
     };
+
+    internal static void ValidateMonthKey(int monthKey)
+    {
+        if (monthKey == -1)
+        {
+            return; // unknown-month bucket
+        }
+
+        var month = monthKey % 100;
+        var year = monthKey / 100;
+        if (monthKey <= 0 || month is < 1 or > 12 || year is < 1 or > 9999)
+        {
+            throw new ArgumentException(
+                "monthKey must be a valid YYYYMM month (01-12), or -1 for the unknown bucket.");
+        }
+    }
 
     private static string Bound(string value, int maxLength) =>
         value.Length > maxLength

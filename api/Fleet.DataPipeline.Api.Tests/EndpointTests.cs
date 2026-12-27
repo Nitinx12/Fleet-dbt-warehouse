@@ -186,6 +186,7 @@ internal sealed class FakeRepository(bool healthy) : IPipelineReadRepository
         CancellationToken cancellationToken)
     {
         Pagination.Offset(query.Page, query.PageSize);
+        MartQueryBuilder.BuildFilter(query);
         MartQueryBuilder.BuildOrderBy(query.Sort);
         var items = query.MonthKey == 202501
             ? new[] { SampleTruckCost() }
@@ -199,6 +200,7 @@ internal sealed class FakeRepository(bool healthy) : IPipelineReadRepository
         CancellationToken cancellationToken)
     {
         Pagination.Offset(query.Page, query.PageSize);
+        PipelineRunQueryBuilder.BuildFilter(query);
         PipelineRunQueryBuilder.BuildOrderBy(query.Sort);
         var items = query.PipelineName == "fleet_daily" && query.Status == "SUCCEEDED"
             ? new[] { SamplePipelineRun() }

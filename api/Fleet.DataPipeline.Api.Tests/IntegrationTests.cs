@@ -37,7 +37,7 @@ public sealed class IntegrationTests : IClassFixture<IntegrationTests.RealDataba
         Assert.True(cost.TryGetDecimal(out _));
         Assert.False(firstMart.TryGetProperty("dimHash", out _));
 
-        var empty = await client.GetAsync("/marts/truck-cost-monthly?monthKey=999999");
+        var empty = await client.GetAsync("/marts/truck-cost-monthly?monthKey=209912");
         Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
         using var emptyDoc = JsonDocument.Parse(await empty.Content.ReadAsStringAsync());
         Assert.Equal(0, emptyDoc.RootElement.GetProperty("totalCount").GetInt64());

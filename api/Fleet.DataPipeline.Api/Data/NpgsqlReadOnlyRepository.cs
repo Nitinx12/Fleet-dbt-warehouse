@@ -12,6 +12,9 @@ public sealed class NpgsqlReadOnlyRepository(
     IDbConnectionFactory connectionFactory,
     DatabaseOptions options) : IPipelineReadRepository
 {
+    internal const string BeginReadOnlySql =
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY";
+
     private const string MartTable = "mart_truck_cost_monthly";
 
     private string MartTableName => $"\"{options.MartsSchema}\".\"{MartTable}\"";
@@ -126,7 +129,7 @@ public sealed class NpgsqlReadOnlyRepository(
         CancellationToken cancellationToken)
     {
         var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        await using var command = new NpgsqlCommand("SET TRANSACTION READ ONLY", connection, transaction)
+        await using var command = new NpgsqlCommand(BeginReadOnlySql, connection, transaction)
         {
             CommandTimeout = 15,
         };
