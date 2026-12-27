@@ -502,3 +502,34 @@ Fix these in the repo, then delete the entry and its TODO marker above. Ordered 
 | 12 | `make ci` is only a local alias for `verify` (lint + pytest + browser smoke); GitHub Actions is the real pipeline. | Rename the alias or document it in `make help`. |
 | 13 | Snapshots exist for customers, drivers and trucks, but facts and marts still use current-state SCD1 dimensions. | Wire SCD2 as a separate dimension change. |
 | 14 | Scheduling is still cron and task dependencies; manifest-keyed asset outlets publish lineage but do not trigger downstream DAGs. | Keep asset keys in sync with `make dbt-asset-keys-check`; treat event-driven scheduling as roadmap, not a deployment blocker. |
+
+---
+
+## 15. Audit remediation — pending operator actions and known limits
+
+The remediation was verified on the disposable CI-prefixed Docker stack and read-only against `fleet_warehouse`: dbt passed all 403 resources, incremental and full refresh had 0 fingerprint differences over 40 relations, bronze-to-silver delete drift was 0/0, silver had 0 raw PII columns, and `make stream-test` passed all 68 tests. No production or Databricks writes were made. The following actions and limits remain.
+
+### 15.1 Pending warehouse repair and rollback (approval required)
+
+Apply only in an approved maintenance window after confirming a quiet batch window and taking a restricted, restorable database backup (`pg_dump -Fc`, section 3.4).
+
+1. **Additive SQL before the image deploy (section 3.3).** Apply `sql/scripts/06_audit_relationships.sql` for the durable deleted-key evidence and `sql/scripts/05_control_watermarks.sql` for batch-wide checkpointing. Confirm `audit.v_latest_source_deletion` exists, otherwise silver models fail at compile time.
+2. **T4 silver schema transition.** `drivers` and `fuel_purchases` now enforce PII-safe silver contracts and drop raw license numbers, birth dates and fuel cards. On an isolated restore of the warehouse backup, apply the additive SQL above, verify current source keys, rehearse a targeted `drivers+ fuel_purchases+` dbt full refresh with the existing protected `PII_SALT`, then run the full dbt build and `tests/audit/controls.sql` and compare key counts and Gold costs. After approval, repeat in the warehouse window.
+3. **T1 historical delete drift.** Confirm source keys, then rebuild affected silver, Gold and mart relations so historical keys dropped from full-replace sources and confirmed hard deletes stop overstating measures. Check `audit.source_key_deletions`, `tests/audit/delete_drift.sql` and `tests/audit/reconcile.sql` before resuming the scheduler.
+4. **T5 stale batch recovery.** In the local `fleet_warehouse`, batch `337` had no active attempt and was closed with `control.fail_stale_batches()` using the documented 6-hour default, which wrote the `FAILED` audit event and unblocked the dbt audit loader. For staging or production, verify no active attempt, unpause `fleet_batch_cleanup`, confirm `FLEET_STALE_CLEANUP_ENABLED` is unset or `true`, observe the cleanup audit event and batch status, and only then retry. If the scheduler cannot be resumed, use an operator-approved `control.finish_batch` after the same inactivity check.
+5. **Rollback.** If validation fails, keep the scheduler paused, restore affected Postgres relations and grants from the backup, redeploy the prior image digest (section 3.2), and rerun the validation before resuming loads.
+6. **Serving copy.** The Databricks publisher currently merges keys and checks row counts. Any serving-copy repair or publisher change requires separate scope and authorization; previously materialized streaming service windows are also outside the late-event JDBC predicate fix and must be rebuilt separately if affected.
+
+### 15.2 Untested items
+
+- Live Databricks publication, real SMTP/webhook delivery, and production writes; publish and notification paths were exercised with mocks.
+- A live Airflow scheduler retry and its delay policy; the callback and same-run retry used disposable Postgres, and some Airflow unit tests self-skip locally.
+- Live MongoDB mutations or failover; the deployed MongoDB source was reconciled read-only.
+- Dashboard role deployment and external application routing; the dashboard reader was tested with the audit connection forced read-only.
+- `make stream-test` on Windows with neither Java nor Docker; Docker is required when Java is absent, and Windows hosts with Java keep the local test path.
+
+### 15.3 Known limits
+
+- `mart_customer_service_monthly` and `mart_driver_scorecard_monthly` still take trip measures from single-trip shipments; in the fixture they report 3,024 miles and 432.7000 gallons against 12,222 miles and 1,719.3000 gallons at the complete trip input. Only `mart_equipment_utilization_daily` and `mart_truck_cost_monthly` were changed.
+- `audit.reconciliation_results` accumulates outcomes across disposable probe runs, so its aggregate MATCH/MISMATCH counts include historical probes rather than a single batch.
+- Running `make dbt-full-refresh` against an existing warehouse with pre-remediation silver columns fails on schema drift because `on_schema_change: fail` and enforced contracts remain active; use the staged repair above instead of weakening the guard.

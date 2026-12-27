@@ -18,6 +18,7 @@ or `cleanup-ci.yml` workflow is tracked yet. All current work is listed under
 
 ### Changed
 
+- Final audit remediation verified on the CI-prefixed Docker stack and read-only `fleet_warehouse`: dbt passed all 403 resources in both incremental and full refresh with 0 `state.sql` differences over 40 relations, 0 bronze-to-silver delete drift, 0 raw PII columns in silver, 68 `make stream-test` tests in Docker, 309 Python tests passed, 468 dashboard tests passed, and 52 API tests passed; pending warehouse repair, rollback, untested items and known limits moved to `DEPLOYMENT.md` §15.
 - `fleet_report_weekly` logs loads, revenue, completed deliveries, and on-time delivery rate for the previous completed week. Empty weeks produce an explicit no-data summary.
 - Incremental extraction includes both endpoints of each contract's lookback. Bronze preserves the ingestion time of identical rows. Each table load reports source and bronze key differences and payload checksums to audit.
 - Confirmed MySQL and MongoDB hard deletes are audited by key and removed through the Postgres marts. The batch rejects all deletes if a table exceeds its configured delete limit.
