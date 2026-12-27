@@ -102,3 +102,6 @@ rules:
   - reason: JavaScript presentation constants not sourced from facts
     kinds: [js]
     pattern: '^(?!.*FACTS\[).*$'
+  - reason: API runtime/version and status-code prose in index.html
+    kinds: [text]
+    pattern: 'Fleet\.DataPipeline\.Api|net8\.0;net10\.0|Rate-limited \(429\)|read-only warehouse'
