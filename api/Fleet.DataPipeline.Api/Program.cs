@@ -4,7 +4,7 @@ using Fleet.DataPipeline.Api.Configuration;
 using Fleet.DataPipeline.Api.Data;
 using Fleet.DataPipeline.Api.Models;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);

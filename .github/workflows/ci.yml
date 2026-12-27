@@ -50,7 +50,7 @@ env:
   GIT_SHA: ${{ github.sha }}
   GITLEAKS_VERSION: "8.30.1"
   TERRAFORM_VERSION: "1.17.3"
-  DOTNET_VERSION: "8.0.x"
+  DOTNET_VERSION: "10.0.x"
   API_VERSION: "0.1.0"
   API_IMAGE_NAME: ghcr.io/nitinx12/fleet-data-pipeline-api
 

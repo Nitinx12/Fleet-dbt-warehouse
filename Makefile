@@ -457,7 +457,7 @@ API_CLIENT_PROJECT = api/client/Fleet.DataPipeline.Client/Fleet.DataPipeline.Cli
 API_PROJECT = api/Fleet.DataPipeline.Api/Fleet.DataPipeline.Api.csproj
 
 api-build: ## Restore and build the read-only .NET API solution.
-	$(Q)$(call require_cmd,$(DOTNET),Install the .NET 8 SDK and put dotnet on PATH.)
+	$(Q)$(call require_cmd,$(DOTNET),Install the .NET 10 SDK and put dotnet on PATH.)
 	$(Q)"$(DOTNET)" restore "$(API_SLN)"
 	$(Q)"$(DOTNET)" build "$(API_SLN)" --no-restore -c Release
 
