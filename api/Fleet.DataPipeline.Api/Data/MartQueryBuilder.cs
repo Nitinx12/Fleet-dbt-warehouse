@@ -32,11 +32,25 @@ internal static class MartQueryBuilder
             parameters.Add(QueryFilter.Param("truck_id", NpgsqlDbType.Text, Bound(truckId, 128)));
         }
 
-        if (query.MonthStartDateFrom is { } fromDate)
+        if (query.MonthStartDateFrom is { } fromDate && query.MonthStartDateTo is { } toDate &&
+            fromDate > toDate)
+        {
+            throw new ArgumentException("monthStartDateFrom must be on or before monthStartDateTo.");
+        }
+
+        if (query.MonthStartDateFrom is { } from)
         {
             clauses.Add("month_start_date >= @month_start_date_from");
             parameters.Add(
-                QueryFilter.Param("month_start_date_from", NpgsqlDbType.Date, fromDate.ToDateTime(TimeOnly.MinValue))
+                QueryFilter.Param("month_start_date_from", NpgsqlDbType.Date, from.ToDateTime(TimeOnly.MinValue))
+            );
+        }
+
+        if (query.MonthStartDateTo is { } to)
+        {
+            clauses.Add("month_start_date <= @month_start_date_to");
+            parameters.Add(
+                QueryFilter.Param("month_start_date_to", NpgsqlDbType.Date, to.ToDateTime(TimeOnly.MinValue))
             );
         }
 

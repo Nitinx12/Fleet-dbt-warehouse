@@ -8,7 +8,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
     <PackageId>Fleet.DataPipeline.Client</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Authors>Nitin</Authors>
     <Description>Read-only .NET client for the Fleet data pipeline API.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

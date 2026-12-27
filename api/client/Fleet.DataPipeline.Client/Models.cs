@@ -64,7 +64,37 @@ public sealed record TruckCostQuery(
     DateOnly? MonthStartDateFrom = null,
     string? Sort = null,
     int Page = 1,
-    int PageSize = 50);
+    int PageSize = 50,
+    DateOnly? MonthStartDateTo = null);
+
+public sealed record TruckCostSummaryQuery(
+    int? MonthKey = null,
+    string? TruckKey = null,
+    string? TruckId = null,
+    DateOnly? MonthStartDateFrom = null,
+    DateOnly? MonthStartDateTo = null);
+
+public sealed record TruckCostMonthlySummary(
+    int MonthKey,
+    DateTime? MonthStartDate,
+    string YearMonth,
+    long RowCount,
+    long TripsCount,
+    long? DistanceMiles,
+    long FuelPurchasesCount,
+    decimal? FuelGallons,
+    decimal? FuelCost,
+    long MaintenanceOrders,
+    decimal? MaintenanceCost,
+    decimal? DamageCost,
+    decimal TotalOperatingCost);
+
+public sealed record PipelineFreshness(
+    string PipelineName,
+    DateTimeOffset? LastSuccessfulRunAt,
+    decimal? AgeInHours,
+    bool IsStale,
+    decimal MaxAgeHours);
 
 public sealed record PipelineRun(
     long BatchId,

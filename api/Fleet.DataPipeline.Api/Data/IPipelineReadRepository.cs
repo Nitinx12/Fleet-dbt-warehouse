@@ -21,4 +21,14 @@ public interface IPipelineReadRepository
     Task<PagedResult<PipelineRun>> GetPipelineRunsAsync(
         PipelineRunQuery query,
         CancellationToken cancellationToken);
+
+    Task<PipelineRun?> GetPipelineRunByIdAsync(long batchId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<TruckCostMonthlySummary>> GetTruckCostMonthlySummaryAsync(
+        TruckCostSummaryQuery query,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<TruckCostMonthly>> GetTruckCostMonthlyForExportAsync(
+        TruckCostQuery query,
+        CancellationToken cancellationToken);
 }

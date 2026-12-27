@@ -185,6 +185,62 @@ app.MapGet("/marts/truck-cost-monthly", async (
 .Produces(StatusCodes.Status400BadRequest)
 .Produces(StatusCodes.Status503ServiceUnavailable);
 
+app.MapGet("/marts/truck-cost-monthly/summary", async (
+    [AsParameters] TruckCostSummaryQuery query,
+    IPipelineReadRepository repository,
+    CancellationToken cancellationToken,
+    ILogger<Program> logger) =>
+{
+    try
+    {
+        var result = await repository.GetTruckCostMonthlySummaryAsync(query, cancellationToken);
+        return Results.Ok(result);
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+    catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
+    {
+        logger.LogError(ex, "Truck cost summary query failed.");
+        return Results.Json(new { error = "Warehouse query failed." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+})
+.WithName("GetTruckCostMonthlySummary")
+.WithTags("Marts")
+.RequireRateLimiting("api")
+.Produces<IReadOnlyList<TruckCostMonthlySummary>>(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status400BadRequest)
+.Produces(StatusCodes.Status503ServiceUnavailable);
+
+app.MapGet("/marts/truck-cost-monthly/export.csv", async (
+    [AsParameters] TruckCostQuery query,
+    IPipelineReadRepository repository,
+    CancellationToken cancellationToken,
+    ILogger<Program> logger) =>
+{
+    try
+    {
+        var rows = await repository.GetTruckCostMonthlyForExportAsync(query, cancellationToken);
+        return Results.Text(TruckCostCsvWriter.Write(rows), "text/csv");
+    }
+    catch (ArgumentException ex)
+    {
+        return Results.BadRequest(new { error = ex.Message });
+    }
+    catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
+    {
+        logger.LogError(ex, "Truck cost export failed.");
+        return Results.Json(new { error = "Warehouse query failed." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+})
+.WithName("ExportTruckCostMonthlyCsv")
+.WithTags("Marts")
+.RequireRateLimiting("api")
+.Produces(StatusCodes.Status200OK, contentType: "text/csv")
+.Produces(StatusCodes.Status400BadRequest)
+.Produces(StatusCodes.Status503ServiceUnavailable);
+
 app.MapGet("/pipeline/runs", async (
     [AsParameters] PipelineRunQuery query,
     IPipelineReadRepository repository,
@@ -211,6 +267,30 @@ app.MapGet("/pipeline/runs", async (
 .RequireRateLimiting("api")
 .Produces<PagedResult<PipelineRun>>(StatusCodes.Status200OK)
 .Produces(StatusCodes.Status400BadRequest)
+.Produces(StatusCodes.Status503ServiceUnavailable);
+
+app.MapGet("/pipeline/runs/{id:long}", async (
+    long id,
+    IPipelineReadRepository repository,
+    CancellationToken cancellationToken,
+    ILogger<Program> logger) =>
+{
+    try
+    {
+        var result = await repository.GetPipelineRunByIdAsync(id, cancellationToken);
+        return result is null ? Results.NotFound(new { error = "Pipeline run not found." }) : Results.Ok(result);
+    }
+    catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException)
+    {
+        logger.LogError(ex, "Pipeline run query failed.");
+        return Results.Json(new { error = "Warehouse query failed." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+})
+.WithName("GetPipelineRunById")
+.WithTags("Pipeline")
+.RequireRateLimiting("api")
+.Produces<PipelineRun>(StatusCodes.Status200OK)
+.Produces(StatusCodes.Status404NotFound)
 .Produces(StatusCodes.Status503ServiceUnavailable);
 
 app.Run();

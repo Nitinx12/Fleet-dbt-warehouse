@@ -222,6 +222,39 @@ internal sealed class FakeRepository(bool healthy, DateTimeOffset? lastSuccessfu
             items, query.Page, query.PageSize, items.Length, items.Length));
     }
 
+    public Task<PipelineRun?> GetPipelineRunByIdAsync(long batchId, CancellationToken cancellationToken) =>
+        Task.FromResult(batchId == 42 ? SamplePipelineRun() : (PipelineRun?)null);
+
+    public Task<IReadOnlyList<TruckCostMonthlySummary>> GetTruckCostMonthlySummaryAsync(
+        TruckCostSummaryQuery query,
+        CancellationToken cancellationToken)
+    {
+        MartQueryBuilder.BuildFilter(new TruckCostQuery(query.MonthKey, query.TruckKey, query.TruckId, query.MonthStartDateFrom, MonthStartDateTo: query.MonthStartDateTo));
+        if (query.MonthStartDateFrom is not null && query.MonthStartDateTo is not null && query.MonthStartDateFrom > query.MonthStartDateTo)
+        {
+            throw new ArgumentException("monthStartDateFrom must be on or before monthStartDateTo.");
+        }
+        var items = query.MonthKey == 202501
+            ? new[] { new TruckCostMonthlySummary(202501, new DateTime(2025, 1, 1), "2025-01", 1, 10, 1000, 2, 120m, 450.25m, 1, 150m, 0m, 600.25m) }
+            : Array.Empty<TruckCostMonthlySummary>();
+        return Task.FromResult<IReadOnlyList<TruckCostMonthlySummary>>(items);
+    }
+
+    public Task<IReadOnlyList<TruckCostMonthly>> GetTruckCostMonthlyForExportAsync(
+        TruckCostQuery query,
+        CancellationToken cancellationToken)
+    {
+        Pagination.Offset(query.Page, query.PageSize);
+        MartQueryBuilder.BuildFilter(query);
+        MartQueryBuilder.BuildOrderBy(query.Sort);
+        var items = query.MonthKey == 202501 ? new[] { SampleTruckCost() } : Array.Empty<TruckCostMonthly>();
+        if (query.TruckId == "TOO_MANY")
+        {
+            throw new ArgumentException($"Export would return {TruckCostCsvWriter.MaxExportRows + 1} rows, which exceeds the {TruckCostCsvWriter.MaxExportRows} row limit.");
+        }
+        return Task.FromResult<IReadOnlyList<TruckCostMonthly>>(items);
+    }
+
     private static TruckCostMonthly SampleTruckCost() => new(
         "202501|TRK1", 202501, new DateTime(2025, 1, 1), 2025, 1, 1, "January", "2025-01",
         "TRK1", 100, "Volvo", 2021, "Diesel", 100, "Active", true, "3-5", "Atlanta",
@@ -257,6 +290,19 @@ internal sealed class ThrowingRepository : IPipelineReadRepository
 
     public Task<PagedResult<PipelineRun>> GetPipelineRunsAsync(
         PipelineRunQuery query,
+        CancellationToken cancellationToken) =>
+        throw new NpgsqlException("sensitive-internal-detail");
+
+    public Task<PipelineRun?> GetPipelineRunByIdAsync(long batchId, CancellationToken cancellationToken) =>
+        throw new NpgsqlException("sensitive-internal-detail");
+
+    public Task<IReadOnlyList<TruckCostMonthlySummary>> GetTruckCostMonthlySummaryAsync(
+        TruckCostSummaryQuery query,
+        CancellationToken cancellationToken) =>
+        throw new NpgsqlException("sensitive-internal-detail");
+
+    public Task<IReadOnlyList<TruckCostMonthly>> GetTruckCostMonthlyForExportAsync(
+        TruckCostQuery query,
         CancellationToken cancellationToken) =>
         throw new NpgsqlException("sensitive-internal-detail");
 }

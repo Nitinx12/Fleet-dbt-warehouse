@@ -169,6 +169,120 @@ public sealed class NpgsqlReadOnlyRepository(
             items, query.Page, query.PageSize, totalCount, PagedResult<PipelineRun>.ComputeTotalPages(totalCount, query.PageSize));
     }
 
+    public async Task<PipelineRun?> GetPipelineRunByIdAsync(
+        long batchId,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await BeginReadOnlyAsync(connection, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            $"SELECT {RunColumns} FROM audit.v_batch_summary WHERE batch_id = @batch_id",
+            connection,
+            transaction)
+        {
+            CommandTimeout = options.CommandTimeoutSeconds,
+        };
+        command.Parameters.Add(QueryFilter.Param("batch_id", NpgsqlDbType.Bigint, batchId));
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadPipelineRun(reader) : null;
+    }
+
+    public async Task<IReadOnlyList<TruckCostMonthlySummary>> GetTruckCostMonthlySummaryAsync(
+        TruckCostSummaryQuery query,
+        CancellationToken cancellationToken)
+    {
+        var filter = MartQueryBuilder.BuildFilter(new TruckCostQuery(
+            MonthKey: query.MonthKey,
+            TruckKey: query.TruckKey,
+            TruckId: query.TruckId,
+            MonthStartDateFrom: query.MonthStartDateFrom,
+            MonthStartDateTo: query.MonthStartDateTo));
+
+        await using var connection = connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await BeginReadOnlyAsync(connection, cancellationToken);
+        var sql = $"""
+            SELECT month_key, month_start_date, year_month, COUNT(*) AS row_count,
+                SUM(trips_count) AS trips_count, SUM(distance_miles) AS distance_miles,
+                SUM(fuel_purchases_count) AS fuel_purchases_count, SUM(fuel_gallons) AS fuel_gallons,
+                SUM(fuel_cost) AS fuel_cost, SUM(maintenance_orders) AS maintenance_orders,
+                SUM(maintenance_cost) AS maintenance_cost, SUM(damage_cost) AS damage_cost,
+                SUM(total_operating_cost) AS total_operating_cost
+            FROM {MartTableName}{filter.WhereSql}
+            GROUP BY month_key, month_start_date, year_month
+            ORDER BY month_key ASC
+            """;
+        await using var command = new NpgsqlCommand(sql, connection, transaction)
+        {
+            CommandTimeout = options.CommandTimeoutSeconds,
+        };
+        AddParameters(command.Parameters, filter.Parameters);
+
+        var items = new List<TruckCostMonthlySummary>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            items.Add(new TruckCostMonthlySummary(
+                Int32(reader, "month_key"),
+                NullableDateTime(reader, "month_start_date"),
+                String(reader, "year_month"),
+                Int64(reader, "row_count"),
+                NullableInt64(reader, "trips_count") ?? 0,
+                NullableInt64(reader, "distance_miles"),
+                NullableInt64(reader, "fuel_purchases_count") ?? 0,
+                NullableDecimal(reader, "fuel_gallons"),
+                NullableDecimal(reader, "fuel_cost"),
+                NullableInt64(reader, "maintenance_orders") ?? 0,
+                NullableDecimal(reader, "maintenance_cost"),
+                NullableDecimal(reader, "damage_cost"),
+                NullableDecimal(reader, "total_operating_cost") ?? 0m));
+        }
+
+        return items;
+    }
+
+    public async Task<IReadOnlyList<TruckCostMonthly>> GetTruckCostMonthlyForExportAsync(
+        TruckCostQuery query,
+        CancellationToken cancellationToken)
+    {
+        var filter = MartQueryBuilder.BuildFilter(query);
+        var orderBy = MartQueryBuilder.BuildOrderBy(query.Sort);
+
+        await using var connection = connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await BeginReadOnlyAsync(connection, cancellationToken);
+
+        var totalCount = await CountAsync(connection, transaction, MartTableName, filter, cancellationToken);
+        if (totalCount > TruckCostCsvWriter.MaxExportRows)
+        {
+            throw new ArgumentException(
+                $"Export would return {totalCount} rows, which exceeds the {TruckCostCsvWriter.MaxExportRows} row limit.");
+        }
+
+        var sql = $"""
+            SELECT {MartColumns}
+            FROM {MartTableName}{filter.WhereSql}
+            ORDER BY {orderBy}
+            LIMIT @limit
+            """;
+        await using var command = new NpgsqlCommand(sql, connection, transaction)
+        {
+            CommandTimeout = options.CommandTimeoutSeconds,
+        };
+        AddParameters(command.Parameters, filter.Parameters);
+        command.Parameters.Add(QueryFilter.Param("limit", NpgsqlDbType.Integer, TruckCostCsvWriter.MaxExportRows));
+
+        var items = new List<TruckCostMonthly>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            items.Add(ReadTruckCost(reader));
+        }
+
+        return items;
+    }
+
     private async Task<NpgsqlTransaction> BeginReadOnlyAsync(
         NpgsqlConnection connection,
         CancellationToken cancellationToken)

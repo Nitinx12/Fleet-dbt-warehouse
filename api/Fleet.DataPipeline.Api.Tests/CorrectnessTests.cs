@@ -193,6 +193,19 @@ internal sealed class ProgrammingErrorRepository : IPipelineReadRepository
         PipelineRunQuery query,
         CancellationToken cancellationToken) =>
         throw new InvalidDataException("secret-programming-detail");
+
+    public Task<PipelineRun?> GetPipelineRunByIdAsync(long batchId, CancellationToken ct) =>
+        throw new InvalidDataException("secret-programming-detail");
+
+    public Task<IReadOnlyList<TruckCostMonthlySummary>> GetTruckCostMonthlySummaryAsync(
+        TruckCostSummaryQuery query,
+        CancellationToken ct) =>
+        throw new InvalidDataException("secret-programming-detail");
+
+    public Task<IReadOnlyList<TruckCostMonthly>> GetTruckCostMonthlyForExportAsync(
+        TruckCostQuery query,
+        CancellationToken ct) =>
+        throw new InvalidDataException("secret-programming-detail");
 }
 
 internal sealed class TimeoutRepository : IPipelineReadRepository
@@ -208,5 +221,14 @@ internal sealed class TimeoutRepository : IPipelineReadRepository
         throw new TimeoutException("secret-timeout-detail");
 
     public Task<PagedResult<PipelineRun>> GetPipelineRunsAsync(PipelineRunQuery q, CancellationToken ct) =>
+        throw new TimeoutException("secret-timeout-detail");
+
+    public Task<PipelineRun?> GetPipelineRunByIdAsync(long batchId, CancellationToken ct) =>
+        throw new TimeoutException("secret-timeout-detail");
+
+    public Task<IReadOnlyList<TruckCostMonthlySummary>> GetTruckCostMonthlySummaryAsync(TruckCostSummaryQuery q, CancellationToken ct) =>
+        throw new TimeoutException("secret-timeout-detail");
+
+    public Task<IReadOnlyList<TruckCostMonthly>> GetTruckCostMonthlyForExportAsync(TruckCostQuery q, CancellationToken ct) =>
         throw new TimeoutException("secret-timeout-detail");
 }
