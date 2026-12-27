@@ -489,6 +489,8 @@ def _collect_dashboard_count() -> int:
             "--no-sync",
             "--with-requirements",
             "requirements.txt",
+            "python",
+            "-m",
             "pytest",
             "--collect-only",
             "-q",
@@ -529,7 +531,8 @@ def collect_tests(facts: dict[str, Any], inputs: list[str]) -> None:
     )
     facts["tests.collected.dashboard"] = _fact(
         dashboard_count,
-        "uv run --with-requirements requirements.txt pytest --collect-only -q "
+        "uv run --no-sync --with-requirements requirements.txt python -m pytest "
+        "--collect-only -q "
         "dashboard/tests",
         "parse pytest collect-only totals",
     )

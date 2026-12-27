@@ -47,7 +47,7 @@ def test_reconciliation_reports_balanced_key_and_payload_drift(
                     "insert into loads values ('same', 'corrected'), ('missing', 'booked')"
                 )
             )
-        ingestion._log_recon(pg, source, None, batch, spec, 2, 2, 0, None)
+        ingestion._log_recon(pg, source, None, batch, spec, 0, None)
         with pg.connect() as conn:
             row = (
                 conn.execute(
@@ -73,7 +73,7 @@ def test_reconciliation_reports_balanced_key_and_payload_drift(
             )
         # A failed scan has no key-set conclusion.
         ingestion._log_recon(
-            pg, source, None, batch, replace(spec, table="absent"), 2, 2, 0, None
+            pg, source, None, batch, replace(spec, table="absent"), 0, None
         )
         with pg.connect() as conn:
             assert (
