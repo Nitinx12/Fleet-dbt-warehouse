@@ -14,7 +14,10 @@ BEGIN
     END IF;
 
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO fleet_api_ro', db_name);
-    EXECUTE format('GRANT USAGE ON SCHEMA %I TO fleet_api_ro', marts_schema);
+
+    IF EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = marts_schema) THEN
+        EXECUTE format('GRANT USAGE ON SCHEMA %I TO fleet_api_ro', marts_schema);
+    END IF;
 
     mart := to_regclass(format('%I.mart_truck_cost_monthly', marts_schema));
     IF mart IS NOT NULL THEN
