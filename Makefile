@@ -52,8 +52,8 @@ VENV_STAMP ?= .venv/.installed
 
 -include .env
 
-# Export warehouse connection settings so child processes (the .NET API, dbt, psql) use .env values.
-export PG_HOST PG_PORT PG_USER PG_PASSWORD PG_DBNAME FLEET_DB_CONNECTION FLEET_MARTS_SCHEMA
+# Export warehouse and API settings so child processes use .env values.
+export PG_HOST PG_PORT PG_USER PG_PASSWORD PG_DBNAME FLEET_DB_CONNECTION FLEET_MARTS_SCHEMA FLEET_API_KEY
 
 DBT_SELECT = $(if $(strip $(SELECT)),--select "$(SELECT)",)
 DBT_EXCLUDE = $(if $(strip $(EXCLUDE)),--exclude-resource-type "$(EXCLUDE)",)

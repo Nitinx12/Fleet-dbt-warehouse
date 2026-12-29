@@ -86,6 +86,7 @@ Environment variables only; `.env` is read by the Makefile and exported to `make
 | `FLEET_DB_CONNECTION` | unset | Full Npgsql connection string (read-only options still enforced) |
 | `PG_HOST`, `PG_PORT`, `PG_USER`, `PG_PASSWORD`, `PG_DBNAME` | `localhost`, `5432`, `postgres`, empty, `fleet_warehouse` | Connection parts when the full string is unset |
 | `FLEET_MARTS_SCHEMA` | `marts` | Validated marts schema name; set to the prefixed schema for CI/demo builds |
+| `FLEET_API_KEY` | unset | Required outside Development; send it as the `X-Api-Key` header |
 | `ASPNETCORE_ENVIRONMENT` | hosting default | `Development` enables the `/` → `/swagger` redirect |
 
 On Windows, the Makefile falls back to `C:\Program Files\dotnet\dotnet.exe` if `dotnet` is missing from `PATH`.
