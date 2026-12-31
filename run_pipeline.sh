@@ -15,6 +15,8 @@
 # Each step calls the matching Makefile target, so every guard in the Makefile
 # (ENV validation, production CONFIRM check, venv/version checks) still applies.
 # The pipeline stops at the first failing step.
+# Before the first step it preflights connectivity to the systems the
+# requested steps need (postgres, mysql, mongo, databricks).
 #
 # Usage:
 #   ./run_pipeline.sh                          # dev environment
@@ -52,7 +54,7 @@ log() {
 }
 
 usage() {
-  sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,34p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 format_duration() {
@@ -98,6 +100,35 @@ if [ ! -f Makefile ]; then
   printf 'run_pipeline.sh: Makefile not found in %s.\n' "${SCRIPT_DIR}" >&2
   exit 1
 fi
+
+# --- Pre-flight connectivity check -------------------------------------------
+preflight_services() {
+  local services="postgres"
+  if [ "${SKIP_INGEST}" -eq 0 ]; then
+    services="${services},mysql,mongo"
+  fi
+  if [ "${SKIP_PUBLISH}" -eq 0 ]; then
+    services="${services},databricks"
+  fi
+  printf '%s' "${services}"
+}
+
+run_preflight() {
+  local services
+  services="$(preflight_services)"
+  if [ ! -f helpers/check_health.sh ]; then
+    printf 'run_pipeline.sh: helpers/check_health.sh not found.\n' >&2
+    exit 1
+  fi
+  log "Pre-flight: checking ${services}"
+  if ! bash helpers/check_health.sh --only "${services}" --strict; then
+    log "Pre-flight failed: a required system is not reachable."
+    log "Pipeline not started."
+    exit 1
+  fi
+}
+
+run_preflight
 
 # --- Step runner -------------------------------------------------------------
 MAKE_ARGS=(ENV="${ENV}" V="${V}")
