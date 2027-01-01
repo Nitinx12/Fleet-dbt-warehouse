@@ -3,11 +3,12 @@ version: 2
 models:
   - name: customers
     description: "Cleaned and validated customer records from MySQL bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: false
     columns:
       - name: customer_id
         description: "Primary key from the source system."
@@ -25,27 +26,31 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Spot', 'Contract', 'Dedicated', 'Unknown']
+              arguments:
+                values: ['Spot', 'Contract', 'Dedicated', 'Unknown']
       - name: credit_terms_days
         description: "Credit terms in days (15-60)."
         data_type: integer
         tests:
           - non_negative
           - within_range:
-              min_value: 15
-              max_value: 60
+              arguments:
+                min_value: 15
+                max_value: 60
       - name: primary_freight_type
         description: "Primary freight type."
         data_type: text
         tests:
           - accepted_values:
-              values: ['Automotive', 'Consumer Goods', 'Electronics', 'Food/Beverage', 'General', 'Retail']
+              arguments:
+                values: ['Automotive', 'Consumer Goods', 'Electronics', 'Food/Beverage', 'General', 'Retail']
       - name: account_status
         description: "Account status."
         data_type: text
         tests:
           - accepted_values:
-              values: ['Active', 'Inactive']
+              arguments:
+                values: ['Active', 'Inactive']
       - name: contract_start_date
         description: "Contract start date."
         data_type: date
@@ -57,7 +62,8 @@ models:
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: _ingested_at
         description: "Bronze ingestion timestamp."
         data_type: timestamp with time zone
@@ -67,11 +73,12 @@ models:
 
   - name: delivery_events
     description: "Cleaned and validated delivery events from MongoDB bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: false
     columns:
       - name: event_id
         description: "Primary key."
@@ -93,7 +100,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['DELIVERY', 'PICKUP']
+              arguments:
+                values: ['DELIVERY', 'PICKUP']
       - name: scheduled_datetime
         description: "Scheduled time (UTC)."
         data_type: timestamp without time zone
@@ -102,7 +110,8 @@ models:
         data_type: timestamp without time zone
         tests:
           - not_in_future:
-              tolerance_days: 1
+              arguments:
+                tolerance_days: 1
       - name: delay_minutes
         description: "Actual minus scheduled, in minutes."
         data_type: numeric(10,2)
@@ -141,11 +150,12 @@ models:
 
   - name: drivers
     description: "Cleaned driver records from MySQL bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: true
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: true
     columns:
       - name: driver_id
         description: "Primary key."
@@ -175,7 +185,8 @@ models:
       - name: license_number_hash
         description: "Salted hash of the normalized license number."
         data_type: text
-        meta: {contains_pii: true}
+        config:
+          meta: {contains_pii: true}
       - name: license_state
         description: "License state code."
         data_type: text
@@ -187,14 +198,16 @@ models:
         tests:
           - non_negative
           - within_range:
-              min_value: 18
-              max_value: 100
+              arguments:
+                min_value: 18
+                max_value: 100
       - name: age_band
         description: "Age band derived from the validated bronze birth date."
         data_type: text
         tests:
           - accepted_values:
-              values: ['18-24', '25-34', '35-44', '45-54', '55-64', '65+', 'Unknown']
+              arguments:
+                values: ['18-24', '25-34', '35-44', '45-54', '55-64', '65+', 'Unknown']
       - name: is_hire_date_consistent
         description: "The hire date is on or after the validated birth date when both are available."
         data_type: boolean
@@ -208,7 +221,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Active', 'Inactive', 'Terminated', 'On Leave', 'Unknown']
+              arguments:
+                values: ['Active', 'Inactive', 'Terminated', 'On Leave', 'Unknown']
       - name: is_active
         description: "Whether the driver is active."
         data_type: boolean
@@ -222,7 +236,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['A', 'B', 'C']
+              arguments:
+                values: ['A', 'B', 'C']
       - name: years_experience
         description: "Years of experience."
         data_type: numeric(4,1)
@@ -245,11 +260,12 @@ models:
 
   - name: facilities
     description: "Cleaned facility records from MySQL bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: false
     columns:
       - name: facility_id
         description: "Primary key."
@@ -265,7 +281,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Cross-Dock', 'Distribution Center', 'Terminal', 'Warehouse']
+              arguments:
+                values: ['Cross-Dock', 'Distribution Center', 'Terminal', 'Warehouse']
       - name: city
         description: "City."
         data_type: text
@@ -281,15 +298,17 @@ models:
         data_type: numeric(10,4)
         tests:
           - within_range:
-              min_value: -90
-              max_value: 90
+              arguments:
+                min_value: -90
+                max_value: 90
       - name: longitude
         description: "Longitude in decimal degrees."
         data_type: numeric(10,4)
         tests:
           - within_range:
-              min_value: -180
-              max_value: 180
+              arguments:
+                min_value: -180
+                max_value: 180
       - name: dock_doors
         description: "Number of dock doors."
         data_type: integer
@@ -310,11 +329,12 @@ models:
 
   - name: fuel_purchases
     description: "Cleaned fuel purchases from MySQL bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: true
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: true
     columns:
       - name: fuel_purchase_id
         description: "Primary key."
@@ -327,28 +347,32 @@ models:
         data_type: text
         tests:
           - relationships:
-              to: ref('trips')
-              field: trip_id
+              arguments:
+                to: ref('trips')
+                field: trip_id
       - name: truck_id
         description: "Truck reference."
         data_type: text
         tests:
           - relationships:
-              to: ref('trucks')
-              field: truck_id
+              arguments:
+                to: ref('trucks')
+                field: truck_id
       - name: driver_id
         description: "Driver reference."
         data_type: text
         tests:
           - relationships:
-              to: ref('drivers')
-              field: driver_id
+              arguments:
+                to: ref('drivers')
+                field: driver_id
       - name: purchase_date
         description: "Purchase timestamp (UTC)."
         data_type: timestamp without time zone
         tests:
           - not_in_future:
-              tolerance_days: 1
+              arguments:
+                tolerance_days: 1
       - name: location_city
         description: "City of purchase."
         data_type: text
@@ -375,13 +399,15 @@ models:
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: calculated_total_cost
         description: "Gallons times price per gallon."
         data_type: numeric(12,2)
         tests:
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: is_total_cost_consistent
         description: "Source total agrees with gallons times price."
         data_type: boolean
@@ -390,7 +416,8 @@ models:
       - name: fuel_card_masked
         description: "Fuel card masked to its last four characters. Cards of four characters or fewer are fully masked."
         data_type: text
-        meta: {contains_pii: true}
+        config:
+          meta: {contains_pii: true}
       - name: loaded_at
         description: "Source load timestamp."
         data_type: timestamp without time zone
@@ -403,11 +430,12 @@ models:
 
   - name: loads
     description: "Cleaned load records from MySQL bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: false
     columns:
       - name: load_id
         description: "Primary key."
@@ -420,15 +448,17 @@ models:
         data_type: text
         tests:
           - relationships:
-              to: ref('customers')
-              field: customer_id
+              arguments:
+                to: ref('customers')
+                field: customer_id
       - name: route_id
         description: "Route reference."
         data_type: text
         tests:
           - relationships:
-              to: ref('routes')
-              field: route_id
+              arguments:
+                to: ref('routes')
+                field: route_id
       - name: load_date
         description: "Load date."
         data_type: date
@@ -439,7 +469,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Dry Van', 'Refrigerated', 'Flatbed', 'Tanker']
+              arguments:
+                values: ['Dry Van', 'Refrigerated', 'Flatbed', 'Tanker']
       - name: weight_lbs
         description: "Load weight in pounds."
         data_type: integer
@@ -456,7 +487,8 @@ models:
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: fuel_surcharge
         description: "Fuel surcharge."
         data_type: numeric(10,4)
@@ -475,13 +507,15 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Completed', 'In Transit', 'Delivered', 'Cancelled', 'Booked']
+              arguments:
+                values: ['Completed', 'In Transit', 'Delivered', 'Cancelled', 'Booked']
       - name: booking_type
         description: "Booking type."
         data_type: text
         tests:
           - accepted_values:
-              values: ['Dedicated', 'Contract', 'Spot']
+              arguments:
+                values: ['Dedicated', 'Contract', 'Spot']
       - name: loaded_at
         description: "Source load timestamp."
         data_type: timestamp without time zone
@@ -494,11 +528,12 @@ models:
 
   - name: maintenance_records
     description: "Cleaned maintenance records from MongoDB bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: false
     columns:
       - name: maintenance_id
         description: "Primary key."
@@ -519,7 +554,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Brake', 'Engine', 'Inspection', 'Preventive', 'Repair', 'Tire', 'Transmission']
+              arguments:
+                values: ['Brake', 'Engine', 'Inspection', 'Preventive', 'Repair', 'Tire', 'Transmission']
       - name: odometer_reading
         description: "Odometer reading."
         data_type: numeric(12,1)
@@ -536,27 +572,31 @@ models:
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: parts_cost
         description: "Parts cost."
         data_type: numeric(12,2)
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: total_cost
         description: "Total cost."
         data_type: numeric(12,2)
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: calculated_total_cost
         description: "Labour plus parts."
         data_type: numeric(12,2)
         tests:
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: is_total_cost_consistent
         description: "Source total agrees with labour plus parts."
         data_type: boolean
@@ -568,7 +608,8 @@ models:
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: facility_location
         description: "Facility location."
         data_type: text
@@ -592,11 +633,12 @@ models:
 
   - name: routes
     description: "Cleaned lane records from MySQL bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: false
     columns:
       - name: route_id
         description: "Primary key."
@@ -649,7 +691,8 @@ models:
         data_type: numeric(12,2)
         tests:
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: loaded_at
         description: "Source load timestamp."
         data_type: timestamp without time zone
@@ -662,11 +705,12 @@ models:
 
   - name: safety_incidents
     description: "Cleaned safety incidents from MongoDB bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: true
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: true
     columns:
       - name: incident_id
         description: "Primary key."
@@ -693,7 +737,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Accident', 'Customer Complaint', 'Dot Violation', 'Equipment Damage', 'Moving Violation']
+              arguments:
+                values: ['Accident', 'Customer Complaint', 'Dot Violation', 'Equipment Damage', 'Moving Violation']
       - name: location_city
         description: "City."
         data_type: text
@@ -716,27 +761,31 @@ models:
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: cargo_damage_cost
         description: "Cargo damage cost."
         data_type: numeric(12,2)
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: total_damage_cost
         description: "Vehicle plus cargo damage."
         data_type: numeric(12,2)
         tests:
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: claim_amount
         description: "Claim amount."
         data_type: numeric(12,2)
         tests:
           - non_negative
           - max_scale:
-              max_digits: 2
+              arguments:
+                max_digits: 2
       - name: has_claim
         description: "Whether a claim was filed."
         data_type: boolean
@@ -758,11 +807,12 @@ models:
 
   - name: trailers
     description: "Cleaned trailer records from MySQL bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: false
     columns:
       - name: trailer_id
         description: "Primary key."
@@ -778,7 +828,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Dry Van', 'Refrigerated']
+              arguments:
+                values: ['Dry Van', 'Refrigerated']
       - name: length_feet
         description: "Trailer length in feet."
         data_type: integer
@@ -800,7 +851,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Active', 'Inactive', 'Maintenance']
+              arguments:
+                values: ['Active', 'Inactive', 'Maintenance']
       - name: is_available
         description: "Whether the trailer is Active."
         data_type: boolean
@@ -822,11 +874,12 @@ models:
 
   - name: trips
     description: "Cleaned trip records from MySQL bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: false
     columns:
       - name: trip_id
         description: "Primary key."
@@ -839,29 +892,33 @@ models:
         data_type: text
         tests:
           - relationships:
-              to: ref('loads')
-              field: load_id
+              arguments:
+                to: ref('loads')
+                field: load_id
       - name: driver_id
         description: "Driver reference."
         data_type: text
         tests:
           - relationships:
-              to: ref('drivers')
-              field: driver_id
+              arguments:
+                to: ref('drivers')
+                field: driver_id
       - name: truck_id
         description: "Truck reference."
         data_type: text
         tests:
           - relationships:
-              to: ref('trucks')
-              field: truck_id
+              arguments:
+                to: ref('trucks')
+                field: truck_id
       - name: trailer_id
         description: "Trailer reference."
         data_type: text
         tests:
           - relationships:
-              to: ref('trailers')
-              field: trailer_id
+              arguments:
+                to: ref('trailers')
+                field: trailer_id
       - name: dispatch_date
         description: "Dispatch date."
         data_type: date
@@ -905,14 +962,16 @@ models:
         data_type: numeric(6,4)
         tests:
           - within_range:
-              min_value: 0
-              max_value: 1
+              arguments:
+                min_value: 0
+                max_value: 1
       - name: trip_status
         description: "Trip status."
         data_type: text
         tests:
           - accepted_values:
-              values: ['Completed', 'In Transit', 'Planned', 'Cancelled']
+              arguments:
+                values: ['Completed', 'In Transit', 'Planned', 'Cancelled']
       - name: loaded_at
         description: "Source load timestamp."
         data_type: timestamp without time zone
@@ -925,11 +984,12 @@ models:
 
   - name: trucks
     description: "Cleaned truck records from MySQL bronze."
-    meta:
-      owner: data-engineering
-      tier: silver
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: data-engineering
+        tier: silver
+        serve: false
+        contains_pii: false
     columns:
       - name: truck_id
         description: "Primary key."
@@ -964,7 +1024,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Diesel']
+              arguments:
+                values: ['Diesel']
       - name: tank_capacity_gallons
         description: "Fuel tank capacity in gallons."
         data_type: integer
@@ -975,7 +1036,8 @@ models:
         data_type: text
         tests:
           - accepted_values:
-              values: ['Active', 'Maintenance', 'Inactive']
+              arguments:
+                values: ['Active', 'Maintenance', 'Inactive']
       - name: is_available
         description: "Whether the truck is Active."
         data_type: boolean

@@ -3,11 +3,12 @@ version: 2
 snapshots:
   - name: snap_customers
     description: "SCD2 history of customer attributes from silver."
-    meta:
-      owner: fleet-data-eng
-      tier: snapshots
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: fleet-data-eng
+        tier: snapshots
+        serve: false
+        contains_pii: false
     columns:
       - name: customer_id
         description: "Natural customer identifier."
@@ -56,11 +57,12 @@ snapshots:
 
   - name: snap_drivers
     description: "SCD2 history of non-PII driver attributes from silver."
-    meta:
-      owner: fleet-data-eng
-      tier: snapshots
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: fleet-data-eng
+        tier: snapshots
+        serve: false
+        contains_pii: false
     columns:
       - name: driver_id
         description: "Natural driver identifier."
@@ -121,11 +123,12 @@ snapshots:
 
   - name: snap_trucks
     description: "SCD2 history of truck attributes from silver."
-    meta:
-      owner: fleet-data-eng
-      tier: snapshots
-      serve: false
-      contains_pii: false
+    config:
+      meta:
+        owner: fleet-data-eng
+        tier: snapshots
+        serve: false
+        contains_pii: false
     columns:
       - name: truck_id
         description: "Natural truck identifier."

@@ -7,7 +7,8 @@ models:
     description: >
       Revenue mart. Grain: load date x customer x route (lane). Source: fct_shipments (load rows).
       Use for revenue, volume, lane and customer-mix dashboards.
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: sales}
+    config:
+      meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: sales}
     columns:
       - name: mart_key
         description: "Primary key, MD5 over (load_date_key, customer_key, route_key)."
@@ -18,19 +19,19 @@ models:
         data_type: integer
         tests:
           - not_null
-          - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_date')", field: date_key}, config: {severity: error}}
       - name: customer_key
         description: "FK to dim_customers for the billed customer."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_customers')", field: customer_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_customers')", field: customer_key}, config: {severity: error}}
       - name: route_key
         description: "FK to dim_routes for the lane."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_routes')", field: route_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_routes')", field: route_key}, config: {severity: error}}
       - name: load_date
         description: "Calendar date of the load."
         data_type: date
@@ -185,7 +186,8 @@ models:
     description: >
       Fleet utilisation mart. Grain: dispatch date x truck x trailer. Each silver trip contributes once.
       Use for miles, hours, MPG, speed and idle dashboards by equipment.
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: fleet}
+    config:
+      meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: fleet}
     columns:
       - name: mart_key
         description: "Primary key, MD5 over (dispatch_date_key, truck_key, trailer_key)."
@@ -196,19 +198,19 @@ models:
         data_type: integer
         tests:
           - not_null
-          - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_date')", field: date_key}, config: {severity: error}}
       - name: truck_key
         description: "FK to dim_equipment (truck role) for the truck on the trip."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_equipment')", field: equipment_key}, config: {severity: error}}
       - name: trailer_key
         description: "FK to dim_equipment (trailer role) for the trailer on the trip."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_equipment')", field: equipment_key}, config: {severity: error}}
       - name: dispatch_date
         description: "Calendar date of trip dispatch."
         data_type: date
@@ -351,7 +353,8 @@ models:
     description: >
       Delivery and on-time performance mart. Grain: scheduled date x facility x event type.
       Source: fct_delivery_events. Use for OTIF, delay, dwell and detention dashboards.
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: service}
+    config:
+      meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: service}
     columns:
       - name: mart_key
         description: "Primary key, MD5 over (scheduled_date_key, facility_key, event_type)."
@@ -362,13 +365,13 @@ models:
         data_type: integer
         tests:
           - not_null
-          - relationships: {to: "ref('dim_date')", field: date_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_date')", field: date_key}, config: {severity: error}}
       - name: facility_key
         description: "FK to dim_facilities for the event facility."
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_facilities')", field: facility_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_facilities')", field: facility_key}, config: {severity: error}}
       - name: event_type
         description: "Delivery event type, PICKUP or DELIVERY."
         data_type: text
@@ -502,7 +505,8 @@ models:
     description: >
       Driver scorecard. Grain: month x driver. Sources: fct_shipments, fct_delivery_events
       and fct_fleet_events. Carries a PII display name, so it is not served.
-    meta: {owner: data-engineering, tier: gold, serve: false, contains_pii: true, bi_domain: drivers}
+    config:
+      meta: {owner: data-engineering, tier: gold, serve: false, contains_pii: true, bi_domain: drivers}
     columns:
       - name: mart_key
         description: "Primary key, MD5 over (month_key, driver_key)."
@@ -517,7 +521,7 @@ models:
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_drivers')", field: driver_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_drivers')", field: driver_key}, config: {severity: error}}
       - name: month_start_date
         description: "First day of the month represented by month_key."
         data_type: date
@@ -542,7 +546,8 @@ models:
       - name: driver_name
         description: "Display name from dim_drivers (PII)."
         data_type: text
-        meta: {contains_pii: true}
+        config:
+          meta: {contains_pii: true}
       - name: home_terminal
         description: "Driver home terminal, Unknown when missing."
         data_type: text
@@ -680,7 +685,8 @@ models:
     description: >
       Customer 360. Grain: month x customer. Sources: fct_shipments and fct_delivery_events.
       Each fact is bucketed by its own date. Use for account health, revenue and service dashboards.
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: customers}
+    config:
+      meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: customers}
     columns:
       - name: mart_key
         description: "Primary key, MD5 over (month_key, customer_key)."
@@ -695,7 +701,7 @@ models:
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_customers')", field: customer_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_customers')", field: customer_key}, config: {severity: error}}
       - name: month_start_date
         description: "First day of the month represented by month_key."
         data_type: date
@@ -841,7 +847,8 @@ models:
     description: >
       Truck operating-cost mart. Grain: month x truck. Sources: fct_fleet_events and individual silver trips.
       Use for cost per mile and maintenance dashboards.
-    meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: fleet}
+    config:
+      meta: {owner: data-engineering, tier: gold, serve: true, contains_pii: false, bi_domain: fleet}
     columns:
       - name: mart_key
         description: "Primary key, MD5 over (month_key, truck_key)."
@@ -856,7 +863,7 @@ models:
         data_type: text
         tests:
           - not_null
-          - relationships: {to: "ref('dim_equipment')", field: equipment_key, config: {severity: error}}
+          - relationships: {arguments: {to: "ref('dim_equipment')", field: equipment_key}, config: {severity: error}}
       - name: month_start_date
         description: "First day of the month represented by month_key."
         data_type: date
@@ -994,7 +1001,8 @@ models:
     description: >
       Reconciliation output: one row per mart measure that does not add back to its source fact.
       Returns no rows when every check passes.
-    meta: {owner: data-engineering, tier: gold, serve: false, contains_pii: false}
+    config:
+      meta: {owner: data-engineering, tier: gold, serve: false, contains_pii: false}
     columns:
       - name: check_name
         description: "Identifier of the mart measure check that failed."
