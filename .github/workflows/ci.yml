@@ -525,12 +525,13 @@ jobs:
           trap 'docker rm -f fleet-api-smoke >/dev/null 2>&1 || true' EXIT
           docker run -d --name fleet-api-smoke -e ASPNETCORE_ENVIRONMENT=Development -p 18080:8080 "${API_IMAGE_NAME}:${API_VERSION}"
           for attempt in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:18080/swagger/v1/swagger.json >/dev/null; then
+            if curl -fsS http://127.0.0.1:18080/swagger/v1/swagger.json -o "$RUNNER_TEMP/swagger.json"; then
               break
             fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:18080/swagger/v1/swagger.json | grep -q '"/pipeline/runs"'
+          test -s "$RUNNER_TEMP/swagger.json" || { echo "API not ready" >&2; docker logs fleet-api-smoke; exit 1; }
+          grep -q '"/pipeline/runs"' "$RUNNER_TEMP/swagger.json"
           status="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/health)"
           test "$status" = "503" # no database in smoke; the API boots and fails closed
       - name: Push NuGet package to GitHub Packages
